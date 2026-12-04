@@ -15,6 +15,7 @@ import tty
 from pathlib import Path
 
 from .config import GameConfig
+from .pad import Cancelled
 
 PR_SET_PDEATHSIG = 1
 
@@ -46,16 +47,19 @@ def running_games() -> list[int]:
 class GameRun:
     """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
 
-    def __init__(self, config: GameConfig, pad_file: Path, log_path: Path) -> None:
+    def __init__(self, config: GameConfig, pad_socket: Path | None, log_path: Path) -> None:
+        """`pad_socket`: where our libScePad serves its pad control (APS5_PAD_CONTROL)."""
         env = os.environ.copy()
         env["ASTROHYBRID_FPS_LOG"] = "1"
-        env["APS5_PAD_INPUT_FILE"] = str(pad_file)
+        if pad_socket is not None:
+            env["APS5_PAD_CONTROL"] = str(pad_socket)
         command = config.launch_command()
         self._log = log_path.open("w", encoding="utf-8", errors="replace")
         self._frame = 0
         self._rates: list[tuple[float, int, float]] = []
         self._lines: list[str] = []
         self._condition = threading.Condition()
+        self._cancelled = False
         # A terminal keeps the game's stdio line-buffered, so lines arrive as they are written.
         terminal, game_side = pty.openpty()
         tty.setraw(game_side)
@@ -84,11 +88,23 @@ class GameRun:
     def running(self) -> bool:
         return self.process.poll() is None
 
+    def cancel_waits(self) -> None:
+        """Ends the waits in progress with Cancelled; safe from another thread."""
+        with self._condition:
+            self._cancelled = True
+            self._condition.notify_all()
+
+    def allow_waits(self) -> None:
+        with self._condition:
+            self._cancelled = False
+
     def wait_frame(self, frame: int, timeout_s: float) -> None:
         """Blocks until the game has presented `frame` frames; the frame line comes once a second."""
         deadline = time.monotonic() + timeout_s
         with self._condition:
             while self._frame < frame:
+                if self._cancelled:
+                    raise Cancelled(f"cancelled waiting for frame {frame} (at {self._frame})")
                 if self.process.poll() is not None:
                     raise RuntimeError(f"the game exited with {self.process.returncode} at frame {self._frame}")
                 left = deadline - time.monotonic()
@@ -119,6 +135,8 @@ class GameRun:
                     if pattern.search(self._lines[index]):
                         return index
                 after = len(self._lines)
+                if self._cancelled:
+                    raise Cancelled(f"cancelled waiting for {pattern.pattern!r}")
                 if until_frame is not None and self._frame >= until_frame:
                     raise TimeoutError(f"no line matched {pattern.pattern!r} by frame {until_frame}")
                 if self.process.poll() is not None:

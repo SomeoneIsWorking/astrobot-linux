@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 from . import config as game_config
 from .game import GameRun, running_games
-from .pad import PadCommands
+from .pad import PadControl
 from .run_root import build_run_root
 from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
 from .session import Session, serve
@@ -47,9 +47,8 @@ def add_serve(sub) -> None:
                      "first launch); the session's own copy is kept in its folder")
     run.add_argument("--overlay", nargs=2, action="append", default=[], metavar=("NAME", "FILE"),
                      help="replace RunHybrid/NAME with FILE in this session only")
-    run.add_argument("--fork-pad", action="store_true",
-                     help=f"overlay libs/libScePad.prx with our AnyPS5 build ({FORK_PAD.relative_to(REPO)}),"
-                     " which takes tilt(pitch,roll) commands")
+    run.add_argument("--level", help="start this level through the game's own boot argument "
+                     "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -71,9 +70,8 @@ def run_play() -> int:
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
-    pad = PadCommands(out / "pad-command")
-    game = GameRun(config, pad.path, out / "game.log")
-    session = Session(game, StepRunner(game, pad, out), out)
+    game = GameRun(config, None, out / "game.log")
+    session = Session(game, StepRunner(game, None, out), out)
     watchdog = FreezeWatchdog(game, out)
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(number, lambda *_: session.request_stop())
@@ -109,9 +107,11 @@ def add_ctl(sub) -> None:
         p = cmd.add_parser(name, help=f"{name} then wait out the hold; values 0..255, 128 centre"
                            if name != "press" else "buttons joined by '+', or 'release'")
         p.add_argument("values", nargs=nargs, metavar=meta)
-        p.add_argument("--hold-ms", type=int, default=300)
+        p.add_argument("--reads", type=int, default=6, help="game pad reads to hold it (about 30 a second)")
     cmd.add_parser("shot", help="picture of the game window").add_argument("name")
     cmd.add_parser("wait_frames", help="wait for N presents").add_argument("frames", type=int)
+    cmd.add_parser("wait_reads", help="no input for N game pad reads").add_argument("reads", type=int)
+    cmd.add_parser("cancel", help="end the step in progress")
     wait_log = cmd.add_parser("wait_log", help="wait for a log line matching a regex")
     wait_log.add_argument("pattern")
     wait_log.add_argument("--timeout-s", type=float, default=600)
@@ -136,10 +136,16 @@ def run_serve(args) -> int:
     out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-session"
     out.mkdir(parents=True)
     overlays = {name: Path(path) for name, path in args.overlay}
-    if args.fork_pad:
-        overlays["libs/libScePad.prx"] = FORK_PAD
+    # Driving goes through the pad control in our libScePad.
+    overlays["libs/libScePad.prx"] = FORK_PAD
+    if args.level:
+        boot_args = config.run_folder / "app0" / "args.txt"
+        session_args = out / "args.txt"
+        session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {args.level}\n",
+                                encoding="utf-8")
+        overlays["app0/args.txt"] = session_args
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
-    pad = PadCommands(out / "pad-command")
+    pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log")
     session = Session(game, StepRunner(game, pad, out), out)
     try:
@@ -167,13 +173,15 @@ def ctl_step(args) -> dict:
     if name == "step":
         return json.loads(args.json)
     if name == "press":
-        return {"press": args.values[0], "hold_ms": args.hold_ms}
+        return {"press": args.values[0], "reads": args.reads}
     if name in ("stick", "right_stick", "tilt"):
-        return {name: [int(value) for value in args.values], "hold_ms": args.hold_ms}
+        return {name: [int(value) for value in args.values], "reads": args.reads}
     if name == "shot":
         return {"screenshot": args.name}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
+    if name == "wait_reads":
+        return {"wait_reads": args.reads}
     if name == "wait_log":
         return {"wait_log": args.pattern, "timeout_s": args.timeout_s}
     if name == "memory":
@@ -185,11 +193,23 @@ def ctl_step(args) -> dict:
 
 def run_ctl(args) -> int:
     session_file = PLAY_SESSION_FILE if args.play else SESSION_FILE
+
+    def cancel_step(number, _frame) -> None:
+        # A step outlives its client in the session; an interrupted client ends it.
+        request(session_file, "/cancel", {})
+        raise SystemExit(128 + number)
+
+    if args.ctl in ("step", "route", "press", "stick", "right_stick", "tilt", "wait_frames", "wait_reads",
+                    "wait_log", "measure"):
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(number, cancel_step)
     if args.ctl == "status":
         replies = [request(session_file, "/status")]
     elif args.ctl == "log":
         query = {"since": args.since, "last": args.last, **({"grep": args.grep} if args.grep else {})}
         replies = [request(session_file, f"/log?{urlencode(query)}")]
+    elif args.ctl == "cancel":
+        replies = [request(session_file, "/cancel", {})]
     elif args.ctl == "stop":
         replies = [request(session_file, "/stop", {})]
         deadline = time.monotonic() + STOP_WAIT_S

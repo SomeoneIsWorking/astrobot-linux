@@ -1,16 +1,17 @@
 """Steps that drive and observe a live game: sent one at a time over the session's control
 channel, or a route file (a JSON list of steps) replayed into the session.
 
-Frame counts are the game's own presents, not wall time:
+Input is counted in the game's own pad reads (about 30 a second), presents in its frames:
+  {"wait_reads": 30}                             no input for 30 game reads
   {"wait_frames": 600}
   {"wait_log": "Level has started: title_controller_ship", "timeout_s": 300}
                                                  a regex over lines logged since the previous step began
-  {"press": "cross", "hold_ms": 300}            buttons joined by "+", or "release"
-  {"press": "cross", "until_log": "LoadLevelResources: c01", "every_frames": 120, "tries": 10}
+  {"press": "cross", "reads": 6}                 buttons joined by "+", or "release"
+  {"press": "cross", "until_log": "LoadLevelResources: c01", "every_reads": 60, "tries": 10}
                                                  for a menu that logs nothing when it takes input
-  {"stick": [128, 0], "hold_ms": 2000}           left stick X Y, 0..255, 128 centre
-  {"right_stick": [255, 128], "hold_ms": 500}
-  {"tilt": [128, 255], "hold_ms": 500}           pitch, roll; needs --fork-pad
+  {"stick": [128, 0], "reads": 30}               left stick X Y, 0..255, 128 centre
+  {"right_stick": [255, 128], "reads": 15}
+  {"tilt": [128, 255], "reads": 15}              pitch, roll
   {"screenshot": "title"}                        the game window, even when covered
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
@@ -22,28 +23,21 @@ Frame counts are the game's own presents, not wall time:
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 
 from . import capture, memory
 from .game import GameRun
 from .meter import WindowMeter
-from .pad import PadCommands
+from .pad import PadControl
 
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep )")
-FRAME_MS = 1000 / 60
-SETTLE_FRAMES = 6
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
 
 
-def frames_for(hold_ms: int) -> int:
-    return math.ceil(hold_ms / FRAME_MS) + SETTLE_FRAMES
-
-
 class StepRunner:
-    def __init__(self, game: GameRun, pad: PadCommands, out: Path) -> None:
+    def __init__(self, game: GameRun, pad: PadControl | None, out: Path) -> None:
         self.game = game
         self.pad = pad
         self.out = out
@@ -64,7 +58,9 @@ class StepRunner:
         self.log_cursor = start if matched is None else matched + 1
 
     def run_step(self, step: dict) -> int | None:
-        if "wait_frames" in step:
+        if "wait_reads" in step:
+            self.reads(step, lambda pad: pad.wait(int(step["wait_reads"])))
+        elif "wait_frames" in step:
             self.wait(int(step["wait_frames"]))
         elif "wait_log" in step:
             return self.game.wait_log(re.compile(step["wait_log"]), self.log_cursor,
@@ -72,12 +68,11 @@ class StepRunner:
         elif "until_log" in step:
             return self.press_until(step)
         elif any(name in step for name in ("press", "stick", "right_stick", "tilt")):
-            hold = int(step.get("hold_ms", 300))
             left = tuple(step["stick"]) if "stick" in step else None
             right = tuple(step["right_stick"]) if "right_stick" in step else None
             tilt = tuple(step["tilt"]) if "tilt" in step else None
-            self.pad.send(step.get("press", "release"), hold, left, right, tilt)
-            self.wait(frames_for(hold))
+            self.reads(step, lambda pad: pad.hold(step.get("press", "release"), int(step.get("reads", 6)),
+                                                  left, right, tilt))
         elif "screenshot" in step:
             path = self.out / f"{step['screenshot']}-{self.game.frame}.png"
             self.files.append(capture.window_picture(self.game.pid, path))
@@ -102,19 +97,26 @@ class StepRunner:
             raise ValueError(f"unknown step {step}")
         return None
 
+    def reads(self, step: dict, command) -> None:
+        """Runs a pad command; the game's read counter at its end goes in the report."""
+        if self.pad is None:
+            raise ValueError("this session has no pad control")
+        self.report.append(f"[pad] {json.dumps(step)} done at read {command(self.pad)}")
+
     def press_until(self, step: dict) -> int:
+        """Presses, waits `every_reads` game reads, and looks for the line; up to `tries` times."""
         pattern = re.compile(step["until_log"])
-        hold = int(step.get("hold_ms", 200))
-        every = max(int(step.get("every_frames", 120)), frames_for(hold))
+        hold = int(step.get("reads", 6))
+        every = int(step.get("every_reads", 60))
         tries = int(step.get("tries", 10))
         for _ in range(tries):
             first = self.game.line_count
-            self.pad.send(step["press"], hold)
-            try:
-                return self.game.wait_log(pattern, self.log_cursor, every * FRAME_MS / 1000 * 4,
-                                          until_frame=self.game.frame + every)
-            except TimeoutError:
-                self.log_cursor = min(self.log_cursor, first)
+            self.reads(step, lambda pad: pad.hold(step["press"], hold))
+            self.reads(step, lambda pad: pad.wait(every))
+            for index, line in enumerate(self.game.lines(self.log_cursor), self.log_cursor):
+                if pattern.search(line):
+                    return index
+            self.log_cursor = min(self.log_cursor, first)
         raise TimeoutError(f"{step['press']} {tries} times without a line matching {pattern.pattern!r}")
 
 

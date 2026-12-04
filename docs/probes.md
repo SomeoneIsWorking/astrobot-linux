@@ -7,10 +7,11 @@ while it keeps running. It changes nothing in the install and never touches the 
 ## Session
 
 ```sh
-uv run --frozen python -m astrobot_probe serve [--save <name>] [--fork-pad] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
+uv run --frozen python -m astrobot_probe serve [--save <name>] [--level <name>] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
 uv run --frozen python -m astrobot_probe ctl status
 uv run --frozen python -m astrobot_probe ctl route routes/crashsite.json
-uv run --frozen python -m astrobot_probe ctl tilt 128 30 --hold-ms 400
+uv run --frozen python -m astrobot_probe ctl tilt 128 30 --reads 12
+uv run --frozen python -m astrobot_probe ctl wait_reads 300
 uv run --frozen python -m astrobot_probe ctl shot after-tilt
 uv run --frozen python -m astrobot_probe ctl log --grep '^\[pad\]' --last 3
 uv run --frozen python -m astrobot_probe ctl stop
@@ -20,7 +21,14 @@ uv run --frozen python -m astrobot_probe ctl stop
 `ctl stop` or the game exits. One session at a time. Work happens inside it: send a command, look at
 its reply and a picture, decide the next one. Restart only to load a changed library.
 
-Every step command replies with JSON: `frame` after it, `error` (a timeout or the game exiting),
+`--level underwater_aerial_garden` starts that level through the game's own boot argument: the
+session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,
+decomp `astrobot-decomp`), so a measurement reaches its scene without menus.
+
+A step runs inside the session; a `ctl` interrupted by a signal, or `ctl cancel`, ends it (its waits
+and its pad command in the game), so an abandoned step never holds the step lock.
+
+Every step command replies with JSON: `frame` after it, `error` (a timeout, a cancel or the game exiting),
 `lines` the game logged while it ran (per-draw chatter left out; all of it is in `game.log`),
 `report` lines it added and `files` it wrote.
 
@@ -28,7 +36,9 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout or th
 |---|---|
 | `status` | pid, running, frame, fps, log line count, folder |
 | `log [--since N] [--grep RE] [--last N]` | log lines with their index |
-| `press BUTTONS`, `stick X Y`, `right_stick X Y`, `tilt PITCH ROLL` (`--hold-ms`) | one controller command, then waits out its hold |
+| `press BUTTONS`, `stick X Y`, `right_stick X Y`, `tilt PITCH ROLL` (`--reads N`) | holds the input for N game pad reads; returns once the game has read it, with the read counter |
+| `wait_reads N` | no input for N game pad reads |
+| `cancel` | ends the step in progress |
 | `shot NAME` | the game window as `<NAME>-<frame>.png`, even when other windows cover it |
 | `wait_frames N`, `wait_log RE [--timeout-s]` | waits on presents or on a log line logged during the wait |
 | `memory LABEL [--zero-scan NAME]` | resident and swapped memory per mapping (`[mem]` lines, `<label>-smaps.tsv`) |
@@ -37,7 +47,8 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout or th
 | `route FILE` | the steps of a route file in order, stopping at the first error; its log waits also match lines from boot on, so steps already passed go by at once |
 
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
-so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad-command` and `root/`.
+so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad.sock`, `args.txt` (with `--level`)
+and `root/`.
 
 ## The player's own launches (`play`, `watchdog`)
 
@@ -66,25 +77,29 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   installed `Tools/linux/astrohybrid.py` copied fresh, every other `RunHybrid` entry linked, and its
   own `_sd_mem` (empty, as on first launch, or copied from `env-assets/saves/<name>`). The shader
   and pipeline caches stay shared with the player.
-- Overlays (`--overlay NAME FILE`, `--fork-pad`) put our build of a library in the root. The
+- Overlays (`--overlay NAME FILE`, and our `libScePad.prx` always) put our build of a file in the root. The
   executable finds libraries by RUNPATH `$ORIGIN/libs`, and `$ORIGIN` is its real path in the
   install, so the overlay's folder goes on `LD_LIBRARY_PATH`. Check with
   `grep libScePad /proc/<pid>/maps`.
 - The game starts through that `astrohybrid.py run --hybrid` with what the player's launcher
   settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `PadMotion`, `ExtraEnv`; command-line options
   override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
-  `APS5_PAD_INPUT_FILE`. The frame counter counts rendered frames; frames a frame generator adds
+  `APS5_PAD_CONTROL`. The frame counter counts rendered frames; frames a frame generator adds
   are not in it. The game writes to a terminal, so its lines arrive as they are written.
 - The helper execs the game, so the child PID is the game's; stop is SIGINT, then kill after 10 s.
 
 ## Control (`pad`, `scenario`)
 
-AnyPS5 reads `APS5_PAD_INPUT_FILE` each poll: one line
-`<seq> <buttons> <hold_ms> [lx ly rx ry] [touch(x,y,id,active)] [tilt(pitch,roll)]`, applied when
-`seq` grows. `PadCommands` replaces the file atomically. `tilt` needs our fork (`--fork-pad`):
-0..255 per axis, 128 level, ±45° at the ends. The fork turns the pad toward the tilt at 3 rad/s and
-back to level when the hold ends, reporting the turn as angular velocity; a rock prompt wants
-alternating tilts (`tilt 128 30`, `tilt 128 226`, 400 ms each).
+Every session overlays `libs/libScePad.prx` with our AnyPS5 build (`external/AnyPS5`, branch
+`astrobot`), which serves a pad control socket inside the game at `APS5_PAD_CONTROL`
+(`<session>/pad.sock`). A request is one line,
+`<id> <buttons> <reads> [lx ly rx ry] [touch(x,y,id,active)] [tilt(pitch,roll)]`: the input is
+applied to exactly `<reads>` of the game's port-0 pad reads, then released, and the reply
+`<id> done read=<n>` carries the game's read counter. The game reads the pad about 30 times a
+second whatever its frame rate, so input timing is the game's own input clock, not wall time. A
+client that hangs up cancels its request. Tilt is 0..255 per axis, 128 level, ±45° at the ends; the
+pad turns toward it at 3 rad/s and back to level on release, reporting the turn as angular velocity;
+a rock prompt wants alternating tilts (`tilt 128 30`, `tilt 128 226`, 12 reads each).
 
 `--env APS5_PAD_TRACE 1` (fork) logs once a second what port 0 reported: reads by `scePadRead` and
 `scePadReadState`, motion enabled, the injected tilt, orientation, gyro, its peak, acceleration.

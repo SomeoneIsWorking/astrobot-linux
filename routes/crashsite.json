@@ -13,7 +13,7 @@
  {
   "press": "cross",
   "until_log": "levels/hub_crashsite_tutorial/anim",
-  "every_frames": 120,
+  "every_reads": 60,
   "tries": 10
  },
  {

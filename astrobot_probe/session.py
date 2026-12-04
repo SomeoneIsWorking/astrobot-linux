@@ -41,19 +41,27 @@ class Session:
 
     def step(self, step: dict) -> dict:
         with self._step_lock:
+            self.game.allow_waits()
             first_line = self.game.line_count
             first_report = len(self.runner.report)
             first_file = len(self.runner.files)
             error = None
             try:
                 self.runner.step(step)
-            except (TimeoutError, RuntimeError, ValueError) as caught:
+            except (TimeoutError, RuntimeError, ValueError, OSError) as caught:
                 error = str(caught)
             (self.out / "report.txt").write_text("\n".join(self.runner.report) + "\n", encoding="utf-8")
             lines = [line.rstrip() for line in self.game.lines(first_line) if not NOISE.match(line)]
             return {"frame": self.game.frame, "error": error, "lines": lines[-REPLY_LINES:],
                     "report": self.runner.report[first_report:],
                     "files": [str(path) for path in self.runner.files[first_file:]]}
+
+    def cancel(self) -> dict:
+        """Ends the step in progress (its waits and its pad command); not behind the step lock."""
+        self.game.cancel_waits()
+        if self.runner.pad is not None:
+            self.runner.pad.cancel()
+        return {"cancelled": True}
 
     def status(self) -> dict:
         rates = self.game.rates()
@@ -73,6 +81,7 @@ class Session:
 
     def stop(self) -> dict:
         self.ending.set()
+        self.cancel()
         with self._stop_lock:
             if self.exit_code is None:
                 self.exit_code = self.game.stop()
@@ -107,6 +116,8 @@ class _Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or b"{}")
         if self.path == "/step":
             self._reply(self.session.step(body))
+        elif self.path == "/cancel":
+            self._reply(self.session.cancel())
         elif self.path == "/stop":
             self._reply(self.session.stop())
         else:
