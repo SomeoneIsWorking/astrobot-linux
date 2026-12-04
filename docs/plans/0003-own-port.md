@@ -56,3 +56,17 @@ renderer.
   no licence of its own.
 - Changing the command processor's cost needs the renderer's code. A fork of KytyPS5 that we own
   is the place for it.
+
+## Decision: the renderer fork (2026-12-05, Fedora)
+
+> Well I won't ask them so what do you think we should do?
+
+(the user, asked whether to fork KytyPS5 with AstroHybrid's patches, write our own bridge, or ask
+AstroHybrid for a licence)
+
+Chosen on the user's delegation: our public fork of KytyPS5 (GPL-2.0) at
+`u59-windows-20261024-int21`, with AstroHybrid's `Source/kyty-hybrid` and `kyty-hybrid-linux`
+series applied as commits. Those patches are the published source of GPL-2.0 binaries derived from
+KytyPS5, so they come under GPL-2.0 (section 2(b)). They live only in the GPL fork, pinned as a
+submodule; nothing from them enters MIT files. Every patch is read before it is applied: build
+scripts, network and file access, and any binary content.
