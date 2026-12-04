@@ -1,0 +1,38 @@
+---
+id: 0001
+title: Probes to control and measure Astro Bot on the Linux AstroHybrid build
+status: open
+created: 2026-12-04
+updated: 2026-12-04
+---
+
+## Request (2026-12-04, Fedora)
+
+> Look, park the native extraction work and make the game playable using Linux astro recomp and
+> measure the performance
+
+> Build probes into it to control and measure it, we might need to optimize it
+
+The install and the first title-screen measurements are recorded in fitgirl-extract plan 0001.
+
+## Design
+
+1. External probes, no change to the installed binaries:
+   - control: scripted controller commands through AnyPS5's `APS5_PAD_INPUT_FILE`, timed in game
+     frames from the frame counter the build prints (`ASTROHYBRID_FPS_LOG=1`);
+   - measure: user-space instructions retired per game thread per present (`perf stat
+     --per-thread`), the load-independent unit; host memory, swap and GPU busy as labelled
+     host-dependent supplements;
+   - scenarios: JSON step lists that reach a scene and measure it, repeatable run to run.
+2. In-process probes, when the external ones point at the cost: deterministic GPU work counts per
+   present (draws, pipeline binds, render passes, uploads) and per-phase CPU counters, built into
+   our forks of AnyPS5 and Kyty (both GPL-2.0, pinned as submodules).
+
+Open question for the user before step 2: the AstroHybrid glue (its patch series and launcher) has
+no licence, so it can be read as evidence but not copied into our repositories.
+
+## Status (2026-12-04)
+
+Step 1 is built and checked on the crash-site scenario (`docs/probes.md`, `docs/project-state.md`).
+Step 2 also needs to carry motion in the pad command (issue 0001) and a menu-ready signal, so
+scenarios stop pressing until a menu answers.

@@ -1,0 +1,130 @@
+"""One run of the installed game: launch, frame counter from its log, stop by PID."""
+
+from __future__ import annotations
+
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from .config import GameConfig
+
+FRAME_LINE = re.compile(r"\[fps\] frame=(\d+) fps=([0-9.]+)")
+STOP_GRACE_S = 10
+
+
+class GameRun:
+    """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
+
+    def __init__(self, config: GameConfig, pad_file: Path, log_path: Path) -> None:
+        env = os.environ.copy()
+        env["ASTROHYBRID_FPS_LOG"] = "1"
+        env["APS5_PAD_INPUT_FILE"] = str(pad_file)
+        command = [sys.executable, str(config.script), "run", "--hybrid", "--game", str(config.game),
+                   "--exe", config.variant]
+        for name, value in config.environment().items():
+            command += ["--env", name, value]
+        self._log = log_path.open("w", encoding="utf-8", errors="replace")
+        self._frame = 0
+        self._rates: list[tuple[float, int, float]] = []
+        self._lines: list[str] = []
+        self._condition = threading.Condition()
+        # The helper execs the game, so this PID is the game's.
+        self.process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                                        stderr=subprocess.STDOUT, text=True, errors="replace")
+        self._reader = threading.Thread(target=self._read, name="game-log", daemon=True)
+        self._reader.start()
+
+    @property
+    def pid(self) -> int:
+        return self.process.pid
+
+    @property
+    def frame(self) -> int:
+        with self._condition:
+            return self._frame
+
+    def rates(self) -> list[tuple[float, int, float]]:
+        """(monotonic time, frame, fps) for every frame line so far."""
+        with self._condition:
+            return list(self._rates)
+
+    def running(self) -> bool:
+        return self.process.poll() is None
+
+    def wait_frame(self, frame: int, timeout_s: float) -> None:
+        """Blocks until the game has presented `frame` frames; the frame line comes once a second."""
+        deadline = time.monotonic() + timeout_s
+        with self._condition:
+            while self._frame < frame:
+                if self.process.poll() is not None:
+                    raise RuntimeError(f"the game exited with {self.process.returncode} at frame {self._frame}")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError(f"frame {frame} not reached in {timeout_s} s (at {self._frame})")
+                self._condition.wait(min(left, 1.0))
+
+    @property
+    def line_count(self) -> int:
+        with self._condition:
+            return len(self._lines)
+
+    def lines(self, first: int) -> list[str]:
+        """Log lines from index `first` on, frame lines excluded."""
+        with self._condition:
+            return self._lines[first:]
+
+    def wait_log(self, pattern: re.Pattern[str], after: int, timeout_s: float,
+                 until_frame: int | None = None) -> int:
+        """Blocks until a log line from index `after` on matches; returns that line's index.
+
+        Gives up with TimeoutError after `timeout_s`, or once the game presents `until_frame`.
+        """
+        deadline = time.monotonic() + timeout_s
+        with self._condition:
+            while True:
+                for index in range(after, len(self._lines)):
+                    if pattern.search(self._lines[index]):
+                        return index
+                after = len(self._lines)
+                if until_frame is not None and self._frame >= until_frame:
+                    raise TimeoutError(f"no line matched {pattern.pattern!r} by frame {until_frame}")
+                if self.process.poll() is not None:
+                    raise RuntimeError(f"the game exited with {self.process.returncode} "
+                                       f"before a line matched {pattern.pattern!r}")
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    raise TimeoutError(f"no line matched {pattern.pattern!r} in {timeout_s} s")
+                self._condition.wait(min(left, 1.0))
+
+    def stop(self) -> int:
+        if self.process.poll() is None:
+            self.process.send_signal(signal.SIGINT)
+            try:
+                self.process.wait(STOP_GRACE_S)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+                self.process.wait()
+        self._reader.join()
+        self._log.close()
+        return self.process.returncode
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            self._log.write(line)
+            match = FRAME_LINE.search(line)
+            with self._condition:
+                if match:
+                    self._frame = int(match.group(1))
+                    self._rates.append((time.monotonic(), self._frame, float(match.group(2))))
+                else:
+                    self._lines.append(line)
+                self._condition.notify_all()
+        self._log.flush()
+        with self._condition:
+            self._condition.notify_all()

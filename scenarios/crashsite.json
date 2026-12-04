@@ -1,0 +1,63 @@
+[
+ {
+  "wait_log": "Level has started: title_controller_ship",
+  "timeout_s": 300
+ },
+ {
+  "wait_frames": 240
+ },
+ {
+  "screenshot": "00-title"
+ },
+ {
+  "press": "cross",
+  "hold_ms": 200
+ },
+ {
+  "wait_log": "LoadLevelResources: worldmap ",
+  "timeout_s": 120
+ },
+ {
+  "wait_frames": 120
+ },
+ {
+  "screenshot": "01-save-slots"
+ },
+ {
+  "press": "cross",
+  "until_log": "levels/hub_crashsite_tutorial/anim",
+  "every_frames": 120,
+  "tries": 10
+ },
+ {
+  "wait_log": "Level has started: intro_next",
+  "timeout_s": 600
+ },
+ {
+  "wait_frames": 300
+ },
+ {
+  "screenshot": "02-intro"
+ },
+ {
+  "measure": "intro",
+  "frames": 1200
+ },
+ {
+  "wait_log": "hub_crashsite_tutorial\\], state changed 6->7",
+  "timeout_s": 900
+ },
+ {
+  "wait_frames": 2400
+ },
+ {
+  "screenshot": "03-crashsite"
+ },
+ {
+  "measure": "crashsite-idle",
+  "frames": 1800
+ },
+ {
+  "screenshot": "04-crashsite-end"
+ }
+]

@@ -1,0 +1,11 @@
+[project]
+name = "astrobot-linux"
+version = "0.1.0"
+description = "Control and measure Astro Bot running on Linux through the AstroHybrid build"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+package = false
