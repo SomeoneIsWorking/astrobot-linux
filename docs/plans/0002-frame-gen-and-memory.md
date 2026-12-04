@@ -55,3 +55,11 @@ means the port's own; the installed build has none working on Linux (`FSR FG: no
 Given after a 4K native measurement read 60 fps (GPU 75 %) at the crash site and 53 fps (GPU 98 %)
 at the title. The output resolution is set from heavy scenes, not one quiet one, and the target is a
 lower internal resolution upscaled to the display (FSR), not 4K native.
+
+## Instruction (2026-12-04, Fedora)
+
+> If FSR is only for upscale then you can keep it and FSR1 is fine (like gamescope), we can do 1080
+> to 4k with FSR1 I think
+
+The game outputs 1920x1080 and FSR 1 (spatial, as gamescope's `-F fsr`) scales it to the 4K
+display; FSR 3.1 is not built.
