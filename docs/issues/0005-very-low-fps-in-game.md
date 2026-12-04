@@ -13,7 +13,7 @@ Reported (2026-12-05, Fedora, the player's own launch `env-assets/play-logs/2026
 
 ## First look (2026-12-05)
 
-- Level `underwater_aerial_garden`: 7-8 fps for minutes in play, about 40 fps in the pause menu
+- `underwater_aerial_garden` (the first galaxy's inner view): 7-8 fps for minutes in play, about 40 fps in the pause menu
   over the same scene, with about the same draws per frame (~1,100). GPU busy 99%, game VRAM
   7.7 of 12 GiB, so GPU-bound, not VRAM-bound.
 - AstroHybrid's `Docs/LINUX.md` notes the game's dynamic resolution floors at 2432 wide in

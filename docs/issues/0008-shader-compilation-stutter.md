@@ -26,5 +26,7 @@ Follow-up (2026-12-05, Fedora):
 
 > heavy shader compilation lag everytime during that transition so cached shaders don't seem to help
 
-"That transition": entering a level from the galaxy map, which repeats the stall every time even
-though `_PipelineCache` persists between runs.
+> The transition was from outer galaxy to inner galaxy
+
+That is the outer galaxy map to a galaxy's inner view (logged as level `underwater_aerial_garden`
+for the first galaxy); the stall repeats every time although `_PipelineCache` persists between runs.
