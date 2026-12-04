@@ -74,3 +74,21 @@ the session's control channel open (status, log, pictures, memory, measure). It 
 game log to `env-assets/play-logs/<time>/`, and a watchdog records a freeze report there when
 presents stop while the game is still running (thread stacks and wait channels, the last log
 lines, memory and swap, kernel GPU messages), so a freeze can be investigated after the fact.
+
+## Driving (2026-12-05, Fedora)
+
+> you should drive it interactively and make a drive script based on game's internal clock
+
+> How can I trust you to optimize it if you can't even get into the level?
+
+> If you want add hooks into the game to just go directly into that level
+
+(the user, while a scripted run stood in front of the Gorilla Nebula's ENTER prompt)
+
+- Drive one step at a time: send a command, look at the picture, then send the next one. A route
+  file is written from a drive that worked.
+- Waits and holds count the game's own frames, not the wall clock.
+- A step whose client has gone is cancelled. Until then, an abandoned wait held the step lock and
+  every later command queued behind it.
+- A level warp: a hook that starts a named level directly (for example `underwater_aerial_garden`,
+  the Gorilla Nebula's first level), so a measurement reaches its scene without the galaxy map.
