@@ -1,0 +1,3 @@
+[submodule "external/AnyPS5"]
+	path = external/AnyPS5
+	url = https://github.com/SomeoneIsWorking/AnyPS5.git

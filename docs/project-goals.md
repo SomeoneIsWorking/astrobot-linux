@@ -2,8 +2,14 @@
 
 ## G001: Astro Bot plays well on Linux
 
-Outcome: the AstroHybrid Linux build of Astro Bot runs at a steady 60 fps on the user's Fedora
-machine (Ryzen 7 5700X, RX 6700 XT) and the Ally (plan 0001).
+Outcome: the AstroHybrid Linux build of Astro Bot plays smoothly on the user's Fedora machine
+(Ryzen 7 5700X, RX 6700 XT, 16 GB) and the Ally: a steady 30–40 fps rendered, presented higher
+through frame generation, within the machine's RAM (plans 0001, 0002).
+
+> Other things to note, we don't need to hit 60fps native, we can do 30-40 + frame gen and I don't
+> know if it's possible to reduce RAM usage but see what you can do
+
+(the user, 2026-12-04, Fedora)
 
 Success conditions:
 - a scenario reaches a given scene with scripted input and measures it the same way every run;
