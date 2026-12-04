@@ -14,6 +14,7 @@ Frame counts are the game's own presents, not wall time:
   {"screenshot": "title"}                        the game window, even when covered
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
+  {"log_from_start": true}                       the next wait_log also matches lines from boot on
   {"memory": "crashsite"}                        resident and swapped memory per mapping
   {"memory": "crashsite", "zero_scan": "KytyDirectMemory"}   also count its zero-filled pages
 """
@@ -55,6 +56,9 @@ class StepRunner:
 
     def step(self, step: dict) -> None:
         """A wait_log matches lines logged since the previous step began."""
+        if "log_from_start" in step:
+            self.log_cursor = 0
+            return
         start = self.game.line_count
         matched = self.run_step(step)
         self.log_cursor = start if matched is None else matched + 1

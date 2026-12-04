@@ -22,6 +22,7 @@ SAVES = REPO / "env-assets" / "saves"
 FORK_PAD = REPO / "build" / "anyps5" / "core" / "libs" / "libs" / "libScePad.prx"
 SESSION_FILE = REPO / "scratch" / "session.json"
 HTTP_TIMEOUT_S = 3600
+STOP_WAIT_S = 30
 
 
 def add_serve(sub) -> None:
@@ -59,7 +60,9 @@ def add_ctl(sub) -> None:
     log.add_argument("--last", type=int, default=40, help="at most this many, the newest")
     step = cmd.add_parser("step", help="one step as JSON (format: astrobot_probe/scenario.py)")
     step.add_argument("json")
-    route = cmd.add_parser("route", help="replay a route file's steps in order, stopping at an error")
+    route = cmd.add_parser("route", help="replay a route file's steps in order, stopping at an error; "
+                           "its log waits also match lines logged before it started, so steps the "
+                           "game has already passed go by at once")
     route.add_argument("file", type=Path)
     for name, nargs, meta in (("press", 1, ("BUTTONS",)), ("stick", 2, ("X", "Y")),
                               ("right_stick", 2, ("X", "Y")), ("tilt", 2, ("PITCH", "ROLL"))):
@@ -144,8 +147,11 @@ def run_ctl(args) -> int:
         replies = [request(f"/log?{urlencode(query)}")]
     elif args.ctl == "stop":
         replies = [request("/stop", {})]
+        deadline = time.monotonic() + STOP_WAIT_S
+        while SESSION_FILE.exists() and time.monotonic() < deadline:
+            time.sleep(0.2)
     elif args.ctl == "route":
-        replies = []
+        replies = [request("/step", {"log_from_start": True})]
         for step in load_route(args.file):
             replies.append({"step": step, **request("/step", step)})
             if replies[-1]["error"]:

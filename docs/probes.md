@@ -34,7 +34,7 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout or th
 | `memory LABEL [--zero-scan NAME]` | resident and swapped memory per mapping (`[mem]` lines, `<label>-smaps.tsv`) |
 | `measure LABEL FRAMES` | a measured window (below) |
 | `step JSON` | any step of `astrobot_probe/scenario.py`, e.g. `press … until_log …` |
-| `route FILE` | the steps of a route file in order, stopping at the first error |
+| `route FILE` | the steps of a route file in order, stopping at the first error; its log waits also match lines from boot on, so steps already passed go by at once |
 
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
 so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad-command` and `root/`.
