@@ -18,3 +18,14 @@ Success conditions:
 - optimisations are measured against that spread before they land.
 
 Non-goals: redistributing the game or the AstroHybrid build.
+
+## G002: A well optimized Astro Bot port of our own
+
+> Well optimized AstroBot port
+
+(the user, 2026-12-05, Fedora, set as the session goal after asking for a port of our own in place of
+AstroHybrid, plan 0003)
+
+Outcome: our own port replaces AstroHybrid, built on our decomp repository and on our own runtime and
+renderer. It is driven and measured through in-game hooks (plan 0001) and plays smoothly on the
+user's machines.
