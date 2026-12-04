@@ -23,8 +23,11 @@ Non-goals: redistributing the game or the AstroHybrid build.
 
 > Well optimized AstroBot port
 
-(the user, 2026-12-05, Fedora, set as the session goal; reworded by the user to leave open how the
-result is achieved)
+(the user, 2026-12-05, Fedora, set as the session goal)
 
-Outcome: Astro Bot runs as a well optimized port on the user's machines. The goal does not fix the
-route; plan 0003 records the request for a port of our own as one way there.
+> No I mean, previous goal wording implied we fix the existing port, not make our own because it
+> said "optimize the game" which implies optimizing something that already exists
+
+Outcome: Astro Bot runs as a well optimized port on the user's machines. It replaces the earlier
+"optimize the game", which tied the work to fixing AstroHybrid. The route is open: tuning
+AstroHybrid, or a port of our own (plan 0003).
