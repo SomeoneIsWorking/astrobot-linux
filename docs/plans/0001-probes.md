@@ -92,3 +92,15 @@ lines, memory and swap, kernel GPU messages), so a freeze can be investigated af
   every later command queued behind it.
 - A level warp: a hook that starts a named level directly (for example `underwater_aerial_garden`,
   the Gorilla Nebula's first level), so a measurement reaches its scene without the galaxy map.
+
+> Please stop the running game, fix your stuff first then launch it in a way that you can actually
+> drive, not with stupid python scritps, real hooks
+
+(the user, 2026-12-05, Fedora)
+
+- Driving goes through hooks inside the game process, not through files polled by AnyPS5 or
+  waits on the game's log: input applied where the game reads the pad, the game's own frame and
+  level state read from it, and a warp that calls the game's own level start.
+- The game's addresses for these hooks come from a symbol map in the decomp repository
+  (plan 0003), not from the port.
+- No game is launched until this works.
