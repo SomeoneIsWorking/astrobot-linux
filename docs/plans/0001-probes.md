@@ -43,3 +43,10 @@ scenarios stop pressing until a menu answers.
 
 Given after the Zen browser hung the GPU and killed a run. Before measured runs, agents may close
 the user's desktop apps (Zen and the like) by PID, SIGTERM first so they restore their session.
+
+## Instruction (2026-12-04, Fedora)
+
+> Look just do whatever you need
+
+The go-ahead for step 2, given after the licence question above. The unlicensed glue stays
+evidence only; step 2 is built from GPL AnyPS5/Kyty forks and our own MIT code.
