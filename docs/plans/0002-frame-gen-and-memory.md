@@ -38,3 +38,11 @@ created: 2026-12-04
 - The player's launcher (`~/.config/astrohybrid/settings.json`) is set to that: Width 3840,
   Height 2160, FpsLimit 30, Fullscreen, ExtraEnv `LSFG_PROCESS=decky-lsfg-vk`; the previous file is
   kept beside it as `settings.json.before-4k30-lsfg`.
+
+## Instruction (2026-12-04, Fedora)
+
+> Btw I didn't mean LSFG-VK for framegen, I thought the port had framegen, you can disable it and
+> remove the 30cap
+
+lsfg-vk comes out of the launcher settings (`ExtraEnv`) and the 30 fps cap goes. Frame generation
+means the port's own; the installed build has none working on Linux (`FSR FG: not built in`).
