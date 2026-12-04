@@ -17,7 +17,12 @@ Found while play-testing (2026-12-04, Fedora), probe session `20261204-142043-se
 - Options opened `ui_pause_cinematics` (logged) without changing the picture; cross in it then
   brought the sand scene at once.
 
-Not yet known: whether the dark hold ends by itself, and whether the picture or only the capture
+Without input it does not hold (session `20261204-143243-session`, no input after
+`LoadLevelResources: c01`): the same dark dune shot shows at frame 8166 and gives way to Astro
+face-down in the sand by frame 8873. The stuck run differed in its input: cross every 120 frames
+through the intro.
+
+Not yet known: whether those presses cause the hold, and whether the picture or only the capture
 was stale (two captures of a lit idle scene also matched once). A child who does not skip would see
 a dark screen that looks frozen, close to the player's report in issue 0003.
 
