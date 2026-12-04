@@ -13,9 +13,30 @@ Reported (2026-12-05, Fedora, the player's own launch `env-assets/play-logs/2026
 
 ## First look (2026-12-05)
 
-- `underwater_aerial_garden` (the first galaxy's inner view): 7-8 fps for minutes in play, about 40 fps in the pause menu
+- `underwater_aerial_garden` (the Gorilla Nebula's first level, Aerial Garden; `StartLevel aerial_garden`): 7-8 fps for minutes in play, about 40 fps in the pause menu
   over the same scene, with about the same draws per frame (~1,100). GPU busy 99%, game VRAM
   7.7 of 12 GiB, so GPU-bound, not VRAM-bound.
 - AstroHybrid's `Docs/LINUX.md` notes the game's dynamic resolution floors at 2432 wide in
   gameplay; `KYTY_GPU_WIDTH/HEIGHT` only set the output. The Windows build has a fixed-1080p game
   patch that the Linux launcher does not apply.
+
+## In the level, CPU side (2026-12-05, Fedora)
+
+Probe sessions reach the level directly with `serve --level underwater_aerial_garden` (the game's
+own `-lvl` boot argument), windowed 1920x1080, save `level-20261205`.
+
+- At about 10 fps in the level the GPU is 35-95% busy: not saturated, so the frame is not bound by
+  the GPU alone. In the level the game reads the pad once per frame.
+- The renderer's own stats at 10.4 fps: 119 write-tracking faults per frame at 136 µs each
+  (16 ms per frame in the handler), plus about 6 ms of protect and unprotect calls; 0.7-2 s per
+  minute waiting on texture staging and upload submits.
+- `perf record` for 5 s: two renderer threads spend about half their time in a `pause` loop
+  polling a flag with a `steady_clock` timeout (`kyty_gpu.so` file offset 0x716fad), about 37%
+  of the game's sampled CPU. That burns two of 16 hardware threads; what they wait for is open.
+- Memory pressure: VRAM 11.5 of 12 GiB, 11 GB in swap, 2.7 GB RAM available.
+- The Windows `fixed_1080p` patch (the DRS controller's applied level pinned to 0; decomp
+  `astrobot-decomp`) changed nothing measurable: 10-11 fps with and without it in the same level.
+  Its effect on the internal resolution is not yet confirmed: nothing logs it.
+
+Next: the cost per frame on the CPU side by thread (`measure`), what the spinning threads wait for,
+and the fault count's owner in the renderer.
