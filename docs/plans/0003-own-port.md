@@ -70,3 +70,28 @@ series applied as commits. Those patches are the published source of GPL-2.0 bin
 KytyPS5, so they come under GPL-2.0 (section 2(b)). They live only in the GPL fork, pinned as a
 submodule; nothing from them enters MIT files. Every patch is read before it is applied: build
 scripts, network and file access, and any binary content.
+
+## The renderer fork (2026-12-05)
+
+- `external/KytyPS5` is our fork, github.com/SomeoneIsWorking/KytyPS5 (Actions disabled), branch
+  `astrobot`: upstream `744705ee` plus AstroHybrid's `Source/kyty-hybrid` (102 patches) and
+  `Source/kyty-hybrid-linux` (4) from pcportastrobot `74c4fc48`, applied unchanged as commits.
+  The optional FSR4 patch is not applied.
+- Every applied patch was read before it was built: no network access, process spawning,
+  persistence, binary content or build-time downloads. Opt-in loaders take a DLL or module path
+  from the environment (`KYTY_GPU_HOST_MODULE`, `ASTROHYBRID_FSR_PATH`, `ASTROHYBRID_DLSS_PATH`)
+  and the Linux host-module load also tries relative names.
+- Upstream's `3rdparty/ffmpeg-core` downloads a prebuilt FFmpeg at configure time; the fork's
+  `KYTY_SYSTEM_FFMPEG` option links the system's instead. `kyty_gpu.so` is the fork's own
+  `kyty_gpu` target (`KYTY_BUILD_GPU_MODULE`); AstroHybrid's build scripts and PGO profile carry no
+  licence and are not used.
+- `tools/kyty_build.py` builds it with Clang into `build/kyty/kyty_gpu.so`, symbols kept.
+
+## First build in the game (2026-12-05)
+
+`serve --renderer ours` in Aerial Garden: the level renders as with the installed renderer
+(`ours-level` shot). Plain Release, no PGO or LTO: the command-processor thread runs 478 M
+instructions per present against 392 M for the installed PGO+ThinLTO build (+22%); wall-clock
+4.2 fps in that run, read with swap in use. Its profile is flat by function (none above 4%:
+DrawPrep `ReadyHead`, `RenderExecutor::CommitBindings`, `ExecutePreparedDraw`, `TextureCache`
+lookups), so the next profile is inclusive, by call chain.

@@ -23,7 +23,9 @@ PRIVATE = ("_sd_mem", "_trophy", "_HangTrace")
 
 
 def link_tree(source: Path, target: Path, overlays: dict[Path, Path]) -> None:
-    """Links every entry of `source` into `target`; directories holding an overlay are recreated."""
+    """Links every entry of `source` into `target`; directories holding an overlay are recreated.
+    A relative symlink in a recreated directory is kept as it is, so an alias of an overlaid file
+    (`libs/libSceAgc.prx -> kyty_gpu.so`) reaches the overlay."""
     target.mkdir(parents=True, exist_ok=True)
     for entry in source.iterdir():
         if entry.name in PRIVATE and source.name == "RunHybrid":
@@ -31,6 +33,8 @@ def link_tree(source: Path, target: Path, overlays: dict[Path, Path]) -> None:
         relative = target / entry.name
         if relative in overlays:
             shutil.copy2(overlays[relative], relative)
+        elif entry.is_symlink() and not entry.readlink().is_absolute():
+            relative.symlink_to(entry.readlink())
         elif any(relative in overlay.parents for overlay in overlays):
             link_tree(entry, relative, overlays)
         else:

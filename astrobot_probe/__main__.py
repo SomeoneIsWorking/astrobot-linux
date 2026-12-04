@@ -23,6 +23,7 @@ from .watchdog import FreezeWatchdog
 REPO = Path(__file__).resolve().parent.parent
 SAVES = REPO / "env-assets" / "saves"
 FORK_PAD = REPO / "build" / "anyps5" / "core" / "libs" / "libs" / "libScePad.prx"
+OWN_RENDERER = REPO / "build" / "kyty" / "kyty_gpu.so"
 SESSION_FILE = REPO / "scratch" / "session.json"
 PLAY_LOGS = REPO / "env-assets" / "play-logs"
 PLAY_SESSION_FILE = PLAY_LOGS / "session.json"
@@ -47,6 +48,8 @@ def add_serve(sub) -> None:
                      "first launch); the session's own copy is kept in its folder")
     run.add_argument("--overlay", nargs=2, action="append", default=[], metavar=("NAME", "FILE"),
                      help="replace RunHybrid/NAME with FILE in this session only")
+    run.add_argument("--renderer", choices=("installed", "ours"), default="installed",
+                     help="ours: build/kyty/kyty_gpu.so from the KytyPS5 fork (tools/kyty_build.py)")
     run.add_argument("--level", help="start this level through the game's own boot argument "
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
@@ -128,6 +131,13 @@ def add_ctl(sub) -> None:
     cmd.add_parser("stop", help="stop the game and the session")
 
 
+def renderer_env(args) -> dict[str, str]:
+    """The game's extra variables; our renderer's SDL also has Wayland, and the window tools
+    (`ctl shot`) find the game's window through X11, as with the installed renderer."""
+    env = {"SDL_VIDEO_DRIVER": "x11"} if args.renderer == "ours" else {}
+    return env | dict(args.env)
+
+
 def run_serve(args) -> int:
     if SESSION_FILE.exists():
         raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
@@ -136,12 +146,14 @@ def run_serve(args) -> int:
         raise SystemExit(f"Astro Bot is already running (pid {', '.join(map(str, running))}); one game at a time")
     config = game_config.load(args.game, args.install, variant=args.variant, width=args.width,
                               height=args.height, fps_limit=args.fps_limit,
-                              fullscreen=False if args.windowed else None, extra_env=dict(args.env))
+                              fullscreen=False if args.windowed else None, extra_env=renderer_env(args))
     out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-session"
     out.mkdir(parents=True)
     overlays = {name: Path(path) for name, path in args.overlay}
     # Driving goes through the pad control in our libScePad.
     overlays["libs/libScePad.prx"] = FORK_PAD
+    if args.renderer == "ours":
+        overlays["libs/kyty_gpu.so"] = OWN_RENDERER
     if args.level:
         boot_args = config.run_folder / "app0" / "args.txt"
         session_args = out / "args.txt"

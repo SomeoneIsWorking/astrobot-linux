@@ -7,7 +7,7 @@ while it keeps running. It changes nothing in the install and never touches the 
 ## Session
 
 ```sh
-uv run --frozen python -m astrobot_probe serve [--save <name>] [--level <name>] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
+uv run --frozen python -m astrobot_probe serve [--save <name>] [--level <name>] [--renderer ours] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
 uv run --frozen python -m astrobot_probe ctl status
 uv run --frozen python -m astrobot_probe ctl route routes/crashsite.json
 uv run --frozen python -m astrobot_probe ctl tilt 128 30 --reads 12
@@ -81,6 +81,11 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   executable finds libraries by RUNPATH `$ORIGIN/libs`, and `$ORIGIN` is its real path in the
   install, so the overlay's folder goes on `LD_LIBRARY_PATH`. Check with
   `grep libScePad /proc/<pid>/maps`.
+  Relative symlinks in a recreated folder stay relative, so the renderer's aliases
+  (`libSceAgc.prx`, `libSceAgcDriver.prx`, `libSceVideoOut.prx` -> `kyty_gpu.so`) follow its overlay.
+- `--renderer ours` overlays `libs/kyty_gpu.so` with `build/kyty/kyty_gpu.so`
+  (`tools/kyty_build.py`, the KytyPS5 fork) and sets `SDL_VIDEO_DRIVER=x11`: its SDL also has
+  Wayland, and `ctl shot` finds the window through X11. Its symbols name functions in `ctl profile`.
 - The game starts through that `astrohybrid.py run --hybrid` with what the player's launcher
   settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `PadMotion`, `ExtraEnv`; command-line options
   override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and

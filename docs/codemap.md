@@ -13,7 +13,9 @@
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
 - `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
 - `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
+- `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
 - `routes/`: step lists that reach a scene inside a session.
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
+- `tools/kyty_build.py`: builds `kyty_gpu.so` from the KytyPS5 fork with Clang.
 - `docs/probes.md`: how it all works.

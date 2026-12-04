@@ -4,3 +4,6 @@
 [submodule "external/astrobot-decomp"]
 	path = external/astrobot-decomp
 	url = https://github.com/SomeoneIsWorking/astrobot-decomp.git
+[submodule "external/KytyPS5"]
+	path = external/KytyPS5
+	url = https://github.com/SomeoneIsWorking/KytyPS5.git
