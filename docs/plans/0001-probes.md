@@ -36,3 +36,10 @@ no licence, so it can be read as evidence but not copied into our repositories.
 Step 1 is built and checked on the crash-site scenario (`docs/probes.md`, `docs/project-state.md`).
 Step 2 also needs to carry motion in the pad command (issue 0001) and a menu-ready signal, so
 scenarios stop pressing until a menu answers.
+
+## Instruction (2026-12-04, Fedora)
+
+> You can terminate other processes like Zen
+
+Given after the Zen browser hung the GPU and killed a run. Before measured runs, agents may close
+the user's desktop apps (Zen and the like) by PID, SIGTERM first so they restore their session.
