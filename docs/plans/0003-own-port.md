@@ -37,3 +37,9 @@ rules:
   findings such as the DRS controller, and `docs/prior-art.md`;
 - the runtime and renderer as forks we own, pinned by revision;
 - our own launcher, with no AstroHybrid glue.
+
+## Decision (2026-12-05, Fedora)
+
+The user agreed ("Sounds good") to both: test the `fixed_1080p` controller patch in a probe session
+now so the current build plays better, and start the port with the decomp repository and our own
+renderer.
