@@ -1,6 +1,6 @@
 # Codemap
 
-- `astrobot_probe/__main__.py`: command line; `serve` composes a session, `ctl` is its client.
+- `astrobot_probe/__main__.py`: command line; `serve` composes a session, `ctl` is its client, `play` starts the game for the player.
 - `astrobot_probe/session.py`: one live game session behind a local HTTP control channel.
 - `astrobot_probe/config.py`: where the dump and install are, the launcher's default game settings.
 - `astrobot_probe/run_root.py`: the per-session launcher tree, its private save memory, library overlays.

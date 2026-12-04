@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -47,6 +48,18 @@ def add_serve(sub) -> None:
                      " which takes tilt(pitch,roll) commands")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
+
+
+def add_play(sub) -> None:
+    sub.add_parser("play", help="start the game for the player as the AstroHybrid launcher's Play does, "
+                   "from its settings (~/.config/astrohybrid/settings.json), on the player's own save; "
+                   "replaces this process with the game")
+
+
+def run_play() -> int:
+    config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
+    command = config.launch_command()
+    os.execv(command[0], command)
 
 
 def add_ctl(sub) -> None:
@@ -174,8 +187,11 @@ def main(argv: list[str]) -> int:
         "lines), window pictures and the private save.")
     sub = parser.add_subparsers(dest="command", required=True)
     add_serve(sub)
+    add_play(sub)
     add_ctl(sub)
     args = parser.parse_args(argv)
+    if args.command == "play":
+        return run_play()
     return run_serve(args) if args.command == "serve" else run_ctl(args)
 
 

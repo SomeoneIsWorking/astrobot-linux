@@ -26,10 +26,7 @@ class GameRun:
         env = os.environ.copy()
         env["ASTROHYBRID_FPS_LOG"] = "1"
         env["APS5_PAD_INPUT_FILE"] = str(pad_file)
-        command = [sys.executable, str(config.script), "run", "--hybrid", "--game", str(config.game),
-                   "--exe", config.variant]
-        for name, value in config.environment().items():
-            command += ["--env", name, value]
+        command = config.launch_command()
         self._log = log_path.open("w", encoding="utf-8", errors="replace")
         self._frame = 0
         self._rates: list[tuple[float, int, float]] = []

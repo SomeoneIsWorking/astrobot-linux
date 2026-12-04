@@ -18,3 +18,6 @@ What the probes read and how to compare two runs is in [docs/probes.md](docs/pro
 MIT, see [LICENSE](LICENSE).
 
 Built with AI assistance (Claude and other LLMs).
+
+To play: `uv run --frozen python -m astrobot_probe play` starts the game as the AstroHybrid
+launcher's Play does, from its settings and on the player's own save.

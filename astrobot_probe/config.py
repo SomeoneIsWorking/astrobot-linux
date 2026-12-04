@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -29,6 +30,14 @@ class GameConfig:
     @property
     def run_folder(self) -> Path:
         return self.install / "Build" / "RunHybrid"
+
+    def launch_command(self) -> list[str]:
+        """The installed helper's command line for this config; it chdirs to RunHybrid and execs the game."""
+        command = [sys.executable, str(self.script), "run", "--hybrid", "--game", str(self.game),
+                   "--exe", self.variant]
+        for name, value in self.environment().items():
+            command += ["--env", name, value]
+        return command
 
     def environment(self) -> dict[str, str]:
         """The variables the AstroHybrid launcher passes for its default settings."""
