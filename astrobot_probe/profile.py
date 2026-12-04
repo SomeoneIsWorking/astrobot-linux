@@ -4,6 +4,9 @@ reported per thread by library and address.
 Threads are ranked by their share of the samples (`#1` the busiest); most of the game's threads
 share the executable's name, so the rank, not the name or thread id, is what compares across runs.
 Shares within a thread are of that thread's samples. Stripped libraries report addresses, not symbols: `kyty_gpu.so 0x716fad` is an address in that file.
+Samples carry user-space frame-pointer call chains (perf_event_paranoid 2 allows no kernel ones), so
+`including callees` gives each function's share with the functions it calls, and `--focus` splits one
+function's share over its callees; chains stop at code built without frame pointers.
 """
 
 from __future__ import annotations
@@ -13,32 +16,108 @@ from pathlib import Path
 
 SAMPLE_HZ = 499
 TOP_ENTRIES = 8
+INCLUSIVE_ENTRIES = 40
 
 
-def _report(data: Path, *options: str) -> list[list[str]]:
-    """`perf report` rows as fields: the share first, then the sort keys."""
-    done = subprocess.run(["perf", "report", "-i", str(data), "--no-children", "-q", "-t", "\t", *options],
-                          capture_output=True, text=True, check=True)
+def _perf(*args: str) -> str:
+    """Runs perf; a failure is the step's error, with perf's own message."""
+    done = subprocess.run(["perf", *args], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"perf {args[0]} failed ({done.returncode}): {" | ".join(done.stderr.strip().splitlines()[:4])}")
+    return done.stdout
+
+
+def _report(data: Path, *options: str, children: bool = False) -> list[list[str]]:
+    """`perf report` rows as fields: the share first (with `children`, the inclusive share), then the sort keys."""
+    mode = ["--children", "-g", "none"] if children else ["--no-children"]
     rows = []
-    for line in done.stdout.splitlines():
+    for line in _perf("report", "-i", str(data), *mode, "-q", "-t", "\t", *options).splitlines():
         fields = [field.strip() for field in line.split("\t") if field.strip()]
         if fields and fields[0].endswith("%"):
             rows.append(fields)
     return rows
 
 
-def profile(pid: int, label: str, seconds: int, threads: int, out: Path) -> tuple[list[str], Path]:
-    """Samples the game for `seconds`; report lines for its `threads` busiest threads."""
+def short_name(symbol: str) -> str:
+    """A function name without its parameter list (C++ signatures are long and say nothing here)."""
+    depth = 0
+    for index in range(len(symbol) - 1, -1, -1):
+        if symbol[index] == ")":
+            depth += 1
+        elif symbol[index] == "(":
+            depth -= 1
+            if depth == 0:
+                return symbol[:index]
+    return symbol
+
+
+def _stacks(data: Path, tid: str) -> list[list[str]]:
+    """Each sample's call chain in one thread, root first, as function names (inlined frames left out)."""
+    stacks, frames = [], []
+    for line in _perf("script", "-i", str(data), "--tid", tid, "-F", "ip,sym", "--no-inline").splitlines():
+        parts = line.strip().split(" ", 1)
+        if len(parts) == 2:
+            frames.append(short_name(parts[1]))
+        elif frames:
+            stacks.append(frames[::-1])
+            frames = []
+    if frames:
+        stacks.append(frames[::-1])
+    return stacks
+
+
+def callees(data: Path, tid: str, symbol: str, depth: int = 3) -> list[str]:
+    """Where the samples under `symbol` (a substring of a function name) go in one thread: its callees
+    `depth` levels down, each with its share of the thread's samples; `(self)` is the function's own
+    code, inlined callees included. Branches under 0.5% are left out."""
+    stacks = _stacks(data, tid)
+    counts: dict[tuple[str, ...], int] = {}
+    for stack in stacks:
+        hit = next((index for index, name in enumerate(stack) if symbol in name), None)
+        if hit is None:
+            continue
+        path = tuple(stack[hit:hit + depth + 1])
+        for level in range(1, len(path) + 1):
+            counts[path[:level]] = counts.get(path[:level], 0) + 1
+        if len(path) <= depth:
+            key = path + ("(self)",)
+            counts[key] = counts.get(key, 0) + 1
+    total = len(stacks) or 1
+
+    def tree(prefix: tuple[str, ...]) -> list[str]:
+        children = sorted((key for key in counts if len(key) == len(prefix) + 1 and key[:len(prefix)] == prefix),
+                          key=lambda key: -counts[key])
+        lines = []
+        for key in children:
+            if counts[key] * 200 < total:
+                continue
+            lines.append(f"{'  ' * (len(key) - 1)}{key[-1]} {100.0 * counts[key] / total:.1f}%")
+            lines += tree(key)
+        return lines
+
+    return tree(())
+
+
+def profile(pid: int, label: str, seconds: int, threads: int, out: Path,
+            focus: str | None = None) -> tuple[list[str], Path]:
+    """Samples the game for `seconds`; report lines for its `threads` busiest threads, and with
+    `focus` (part of a function name) where that function's samples go in each."""
     data = out / f"{label}-profile.data"
-    subprocess.run(["perf", "record", "-q", "-F", str(SAMPLE_HZ), "-p", str(pid), "-o", str(data),
-                    "--", "sleep", str(seconds)], capture_output=True, text=True, check=True)
+    _perf("record", "-q", "-F", str(SAMPLE_HZ), "--call-graph", "fp", "--user-callchain", "-p", str(pid), "-o", str(data),
+          "--", "sleep", str(seconds))
     lines = []
     for rank, (share, thread) in enumerate(_report(data, "-s", "pid")[:threads], start=1):
         tid = thread.split(":", 1)[0]
         libraries = _report(data, "--tid", tid, "--percentage", "relative", "-s", "dso")[:TOP_ENTRIES]
         entries = _report(data, "--tid", tid, "--percentage", "relative", "-s", "dso,sym")[:TOP_ENTRIES]
-        by_library = ", ".join(f"{fields[1]} {fields[0]}" for fields in libraries)
-        by_address = ", ".join(f"{fields[1]} {fields[-1].removeprefix('[.] ')} {fields[0]}" for fields in entries)
+        by_library = " | ".join(f"{fields[1]} {fields[0]}" for fields in libraries)
+        by_address = " | ".join(f"{fields[1]} {fields[-1].removeprefix('[.] ')} {fields[0]}" for fields in entries)
         lines.append(f"[profile] {label}: #{rank} ({share} of samples) by library: {by_library}")
         lines.append(f"[profile] {label}: #{rank} by address: {by_address}")
+        inclusive = _report(data, "--tid", tid, "--percentage", "relative", "-s", "dso,sym", children=True)
+        by_chain = " | ".join(f"{fields[2]} {fields[-1].removeprefix('[.] ')} {fields[0]}"
+                             for fields in inclusive[:INCLUSIVE_ENTRIES])
+        lines.append(f"[profile] {label}: #{rank} including callees: {by_chain}")
+        if focus:
+            lines += [f"[profile] {label}: #{rank} {focus}: {entry}" for entry in callees(data, tid, focus)]
     return lines, data

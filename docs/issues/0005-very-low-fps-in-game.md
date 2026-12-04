@@ -55,3 +55,29 @@ own `-lvl` boot argument), windowed 1920x1080, save `level-20261205`.
 
 Next: the renderer built from source with symbols (plan 0003), so the per-draw commit cost is
 profiled by function.
+
+## The command processor by function (2026-12-05, Fedora)
+
+Our renderer build (`serve --renderer ours`), Aerial Garden. The renderer's own accounting
+(`KYTY_CP_GAP_STATS`): 91-100 ms per frame, commit 67-71 ms for 5,500-5,800 draws (12 us per draw),
+the command processor waiting on DrawPrep heads 0.5 ms per frame. The bound is the commit itself.
+
+`ctl profile --focus Engine::Commit`, two runs (share of the command-processor thread):
+
+| | run 1 | run 2 |
+|---|---|---|
+| `DrawPrep::Engine::Commit` | 85.0% | 84.3% |
+| `RenderExecutor::ExecutePreparedDraw` | 60.6% | 60.2% |
+| `PrepareGraphicsBindings` (RebindBuffers 9.0, RebindImages 3.5, FindBuffers 2.8) | 16.4% | 16.2% |
+| `PrepareBindings` (ResolveTexture 6.1) | 11.1% | 9.9% |
+| `CommitBindings` (RADV push descriptors) | 7.3% | 7.8% |
+| `AcquireRenderTargets` | 6.0% | 5.6% |
+| `PrepareIndexBuffer` | 3.8% | 4.1% |
+| `radv_CmdDrawIndexed` | 3.6% | 3.4% |
+| `PipelineCache::TryGetGraphicsPipeline` | 2.8% | 2.4% |
+
+No single hotspot: each draw pays for a dozen buffer, texture, render-target and pipeline lookups.
+The game thread was also seen in `std::filesystem` directory iteration under `libkernel.prx` while
+the level streamed (one window, 30% of that thread).
+
+Next: PGO and ThinLTO with our own profile, then per-draw lookups in this order.

@@ -122,6 +122,7 @@ def add_ctl(sub) -> None:
     prof.add_argument("label")
     prof.add_argument("--seconds", type=int, default=5)
     prof.add_argument("--threads", type=int, default=3, help="how many of the busiest threads to report")
+    prof.add_argument("--focus", help="part of a function name: split its samples over its callees")
     memory = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     memory.add_argument("label")
     memory.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -201,7 +202,8 @@ def ctl_step(args) -> dict:
     if name == "wait_log":
         return {"wait_log": args.pattern, "timeout_s": args.timeout_s}
     if name == "profile":
-        return {"profile": args.label, "seconds": args.seconds, "threads": args.threads}
+        step = {"profile": args.label, "seconds": args.seconds, "threads": args.threads}
+        return step | ({"focus": args.focus} if args.focus else {})
     if name == "memory":
         return {"memory": args.label, **({"zero_scan": args.zero_scan} if args.zero_scan else {})}
     if name == "measure":

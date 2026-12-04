@@ -140,6 +140,21 @@ Compare two builds or settings with the re-harness tool on one window's lines:
 uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs B1.log B2.log --field p50
 ```
 
+## Where time goes (`profile`)
+
+`ctl profile LABEL [--seconds N] [--threads N] [--focus NAME]` samples the game with `perf record`
+(499 Hz, user-space frame-pointer call chains; `perf_event_paranoid` 2 allows no kernel chains) and
+reports its busiest threads by rank: share by library, own time by function, time including callees,
+and with `--focus` (part of a function name) where that function's samples go, by callee, a few
+levels down, each line a share of the thread's samples. `(self)` is the function's own code with the
+code inlined into it. The data stays as `<label>-profile.data` in the session folder.
+
+```sh
+uv run --frozen python -m astrobot_probe ctl profile cp --threads 3 --focus Engine::Commit
+```
+
+Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer ours` names functions.
+
 ## Routes
 
 | File | Reaches |
