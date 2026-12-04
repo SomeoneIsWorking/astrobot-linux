@@ -1,0 +1,23 @@
+---
+id: 0003
+title: Picture froze after lsfg-vk recreated the swapchain five times
+status: open
+created: 2026-12-04
+---
+
+Reported (2026-12-04, Fedora), watching a probe session drive to the crash site:
+
+> did the game freeze?
+
+Observed in session `20261204-123509` (1920x1080 windowed, 30 fps cap, lsfg-vk 2x from the
+launcher's ExtraEnv, `ASTROHYBRID_PAD_MOTION=1`, a DS4-mode controller connected):
+
+- Right after the crash site loaded (`hub_crashsite_tutorial], state changed 6->7`), the log shows
+  five `lsfg-vk: Swapchain context created` in a burst; every other session had one.
+- Presents then stuttered (30, 13, 0, 30 fps) and stopped at renderer frame 4244 (window title
+  and `[fps]` lines both). The game kept running: the pad was read 30 times a second and the
+  renderer's DrawPrep stats still counted about 30 frames of draws a second.
+- No amdgpu fault in the kernel log. SIGINT did not end the game in 15 s; it was killed.
+
+Reproduction so far: five `xdotool windowsize` resizes at the title give the same five swapchain
+creations but no freeze. Not yet tried: resizes at the crash site, and the same with lsfg-vk off.
