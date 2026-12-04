@@ -7,12 +7,13 @@ import json
 import signal
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
 from . import config as game_config
-from .game import GameRun
+from .game import GameRun, running_games
 from .pad import PadCommands
 from .run_root import build_run_root
 from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
@@ -61,6 +62,12 @@ def add_play(sub) -> None:
 
 
 def run_play() -> int:
+    if SESSION_FILE.exists():
+        # The player's game takes the machine from a probe session.
+        try:
+            request(SESSION_FILE, "/stop", {})
+        except urllib.error.URLError:
+            SESSION_FILE.unlink(missing_ok=True)
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
@@ -120,6 +127,9 @@ def add_ctl(sub) -> None:
 def run_serve(args) -> int:
     if SESSION_FILE.exists():
         raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
+    if running := running_games():
+        # Two instances exhaust RAM and VRAM; the GPU then resets under both.
+        raise SystemExit(f"Astro Bot is already running (pid {', '.join(map(str, running))}); one game at a time")
     config = game_config.load(args.game, args.install, variant=args.variant, width=args.width,
                               height=args.height, fps_limit=args.fps_limit,
                               fullscreen=False if args.windowed else None, extra_env=dict(args.env))

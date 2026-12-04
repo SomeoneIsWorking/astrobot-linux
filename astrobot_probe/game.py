@@ -28,6 +28,21 @@ FRAME_LINE = re.compile(r"\[fps\] frame=(\d+) fps=([0-9.]+)")
 STOP_GRACE_S = 10
 
 
+def running_games() -> list[int]:
+    """PIDs of Astro Bot processes running from any AstroHybrid install."""
+    found = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            exe = os.readlink(entry / "exe")
+        except OSError:
+            continue
+        if "/RunHybrid/AstroBot" in exe:
+            found.append(int(entry.name))
+    return found
+
+
 class GameRun:
     """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
 
