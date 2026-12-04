@@ -21,3 +21,16 @@ launcher's ExtraEnv, `ASTROHYBRID_PAD_MOTION=1`, a DS4-mode controller connected
 
 Reproduction so far: five `xdotool windowsize` resizes at the title give the same five swapchain
 creations but no freeze. Not yet tried: resizes at the crash site, and the same with lsfg-vk off.
+
+## Narrowing (2026-12-04)
+
+- Five resizes at the crash site, lsfg-vk on, motion relay off, no controller: no freeze (30 fps
+  throughout). Resizing alone does not reproduce it.
+- The frozen session was the only one with motion relay on and a controller connected. Its game
+  loop slowed before the freeze (`scePadRead` 4 times a second instead of 30) and the pad history
+  overflowed (643 states dropped).
+- The game asks `scePadRead` for up to 64 states and takes all queued ones (fork trace: queue depth
+  0 between reads), so the overflow came from the loop not reading, not from slow draining.
+
+Next: the same session with the DS4-mode controller connected and moving, motion relay on, with
+and without lsfg-vk.
