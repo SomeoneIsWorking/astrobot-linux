@@ -23,3 +23,13 @@ triggers, no DualSense haptics, no built-in microphone, possibly no touchpad?
 
 Plug the controller in during a live session (`docs/probes.md`) with `APS5_PAD_TRACE=1` and read
 the `[pad]` lines while tilting it at the crash-site tilt prompt.
+
+## Report (2026-12-04, Fedora)
+
+> I have a controller with gyro that can pair as a DS4
+> But it still only has a gyro and no other DS4 capabilities
+> It's connected now
+
+Found meanwhile: the installed game logs `input relay: motion sensors not relayed` unless
+`ASTROHYBRID_PAD_MOTION=1` (the launcher's "Motion Controls" setting), which the player's launcher
+settings did not set; with it the log reads `motion sensors -> host`.
