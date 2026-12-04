@@ -34,18 +34,19 @@ def main(argv: list[str]) -> int:
                      help="the AstroHybrid-Linux folder (default: beside the dump)")
     run.add_argument("--variant", default="AstroBot-NonRT-SoftAssert",
                      help="Build/RunHybrid executable")
-    run.add_argument("--width", type=int, default=1920)
-    run.add_argument("--height", type=int, default=1080)
-    run.add_argument("--fps-limit", type=int, default=60, help="0 runs unpaced")
+    run.add_argument("--width", type=int, help="default: the launcher's Width")
+    run.add_argument("--height", type=int, help="default: the launcher's Height")
+    run.add_argument("--fps-limit", type=int, help="0 runs unpaced; default: the launcher's FpsLimit")
+    run.add_argument("--windowed", action="store_true", help="ignore the launcher's Fullscreen")
     run.add_argument("--save", help="start from env-assets/saves/<name> (default: no save, as on "
                      "first launch); the run's own copy is kept in its folder")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
-                     help="extra variable for the game")
+                     help="extra variable for the game, after the launcher's ExtraEnv")
     args = parser.parse_args(argv)
 
     config = game_config.load(args.game, args.install, variant=args.variant, width=args.width,
                               height=args.height, fps_limit=args.fps_limit,
-                              extra_env=dict(args.env))
+                              fullscreen=False if args.windowed else None, extra_env=dict(args.env))
     steps = load_steps(args.scenario)
     out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{args.scenario.stem}"
     out.mkdir(parents=True)

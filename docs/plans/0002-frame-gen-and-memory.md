@@ -22,3 +22,19 @@ created: 2026-12-04
 ## Request (2026-12-04, Fedora)
 
 > I think it has FSR framgen and FSR resolution so we can do 1080p40 to 4k60 via FSR
+
+## Findings (2026-12-04)
+
+- The install has no working FSR on Linux: the renderer logs `FSR FG: not built in`, its
+  `Docs/LINUX.md` lists FSR 3.1 frame generation as not working (presents 1:1; the generation
+  callback can hang the GPU), and the FSR 3.1/4 upscale providers are not staged (they are built
+  from AMD's FidelityFX SDK).
+- `lsfg-vk` (Vulkan layer, the user's Lossless Scaling DLL, profile `decky-lsfg-vk`, 2x) is
+  installed and works with the game: `LSFG_PROCESS=decky-lsfg-vk` loads it and MangoHud counts
+  62 presents/s while the game renders 30.
+- 2x on the 60 Hz display means 30 rendered, 60 shown; 40 rendered would need a 120 Hz display.
+- 4K output (the game's own dynamic-resolution temporal upscale to 3840x2160), 30 cap, lsfg 2x,
+  crash site: 30.0 fps p50 and min, GPU busy 65-75 %, hottest thread 57.7 M instructions/frame.
+- The player's launcher (`~/.config/astrohybrid/settings.json`) is set to that: Width 3840,
+  Height 2160, FpsLimit 30, Fullscreen, ExtraEnv `LSFG_PROCESS=decky-lsfg-vk`; the previous file is
+  kept beside it as `settings.json.before-4k30-lsfg`.

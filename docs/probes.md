@@ -30,9 +30,11 @@ Each run gets `scratch/runs/<time>-<scenario>/`:
   installed `Tools/linux/astrohybrid.py` copied fresh, every other `RunHybrid` entry linked, and its
   own `_sd_mem` (empty, as on first launch, or copied from `env-assets/saves/<name>`). The shader
   and pipeline caches stay shared with the player.
-- The game is started through that `astrohybrid.py run --hybrid` with the launcher's default
-  settings (1920x1080, NonRT-SoftAssert, 60 fps cap), plus `ASTROHYBRID_FPS_LOG=1` (a
-  `[fps] frame=N` line each second) and `APS5_PAD_INPUT_FILE`.
+- The game is started through that `astrohybrid.py run --hybrid` with what the player's launcher
+  settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `ExtraEnv`; command-line options
+  override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
+  `APS5_PAD_INPUT_FILE`. The frame counter counts rendered frames; frames a frame generator adds
+  are not in it.
 - The helper execs the game, so the child PID is the game's; stop is SIGINT, then kill after 10 s.
 
 ## Control (`pad`, `scenario`)

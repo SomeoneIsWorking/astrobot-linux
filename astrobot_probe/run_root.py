@@ -34,4 +34,5 @@ def build_run_root(config: GameConfig, root: Path, save: Path | None) -> GameCon
         shutil.copytree(save, run / "_sd_mem")
     (run / "_trophy").mkdir()
     return GameConfig(game=config.game, install=root, variant=config.variant, width=config.width,
-                      height=config.height, fps_limit=config.fps_limit, extra_env=config.extra_env)
+                      height=config.height, fps_limit=config.fps_limit, fullscreen=config.fullscreen,
+                      extra_env=config.extra_env)

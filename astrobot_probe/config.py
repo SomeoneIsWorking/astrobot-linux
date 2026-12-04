@@ -18,6 +18,7 @@ class GameConfig:
     width: int = 1920
     height: int = 1080
     fps_limit: int = 60
+    fullscreen: bool = False
     extra_env: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -39,16 +40,44 @@ class GameConfig:
         }
         if self.fps_limit > 0:
             env["ASTROHYBRID_FPS_LIMIT"] = str(self.fps_limit)
+        if self.fullscreen:
+            env["KYTY_GPU_FULLSCREEN"] = "1"
         env.update(self.extra_env)
         return env
 
 
+def launcher_settings() -> dict:
+    if not LAUNCHER_SETTINGS.is_file():
+        return {}
+    return json.loads(LAUNCHER_SETTINGS.read_text(encoding="utf-8"))
+
+
+def parse_env(text: str) -> dict[str, str]:
+    """The launcher's ExtraEnv: one NAME=VALUE per line."""
+    pairs = {}
+    for line in text.splitlines():
+        name, sep, value = line.partition("=")
+        if sep and name.strip():
+            pairs[name.strip()] = value.strip()
+    return pairs
+
+
 def load(game: Path | None, install: Path | None, **options) -> GameConfig:
-    """Fills paths left out from the launcher's settings (GamePath) and the install beside it."""
+    """Fills what the command line leaves out (None) from the launcher's settings, so a run plays
+    what the player plays: GamePath, Width, Height, FpsLimit, Fullscreen, ExtraEnv."""
+    settings = launcher_settings()
     if game is None:
-        if not LAUNCHER_SETTINGS.is_file():
-            raise SystemExit(f"no --game and no {LAUNCHER_SETTINGS}")
-        game = Path(json.loads(LAUNCHER_SETTINGS.read_text(encoding="utf-8"))["GamePath"])
+        if "GamePath" not in settings:
+            raise SystemExit(f"no --game and no GamePath in {LAUNCHER_SETTINGS}")
+        game = Path(settings["GamePath"])
+    launcher = {"width": settings.get("Width", 1920), "height": settings.get("Height", 1080),
+                "fps_limit": settings.get("FpsLimit", 60),
+                "fullscreen": settings.get("Fullscreen", False)}
+    extra_env = parse_env(settings.get("ExtraEnv", ""))
+    extra_env.update(options.pop("extra_env", None) or {})
+    options = {name: launcher[name] if options.get(name) is None and name in launcher else value
+               for name, value in {**launcher, **options}.items()}
+    options["extra_env"] = extra_env
     if install is None:
         install = game.parent / INSTALL_FOLDER
     config = GameConfig(game=game, install=install, **options)
