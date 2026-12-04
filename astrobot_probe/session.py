@@ -120,6 +120,8 @@ def serve(session: Session, session_file: Path) -> None:
     """Serves until /stop or the game exits; the port and run folder go in `session_file`."""
     handler = type("Handler", (_Handler,), {"session": session})
     server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    # server_close joins requests in flight, so a /stop reply is written before we exit.
+    server.daemon_threads = False
     threading.Thread(target=server.serve_forever, name="control", daemon=True).start()
     session_file.write_text(json.dumps({"port": server.server_address[1], "pid": session.game.pid,
                                         "out": str(session.out)}) + "\n", encoding="utf-8")
@@ -131,3 +133,4 @@ def serve(session: Session, session_file: Path) -> None:
         session_file.unlink(missing_ok=True)
         server.shutdown()
         session.stop()
+        server.server_close()
