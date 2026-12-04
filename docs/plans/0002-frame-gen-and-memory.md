@@ -76,3 +76,11 @@ display; FSR 3.1 is not built.
 
 No probe features for upscaling. Astro Bot goes into Painted Wall, which runs games in its own
 gamescope; check from a Painted Wall launch that motion and the rest of the controller work.
+
+## Instruction (2026-12-04, Fedora)
+
+> You can make a custom harness for the game like launcher and menu things if the ones you got from
+> GitHub give you issues
+
+The AstroHybrid Linux launcher has no start-the-game option, so Painted Wall gets our own play
+command: it reads the launcher's settings and starts the game the way the launcher does.
