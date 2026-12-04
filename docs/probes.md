@@ -46,7 +46,8 @@ Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) star
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
-`play` dies. `play` first stops a running probe session (`serve`), and `serve` refuses to start
+`play` dies. The session file goes before the game is stopped, since Painted Wall kills the scope a
+few seconds after its close. `play` first stops a running probe session (`serve`), and `serve` refuses to start
 while any Astro Bot runs: two instances exhaust RAM and VRAM, and the GPU reset under both on
 2026-12-04.
 

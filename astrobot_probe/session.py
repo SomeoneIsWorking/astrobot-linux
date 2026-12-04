@@ -35,6 +35,7 @@ class Session:
         self._step_lock = threading.Lock()
         # Separate from the step lock: stop must not wait behind a step waiting on a stuck game.
         self._stop_lock = threading.Lock()
+        self.ending = threading.Event()
         self.stopped = threading.Event()
         self.exit_code: int | None = None
 
@@ -66,7 +67,12 @@ class Session:
                  if not NOISE.match(line) and (pattern is None or pattern.search(line))]
         return {"lines": found[-last:], "line_count": self.game.line_count}
 
+    def request_stop(self) -> None:
+        """Asks `serve` to end the session; safe from a signal handler."""
+        self.ending.set()
+
     def stop(self) -> dict:
+        self.ending.set()
         with self._stop_lock:
             if self.exit_code is None:
                 self.exit_code = self.game.stop()
@@ -118,9 +124,10 @@ def serve(session: Session, session_file: Path) -> None:
     session_file.write_text(json.dumps({"port": server.server_address[1], "pid": session.game.pid,
                                         "out": str(session.out)}) + "\n", encoding="utf-8")
     try:
-        while not session.stopped.wait(1.0):
-            if not session.game.running():
-                session.stop()
+        while not session.ending.wait(1.0) and session.game.running():
+            pass
     finally:
-        server.shutdown()
+        # The file goes before the game is stopped: a launcher may kill us while the game exits.
         session_file.unlink(missing_ok=True)
+        server.shutdown()
+        session.stop()

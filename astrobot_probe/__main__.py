@@ -76,7 +76,7 @@ def run_play() -> int:
     session = Session(game, StepRunner(game, pad, out), out)
     watchdog = FreezeWatchdog(game, out)
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(number, lambda *_: session.stop())
+        signal.signal(number, lambda *_: session.request_stop())
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
         watchdog.start()
