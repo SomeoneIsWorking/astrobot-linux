@@ -43,3 +43,16 @@ rules:
 The user agreed ("Sounds good") to both: test the `fixed_1080p` controller patch in a probe session
 now so the current build plays better, and start the port with the decomp repository and our own
 renderer.
+
+## The renderer's source (2026-12-05)
+
+- In Aerial Garden the frame is bound by one renderer thread, the command processor:
+  389 M instructions per present at 10.8 fps, a full core. By library it is 72% `kyty_gpu.so`, 11%
+  radv, 8% libc and 7% kernel (`ctl profile`). Two DrawPrep workers spin half their time.
+- `KYTY_DEFER_PROTECTS=1` changed nothing (the same 94 protect calls per frame, 10.0 fps).
+- `kyty_gpu` is KytyPS5 (github.com/Jetsku/KytyPS5, GPL-2.0), tag `u59-windows-20261024-int21`,
+  plus AstroHybrid's patch series (`Source/kyty-hybrid`, 98 patches, and `Source/kyty-hybrid-linux`).
+  AstroHybrid's README states its binaries are built from GPL-2.0 projects; its repository carries
+  no licence of its own.
+- Changing the command processor's cost needs the renderer's code. A fork of KytyPS5 that we own
+  is the place for it.

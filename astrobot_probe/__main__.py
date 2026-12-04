@@ -115,6 +115,10 @@ def add_ctl(sub) -> None:
     wait_log = cmd.add_parser("wait_log", help="wait for a log line matching a regex")
     wait_log.add_argument("pattern")
     wait_log.add_argument("--timeout-s", type=float, default=600)
+    prof = cmd.add_parser("profile", help="sample the game and report where its busiest threads spend time")
+    prof.add_argument("label")
+    prof.add_argument("--seconds", type=int, default=5)
+    prof.add_argument("--threads", type=int, default=3, help="how many of the busiest threads to report")
     memory = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     memory.add_argument("label")
     memory.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -184,6 +188,8 @@ def ctl_step(args) -> dict:
         return {"wait_reads": args.reads}
     if name == "wait_log":
         return {"wait_log": args.pattern, "timeout_s": args.timeout_s}
+    if name == "profile":
+        return {"profile": args.label, "seconds": args.seconds, "threads": args.threads}
     if name == "memory":
         return {"memory": args.label, **({"zero_scan": args.zero_scan} if args.zero_scan else {})}
     if name == "measure":

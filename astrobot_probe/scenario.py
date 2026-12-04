@@ -16,6 +16,7 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
+  {"profile": "level", "seconds": 5, "threads": 3}   where the busiest threads spend their samples
   {"memory": "crashsite"}                        resident and swapped memory per mapping
   {"memory": "crashsite", "zero_scan": "KytyDirectMemory"}   also count its zero-filled pages
 """
@@ -27,6 +28,7 @@ import re
 from pathlib import Path
 
 from . import capture, memory
+from .profile import profile
 from .game import GameRun
 from .meter import WindowMeter
 from .pad import PadControl
@@ -76,6 +78,11 @@ class StepRunner:
         elif "screenshot" in step:
             path = self.out / f"{step['screenshot']}-{self.game.frame}.png"
             self.files.append(capture.window_picture(self.game.pid, path))
+        elif "profile" in step:
+            lines, data = profile(self.game.pid, step["profile"], int(step.get("seconds", 5)),
+                                  int(step.get("threads", 3)), self.out)
+            self.report += lines
+            self.files.append(data)
         elif "memory" in step:
             label = step["memory"]
             self.report += memory.report(self.game.pid, label, self.out / f"{label}-smaps.tsv",
