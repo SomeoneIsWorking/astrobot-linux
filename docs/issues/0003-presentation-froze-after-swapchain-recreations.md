@@ -34,3 +34,13 @@ creations but no freeze. Not yet tried: resizes at the crash site, and the same 
 
 Next: the same session with the DS4-mode controller connected and moving, motion relay on, with
 and without lsfg-vk.
+
+## Report (2026-12-04, Fedora)
+
+> Anyway get everything sorted and investigate [the freeze with the controller connected] since I
+> woke the controller and got it connected, you should be able to work through
+> I think I pressed start too many times during the cutscenes and one of them froze it idk
+> If it doesn't freeze then try to play the game as much as you can to see if anything breaks
+
+Lead: Options pressed repeatedly during the intro cutscenes. Reproduce with scripted Options presses
+in the intro; if it does not freeze, play on through the game in a session and file what breaks.
