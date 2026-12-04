@@ -50,3 +50,14 @@ the user's desktop apps (Zen and the like) by PID, SIGTERM first so they restore
 
 The go-ahead for step 2, given after the licence question above. The unlicensed glue stays
 evidence only; step 2 is built from GPL AnyPS5/Kyty forks and our own MIT code.
+
+## Instruction (2026-12-04, Fedora)
+
+> don't make scripted runs like this, control the game over a control channel while observing,
+> otherwise you are just restarting it over and over again
+
+Given while a scripted crash-site run rebooted the game to test one tilt. Work happens in one
+long-lived game session: the probe starts the game once and serves a local control channel
+(buttons, sticks, tilt, a capture of the game's own window, the log since a mark, frame, memory,
+measure windows), and the agent drives it command by command while looking at each result.
+Scenario files are kept only as routes a session can replay on request, not as the way to work.
