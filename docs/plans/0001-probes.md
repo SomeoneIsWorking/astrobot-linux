@@ -61,3 +61,16 @@ long-lived game session: the probe starts the game once and serves a local contr
 (buttons, sticks, tilt, a capture of the game's own window, the log since a mark, frame, memory,
 measure windows), and the agent drives it command by command while looking at each result.
 Scenario files are kept only as routes a session can replay on request, not as the way to work.
+
+## Request (2026-12-04, Fedora)
+
+> Also like I'll ask my son to play it when he's back and if anything freezes during his play
+> session, I'll ask you to investigate so you should be able to probe the game that is being run
+> from Painted Wall or Desktop shortcut
+
+Design: the Painted Wall entry and the Desktop shortcut start the game through `astrobot_probe
+play`, which runs it on the player's own install and save with the launcher's settings and keeps
+the session's control channel open (status, log, pictures, memory, measure). It writes the whole
+game log to `env-assets/play-logs/<time>/`, and a watchdog records a freeze report there when
+presents stop while the game is still running (thread stacks and wait channels, the last log
+lines, memory and swap, kernel GPU messages), so a freeze can be investigated after the fact.
