@@ -9,7 +9,9 @@
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the game's own window.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
+- `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
 - `routes/`: step lists that reach a scene inside a session.
+- `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
 - `docs/probes.md`: how it all works.

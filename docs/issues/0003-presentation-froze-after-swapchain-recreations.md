@@ -54,3 +54,15 @@ in the intro; if it does not freeze, play on through the game in a session and f
 First Options test (fresh save, intro, controller connected, motion relay on): 12 presses, 150 ms
 each, ~2 s apart; `ui_pause_cinematics` started each time, presents kept going (50–60 fps), no
 freeze.
+
+## Parked (2026-12-04, Fedora)
+
+> I don't think it is lsfg or swapchain, I just think I pressed start too many times around where it
+> froze, it was during the cutscene in the desert area but well I might be wrong but anyway don't
+> mind that for now, I mean don't keep trying to reproduce it, if it happens again I'll tell you and
+> you can inspect it live
+
+Not reproduced by Options presses, cutscene skips or resizes with lsfg-vk off. Waiting for a
+recurrence: launches through `astrobot_probe play` (Painted Wall, the Desktop shortcut) write a
+freeze report under `env-assets/play-logs/<time>/freeze-<frame>/` when presents stop for 10 s, and
+the running game can be inspected with `ctl --play`.

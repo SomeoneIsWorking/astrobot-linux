@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import pty
 import re
@@ -14,6 +15,14 @@ import tty
 from pathlib import Path
 
 from .config import GameConfig
+
+PR_SET_PDEATHSIG = 1
+
+
+def _end_with_parent() -> None:
+    """The game gets SIGTERM if the process that started it dies (kept across the helper's exec)."""
+    ctypes.CDLL(None, use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
+
 
 FRAME_LINE = re.compile(r"\[fps\] frame=(\d+) fps=([0-9.]+)")
 STOP_GRACE_S = 10
@@ -37,7 +46,7 @@ class GameRun:
         tty.setraw(game_side)
         # The helper execs the game, so this PID is the game's.
         self.process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=game_side,
-                                        stderr=game_side)
+                                        stderr=game_side, preexec_fn=_end_with_parent)
         os.close(game_side)
         self._output = os.fdopen(terminal, "r", encoding="utf-8", errors="replace", newline="")
         self._reader = threading.Thread(target=self._read, name="game-log", daemon=True)

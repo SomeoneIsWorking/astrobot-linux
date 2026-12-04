@@ -39,6 +39,21 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout or th
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
 so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad-command` and `root/`.
 
+## The player's own launches (`play`, `watchdog`)
+
+Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) start the game with
+`astrobot_probe play`: the player's install and save, the launcher's settings, no private root.
+Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
+channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
+SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
+`play` dies.
+
+When presents stop for 10 s while the game runs, the watchdog writes `freeze-<frame>/` there:
+`summary.txt`, `threads.txt` (name, state, wait channel per thread), `stacks.txt` (`eu-stack`),
+`log-tail.txt`, `memory.txt`, `vmstat.txt`, `kernel.txt`, `gpu.txt`. One report per stall; it
+re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s: one report,
+103 thread stacks, and the game resumed.
+
 ## Launch and isolation (`config`, `run_root`, `game`)
 
 - Paths come from the launcher's `~/.config/astrohybrid/settings.json` (`GamePath`); the install is

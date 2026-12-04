@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
+import signal
 import sys
 import time
 import urllib.request
@@ -17,11 +17,14 @@ from .pad import PadCommands
 from .run_root import build_run_root
 from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
 from .session import Session, serve
+from .watchdog import FreezeWatchdog
 
 REPO = Path(__file__).resolve().parent.parent
 SAVES = REPO / "env-assets" / "saves"
 FORK_PAD = REPO / "build" / "anyps5" / "core" / "libs" / "libs" / "libScePad.prx"
 SESSION_FILE = REPO / "scratch" / "session.json"
+PLAY_LOGS = REPO / "env-assets" / "play-logs"
+PLAY_SESSION_FILE = PLAY_LOGS / "session.json"
 HTTP_TIMEOUT_S = 3600
 STOP_WAIT_S = 30
 
@@ -53,18 +56,35 @@ def add_serve(sub) -> None:
 def add_play(sub) -> None:
     sub.add_parser("play", help="start the game for the player as the AstroHybrid launcher's Play does, "
                    "from its settings (~/.config/astrohybrid/settings.json), on the player's own save; "
-                   "replaces this process with the game")
+                   f"logs to {PLAY_LOGS.relative_to(REPO)}/<time>/ with a freeze report when presents "
+                   "stop, and serves the control channel (`ctl --play ...`); ends with the game")
 
 
 def run_play() -> int:
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
-    command = config.launch_command()
-    os.execv(command[0], command)
+    out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
+    out.mkdir(parents=True)
+    pad = PadCommands(out / "pad-command")
+    game = GameRun(config, pad.path, out / "game.log")
+    session = Session(game, StepRunner(game, pad, out), out)
+    watchdog = FreezeWatchdog(game, out)
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, lambda *_: session.stop())
+    try:
+        game.wait_frame(1, BOOT_TIMEOUT_S)
+        watchdog.start()
+        serve(session, PLAY_SESSION_FILE)
+    finally:
+        session.stop()
+        watchdog.stop()
+    return 0
 
 
 def add_ctl(sub) -> None:
     ctl = sub.add_parser("ctl", help="send one command to the running session and print its reply "
                          "(JSON: frame, log lines it caused, report lines, files)")
+    ctl.add_argument("--play", action="store_true", help="talk to the player's game started by `play` "
+                     "(Painted Wall, the Desktop shortcut) instead of the `serve` session")
     cmd = ctl.add_subparsers(dest="ctl", required=True)
     cmd.add_parser("status", help="pid, running, frame, fps, log line count, run folder")
     log = cmd.add_parser("log", help="log lines (renderer chatter left out)")
@@ -122,10 +142,11 @@ def run_serve(args) -> int:
     return 0
 
 
-def request(path: str, body: dict | None = None) -> dict:
-    if not SESSION_FILE.exists():
-        raise SystemExit("no session is serving: start one with `astrobot_probe serve`")
-    port = json.loads(SESSION_FILE.read_text(encoding="utf-8"))["port"]
+def request(session_file: Path, path: str, body: dict | None = None) -> dict:
+    if not session_file.exists():
+        raise SystemExit(f"no session is serving ({session_file}): start one with `astrobot_probe serve` "
+                         "or `play`")
+    port = json.loads(session_file.read_text(encoding="utf-8"))["port"]
     data = None if body is None else json.dumps(body).encode()
     with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", data, HTTP_TIMEOUT_S) as reply:
         return json.load(reply)
@@ -153,24 +174,25 @@ def ctl_step(args) -> dict:
 
 
 def run_ctl(args) -> int:
+    session_file = PLAY_SESSION_FILE if args.play else SESSION_FILE
     if args.ctl == "status":
-        replies = [request("/status")]
+        replies = [request(session_file, "/status")]
     elif args.ctl == "log":
         query = {"since": args.since, "last": args.last, **({"grep": args.grep} if args.grep else {})}
-        replies = [request(f"/log?{urlencode(query)}")]
+        replies = [request(session_file, f"/log?{urlencode(query)}")]
     elif args.ctl == "stop":
-        replies = [request("/stop", {})]
+        replies = [request(session_file, "/stop", {})]
         deadline = time.monotonic() + STOP_WAIT_S
-        while SESSION_FILE.exists() and time.monotonic() < deadline:
+        while session_file.exists() and time.monotonic() < deadline:
             time.sleep(0.2)
     elif args.ctl == "route":
-        replies = [request("/step", {"log_from_start": True})]
+        replies = [request(session_file, "/step", {"log_from_start": True})]
         for step in load_route(args.file):
-            replies.append({"step": step, **request("/step", step)})
+            replies.append({"step": step, **request(session_file, "/step", step)})
             if replies[-1]["error"]:
                 break
     else:
-        replies = [request("/step", ctl_step(args))]
+        replies = [request(session_file, "/step", ctl_step(args))]
     for reply in replies:
         print(json.dumps(reply, indent=1))
     return 1 if any(reply.get("error") for reply in replies) else 0
