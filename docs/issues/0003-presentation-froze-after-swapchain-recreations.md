@@ -44,3 +44,13 @@ and without lsfg-vk.
 
 Lead: Options pressed repeatedly during the intro cutscenes. Reproduce with scripted Options presses
 in the intro; if it does not freeze, play on through the game in a session and file what breaks.
+
+## Instruction (2026-12-04, Fedora)
+
+> I'll be away from home now so try to keep controller connected even if I hit session limits while
+> away and even if you can't keep the controller connected (and we have session limit), I still
+> need you to keep testing
+
+First Options test (fresh save, intro, controller connected, motion relay on): 12 presses, 150 ms
+each, ~2 s apart; `ui_pause_cinematics` started each time, presents kept going (50–60 fps), no
+freeze.
