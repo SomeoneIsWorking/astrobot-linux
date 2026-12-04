@@ -14,6 +14,7 @@ which the loader searches first.
 from __future__ import annotations
 
 import shutil
+from dataclasses import replace
 from pathlib import Path
 
 from .config import GameConfig
@@ -62,6 +63,4 @@ def build_run_root(config: GameConfig, root: Path, save: Path | None,
         folders = sorted({str(path.parent) for path in placed})
         extra_env["LD_LIBRARY_PATH"] = ":".join(folders + [extra_env["LD_LIBRARY_PATH"]]
                                                 if "LD_LIBRARY_PATH" in extra_env else folders)
-    return GameConfig(game=config.game, install=root, variant=config.variant, width=config.width,
-                      height=config.height, fps_limit=config.fps_limit, fullscreen=config.fullscreen,
-                      extra_env=extra_env)
+    return replace(config, install=root, extra_env=extra_env)

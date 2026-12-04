@@ -53,7 +53,7 @@ so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad-command` and `r
   install, so the overlay's folder goes on `LD_LIBRARY_PATH`. Check with
   `grep libScePad /proc/<pid>/maps`.
 - The game starts through that `astrohybrid.py run --hybrid` with what the player's launcher
-  settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `ExtraEnv`; command-line options
+  settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `PadMotion`, `ExtraEnv`; command-line options
   override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
   `APS5_PAD_INPUT_FILE`. The frame counter counts rendered frames; frames a frame generator adds
   are not in it. The game writes to a terminal, so its lines arrive as they are written.

@@ -19,6 +19,7 @@ class GameConfig:
     height: int = 1080
     fps_limit: int = 60
     fullscreen: bool = False
+    pad_motion: bool = False
     extra_env: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -42,6 +43,8 @@ class GameConfig:
             env["ASTROHYBRID_FPS_LIMIT"] = str(self.fps_limit)
         if self.fullscreen:
             env["KYTY_GPU_FULLSCREEN"] = "1"
+        if self.pad_motion:
+            env["ASTROHYBRID_PAD_MOTION"] = "1"
         env.update(self.extra_env)
         return env
 
@@ -64,7 +67,7 @@ def parse_env(text: str) -> dict[str, str]:
 
 def load(game: Path | None, install: Path | None, **options) -> GameConfig:
     """Fills what the command line leaves out (None) from the launcher's settings, so a run plays
-    what the player plays: GamePath, Width, Height, FpsLimit, Fullscreen, ExtraEnv."""
+    what the player plays: GamePath, Width, Height, FpsLimit, Fullscreen, PadMotion, ExtraEnv."""
     settings = launcher_settings()
     if game is None:
         if "GamePath" not in settings:
@@ -72,7 +75,8 @@ def load(game: Path | None, install: Path | None, **options) -> GameConfig:
         game = Path(settings["GamePath"])
     launcher = {"width": settings.get("Width", 1920), "height": settings.get("Height", 1080),
                 "fps_limit": settings.get("FpsLimit", 60),
-                "fullscreen": settings.get("Fullscreen", False)}
+                "fullscreen": settings.get("Fullscreen", False),
+                "pad_motion": settings.get("PadMotion", False)}
     extra_env = parse_env(settings.get("ExtraEnv", ""))
     extra_env.update(options.pop("extra_env", None) or {})
     options = {name: launcher[name] if options.get(name) is None and name in launcher else value
