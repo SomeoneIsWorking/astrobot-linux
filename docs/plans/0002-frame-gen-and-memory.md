@@ -63,3 +63,16 @@ lower internal resolution upscaled to the display (FSR), not 4K native.
 
 The game outputs 1920x1080 and FSR 1 (spatial, as gamescope's `-F fsr`) scales it to the 4K
 display; FSR 3.1 is not built.
+
+## Instruction (2026-12-04, Fedora)
+
+> But you shouldn't care about these, just work on the game
+> And if it works fine then you don't need to do anything
+
+> No I won't play the game right now, I was gonna ask you to add it to Painted Wall and see if if
+> launched from Painted Wall, the gyro etc works, Painted Wall already has gamescope btw so it
+> doesn't need the wrapper
+> You can talk to its agent to get things sorted
+
+No probe features for upscaling. Astro Bot goes into Painted Wall, which runs games in its own
+gamescope; check from a Painted Wall launch that motion and the rest of the controller work.
