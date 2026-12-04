@@ -46,3 +46,12 @@ created: 2026-12-04
 
 lsfg-vk comes out of the launcher settings (`ExtraEnv`) and the 30 fps cap goes. Frame generation
 means the port's own; the installed build has none working on Linux (`FSR FG: not built in`).
+
+## Feedback (2026-12-04, Fedora)
+
+> well we don't need 4k native and just because crash site isn't gpu intensive, doesn't mean the
+> rest won't be too
+
+Given after a 4K native measurement read 60 fps (GPU 75 %) at the crash site and 53 fps (GPU 98 %)
+at the title. The output resolution is set from heavy scenes, not one quiet one, and the target is a
+lower internal resolution upscaled to the display (FSR), not 4K native.
