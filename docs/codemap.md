@@ -11,6 +11,8 @@
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
+- `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
+- `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
 - `routes/`: step lists that reach a scene inside a session.
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.

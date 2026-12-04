@@ -1,6 +1,8 @@
 # Project state
 
-Updated 2026-12-04.
+Updated 2026-12-05.
+
+Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://github.com/SomeoneIsWorking/astrobot-decomp)), the symbol map and RE notes for `eboot.elf` 01.019.000.
 
 ## Capabilities
 
@@ -8,7 +10,9 @@ Updated 2026-12-04.
 |---|---|---|
 | Launch the installed build with a private save and stop it | verified | `scratch/runs/*-crashsite/root/Build/RunHybrid/_sd_mem` written, the player's stays empty |
 | Live session over a control channel (`serve`/`ctl`) | verified | one game process driven command by command, game-window pictures |
-| Buttons and sticks by command, gated on the game's log | verified | title → save slots → new game → intro → crash site (`routes/crashsite.json`) |
+| Buttons and sticks held for N game pad reads, inside the game | verified | `APS5_PAD_CONTROL`, fork 20a0bbe6dc; in Aerial Garden the game reads the pad once per frame |
+| Start a level directly | verified | `serve --level underwater_aerial_garden` (the game's `-lvl`), `StartLevel aerial_garden` at 0:23 game time |
+| Cancel a step in progress | verified | `ctl cancel`; an interrupted `ctl` cancels its step |
 | Motion input by command | verified | `ctl tilt`, fork 53b5ddf634; the crash-site rock prompt passed (issue 0001) |
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
@@ -17,8 +21,8 @@ Updated 2026-12-04.
 
 ## Current focus
 
-Issue 0002 (controllers with motion only) and plan 0002 (RAM); then GPU work counts per present
-(plan 0001 step 2).
+G002, a well optimized port: issue 0005, the CPU side of Aerial Garden at about 10 fps (renderer
+write-tracking faults, spinning renderer threads, memory pressure), measured through `--level`.
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 

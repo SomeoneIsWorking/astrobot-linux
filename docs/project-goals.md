@@ -28,6 +28,8 @@ Non-goals: redistributing the game or the AstroHybrid build.
 > No I mean, previous goal wording implied we fix the existing port, not make our own because it
 > said "optimize the game" which implies optimizing something that already exists
 
+> So the goal is basically "do whatever you need"
+
 Outcome: Astro Bot runs as a well optimized port on the user's machines. It replaces the earlier
 "optimize the game", which tied the work to fixing AstroHybrid. The route is open: tuning
 AstroHybrid, or a port of our own (plan 0003).
