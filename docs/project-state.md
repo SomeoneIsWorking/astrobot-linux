@@ -7,8 +7,9 @@ Updated 2026-12-04.
 | Capability | State | Evidence |
 |---|---|---|
 | Launch the installed build with a private save and stop it | verified | `scratch/runs/*-crashsite/root/Build/RunHybrid/_sd_mem` written, the player's stays empty |
-| Buttons and sticks by script, gated on the game's log | verified | title → save slots → new game → intro → crash site, screenshots per step |
-| Motion input by script | blocked | issue 0001 |
+| Live session over a control channel (`serve`/`ctl`) | verified | one game process driven command by command, game-window pictures |
+| Buttons and sticks by command, gated on the game's log | verified | title → save slots → new game → intro → crash site (`routes/crashsite.json`) |
+| Motion input by command | verified | `ctl tilt`, fork 53b5ddf634; the crash-site rock prompt passed (issue 0001) |
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
 | GPU work counts per present | missing | plan 0001 step 2 |
@@ -16,8 +17,8 @@ Updated 2026-12-04.
 
 ## Current focus
 
-Plan 0001: in-process probes (GPU work counts, motion input) in AnyPS5/Kyty forks, pending the
-user's answer on the unlicensed AstroHybrid glue.
+Issue 0002 (controllers with motion only) and plan 0002 (RAM); then GPU work counts per present
+(plan 0001 step 2).
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 

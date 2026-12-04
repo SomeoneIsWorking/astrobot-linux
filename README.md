@@ -6,7 +6,9 @@ not part of this repository; it drives an installed copy from outside.
 
 ```sh
 uv run --frozen python -m astrobot_probe --help
-uv run --frozen python -m astrobot_probe run scenarios/title.json
+uv run --frozen python -m astrobot_probe serve &            # starts the game once
+uv run --frozen python -m astrobot_probe ctl route routes/title.json
+uv run --frozen python -m astrobot_probe ctl shot title
 ```
 
 What the probes read and how to compare two runs is in [docs/probes.md](docs/probes.md).

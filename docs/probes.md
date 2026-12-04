@@ -1,59 +1,84 @@
 # Probes
 
-`astrobot_probe` launches the installed AstroHybrid Linux build, drives it with scripted controller
-input and measures chosen windows. It changes nothing in the install and never touches the
-player's save.
+`astrobot_probe` runs one live session of the installed AstroHybrid Linux build: it starts the game
+once and keeps it under a local control channel; commands drive it, observe it and measure it
+while it keeps running. It changes nothing in the install and never touches the player's save.
 
-## Run
+## Session
 
 ```sh
-uv run --frozen python -m astrobot_probe run scenarios/crashsite.json [--save <name>] [--variant …]
+uv run --frozen python -m astrobot_probe serve [--save <name>] [--fork-pad] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
+uv run --frozen python -m astrobot_probe ctl status
+uv run --frozen python -m astrobot_probe ctl route routes/crashsite.json
+uv run --frozen python -m astrobot_probe ctl tilt 128 30 --hold-ms 400
+uv run --frozen python -m astrobot_probe ctl shot after-tilt
+uv run --frozen python -m astrobot_probe ctl log --grep '^\[pad\]' --last 3
+uv run --frozen python -m astrobot_probe ctl stop
 ```
 
-Each run gets `scratch/runs/<time>-<scenario>/`:
+`serve` writes `scratch/session.json` (port, game pid, folder) and serves on 127.0.0.1 until
+`ctl stop` or the game exits. One session at a time. Work happens inside it: send a command, look at
+its reply and a picture, decide the next one. Restart only to load a changed library.
 
-| File | Content |
+Every step command replies with JSON: `frame` after it, `error` (a timeout or the game exiting),
+`lines` the game logged while it ran (per-draw chatter left out; all of it is in `game.log`),
+`report` lines it added and `files` it wrote.
+
+| `ctl` command | What it does |
 |---|---|
-| `game.log` | everything the game printed |
-| `report.txt` | the `[perf]`, `[host]` and `[kyty]` lines, also printed at the end |
-| `<label>-perf.csv` | raw `perf stat` rows of a measured window |
-| `*.png` | screenshot steps (the whole desktop; the game window is in it) |
-| `root/` | the run's private launcher tree and its save memory |
-| `pad-command` | the last controller command |
+| `status` | pid, running, frame, fps, log line count, folder |
+| `log [--since N] [--grep RE] [--last N]` | log lines with their index |
+| `press BUTTONS`, `stick X Y`, `right_stick X Y`, `tilt PITCH ROLL` (`--hold-ms`) | one controller command, then waits out its hold |
+| `shot NAME` | the game window as `<NAME>-<frame>.png`, even when other windows cover it |
+| `wait_frames N`, `wait_log RE [--timeout-s]` | waits on presents or on a log line logged during the wait |
+| `memory LABEL [--zero-scan NAME]` | resident and swapped memory per mapping (`[mem]` lines, `<label>-smaps.tsv`) |
+| `measure LABEL FRAMES` | a measured window (below) |
+| `step JSON` | any step of `astrobot_probe/scenario.py`, e.g. `press … until_log …` |
+| `route FILE` | the steps of a route file in order, stopping at the first error |
+
+The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
+so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad-command` and `root/`.
 
 ## Launch and isolation (`config`, `run_root`, `game`)
 
 - Paths come from the launcher's `~/.config/astrohybrid/settings.json` (`GamePath`); the install is
   `AstroHybrid-Linux` beside the dump unless `--install` says otherwise.
 - The game keeps its save memory (`_sd_mem`), trophies and hang traces in the folder it starts in,
-  which the launcher fixes to `<its root>/Build/RunHybrid`. Each run builds its own root: the
+  which the launcher fixes to `<its root>/Build/RunHybrid`. Each session builds its own root: the
   installed `Tools/linux/astrohybrid.py` copied fresh, every other `RunHybrid` entry linked, and its
   own `_sd_mem` (empty, as on first launch, or copied from `env-assets/saves/<name>`). The shader
   and pipeline caches stay shared with the player.
-- The game is started through that `astrohybrid.py run --hybrid` with what the player's launcher
+- Overlays (`--overlay NAME FILE`, `--fork-pad`) put our build of a library in the root. The
+  executable finds libraries by RUNPATH `$ORIGIN/libs`, and `$ORIGIN` is its real path in the
+  install, so the overlay's folder goes on `LD_LIBRARY_PATH`. Check with
+  `grep libScePad /proc/<pid>/maps`.
+- The game starts through that `astrohybrid.py run --hybrid` with what the player's launcher
   settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `ExtraEnv`; command-line options
   override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
   `APS5_PAD_INPUT_FILE`. The frame counter counts rendered frames; frames a frame generator adds
-  are not in it.
+  are not in it. The game writes to a terminal, so its lines arrive as they are written.
 - The helper execs the game, so the child PID is the game's; stop is SIGINT, then kill after 10 s.
 
 ## Control (`pad`, `scenario`)
 
-AnyPS5 reads `APS5_PAD_INPUT_FILE` each poll: one line `<seq> <buttons> <hold_ms> [lx ly rx ry]`,
-applied when `seq` grows. `PadCommands` replaces the file atomically. It carries buttons and sticks
-only, no motion (issue 0001).
+AnyPS5 reads `APS5_PAD_INPUT_FILE` each poll: one line
+`<seq> <buttons> <hold_ms> [lx ly rx ry] [touch(x,y,id,active)] [tilt(pitch,roll)]`, applied when
+`seq` grows. `PadCommands` replaces the file atomically. `tilt` needs our fork (`--fork-pad`):
+0..255 per axis, 128 level, ±45° at the ends. The fork turns the pad toward the tilt at 3 rad/s and
+back to level when the hold ends, reporting the turn as angular velocity; a rock prompt wants
+alternating tilts (`tilt 128 30`, `tilt 128 226`, 400 ms each).
 
-Scenario steps, in order (format in `astrobot_probe/scenario.py`):
+`--env APS5_PAD_TRACE 1` (fork) logs once a second what port 0 reported: reads by `scePadRead` and
+`scePadReadState`, motion enabled, the injected tilt, orientation, gyro, its peak, acceleration.
+The game reads with `scePadRead` 30 times a second.
 
-- `wait_frames`: presents, from the frame counter;
-- `wait_log`: a regex over lines the game logged since the previous step began; level loads and
-  starts are logged (`GAME: Level has started: <level>`, `LoadLevelResources: <level>`,
-  `SubLevelLocator … state changed a->b`);
-- `press`, `stick`, `right_stick`: one command, then waits out its hold;
-- `press` with `until_log`: presses every `every_frames` until the line appears, at most `tries`
-  times; for menus that log nothing when they start taking input (the save-slot menu);
-- `screenshot`: `spectacle` of the desktop;
-- `measure`: a window of `frames` presents, or around inner `steps`.
+Game facts the routes rely on:
+
+- The title loads the worldmap on its own (`LoadLevelResources: worldmap`) and takes input only
+  after that; a press can take a few seconds to show, so gate on the log, not on the picture.
+- New Game and loading a slot both open `levels/hub_crashsite_tutorial/anim`; the intro is
+  `Level has started: intro_next`; the crash site's first prompt (rock the pad) follows
+  `hub_crashsite_tutorial], state changed 6->7` by about 2400 frames.
 
 ## Measure (`meter`)
 
@@ -77,9 +102,9 @@ Compare two builds or settings with the re-harness tool on one window's lines:
 uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs B1.log B2.log --field p50
 ```
 
-## Scenarios
+## Routes
 
-| File | Reaches | Windows |
-|---|---|---|
-| `scenarios/title.json` | title screen | `title` |
-| `scenarios/crashsite.json` | new game, intro, the crash site's first tutorial prompt | `intro`, `crashsite-idle` |
+| File | Reaches |
+|---|---|
+| `routes/title.json` | the title, taking input |
+| `routes/crashsite.json` | new game (or slot 1 of a save), intro, the crash site's rock prompt |

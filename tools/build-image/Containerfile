@@ -1,0 +1,9 @@
+# Build environment for external/AnyPS5: the host's Fedora release plus the static C and C++
+# libraries AnyPS5 links its executables against.
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y install gcc gcc-c++ cmake ninja-build git python3 nasm pkgconf-pkg-config \
+        glibc-static libstdc++-static \
+        libX11-devel libXext-devel libXrandr-devel libXcursor-devel libXi-devel libXfixes-devel \
+        libXScrnSaver-devel wayland-devel libxkbcommon-devel mesa-libEGL-devel \
+        pipewire-devel pulseaudio-libs-devel alsa-lib-devel libudev-devel libdrm-devel \
+    && dnf clean all

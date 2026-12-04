@@ -1,33 +1,32 @@
-"""Command line: run a scenario against the installed game and print its cost lines."""
+"""Command line: one live game session (serve) and its controller (ctl)."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import time
+import urllib.request
 from pathlib import Path
+from urllib.parse import urlencode
 
 from . import config as game_config
 from .game import GameRun
 from .pad import PadCommands
 from .run_root import build_run_root
-from .scenario import BOOT_TIMEOUT_S, ScenarioRun, load_steps
+from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
+from .session import Session, serve
 
 REPO = Path(__file__).resolve().parent.parent
 SAVES = REPO / "env-assets" / "saves"
+FORK_PAD = REPO / "build" / "anyps5" / "core" / "libs" / "libs" / "libScePad.prx"
+SESSION_FILE = REPO / "scratch" / "session.json"
+HTTP_TIMEOUT_S = 3600
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="astrobot_probe",
-        description="Launch Astro Bot through the installed AstroHybrid Linux build, drive it with "
-        "scripted controller input and measure it. Each run writes game.log, report.txt and "
-        "screenshots to scratch/runs/<time>-<scenario>/ and prints the report: [perf] lines "
-        "(instructions:u per present per thread, compare runs with perf_compare.py) and [host] "
-        "lines (memory, swap, GPU busy, fps; host-dependent). The game window opens on the desktop.")
-    sub = parser.add_subparsers(dest="command", required=True)
-    run = sub.add_parser("run", help="run a scenario file (format: astrobot_probe/scenario.py)")
-    run.add_argument("scenario", type=Path)
+def add_serve(sub) -> None:
+    run = sub.add_parser("serve", help="start the game once and serve its control channel until "
+                         "`ctl stop` or the game exits; writes scratch/session.json (port, pid, run folder)")
     run.add_argument("--game", type=Path,
                      help="the dump folder (default: GamePath of the launcher's settings)")
     run.add_argument("--install", type=Path,
@@ -39,31 +38,139 @@ def main(argv: list[str]) -> int:
     run.add_argument("--fps-limit", type=int, help="0 runs unpaced; default: the launcher's FpsLimit")
     run.add_argument("--windowed", action="store_true", help="ignore the launcher's Fullscreen")
     run.add_argument("--save", help="start from env-assets/saves/<name> (default: no save, as on "
-                     "first launch); the run's own copy is kept in its folder")
+                     "first launch); the session's own copy is kept in its folder")
+    run.add_argument("--overlay", nargs=2, action="append", default=[], metavar=("NAME", "FILE"),
+                     help="replace RunHybrid/NAME with FILE in this session only")
+    run.add_argument("--fork-pad", action="store_true",
+                     help=f"overlay libs/libScePad.prx with our AnyPS5 build ({FORK_PAD.relative_to(REPO)}),"
+                     " which takes tilt(pitch,roll) commands")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
-    args = parser.parse_args(argv)
 
+
+def add_ctl(sub) -> None:
+    ctl = sub.add_parser("ctl", help="send one command to the running session and print its reply "
+                         "(JSON: frame, log lines it caused, report lines, files)")
+    cmd = ctl.add_subparsers(dest="ctl", required=True)
+    cmd.add_parser("status", help="pid, running, frame, fps, log line count, run folder")
+    log = cmd.add_parser("log", help="log lines (renderer chatter left out)")
+    log.add_argument("--since", type=int, default=0, help="first line index")
+    log.add_argument("--grep", help="regex the lines must match")
+    log.add_argument("--last", type=int, default=40, help="at most this many, the newest")
+    step = cmd.add_parser("step", help="one step as JSON (format: astrobot_probe/scenario.py)")
+    step.add_argument("json")
+    route = cmd.add_parser("route", help="replay a route file's steps in order, stopping at an error")
+    route.add_argument("file", type=Path)
+    for name, nargs, meta in (("press", 1, ("BUTTONS",)), ("stick", 2, ("X", "Y")),
+                              ("right_stick", 2, ("X", "Y")), ("tilt", 2, ("PITCH", "ROLL"))):
+        p = cmd.add_parser(name, help=f"{name} then wait out the hold; values 0..255, 128 centre"
+                           if name != "press" else "buttons joined by '+', or 'release'")
+        p.add_argument("values", nargs=nargs, metavar=meta)
+        p.add_argument("--hold-ms", type=int, default=300)
+    cmd.add_parser("shot", help="picture of the game window").add_argument("name")
+    cmd.add_parser("wait_frames", help="wait for N presents").add_argument("frames", type=int)
+    wait_log = cmd.add_parser("wait_log", help="wait for a log line matching a regex")
+    wait_log.add_argument("pattern")
+    wait_log.add_argument("--timeout-s", type=float, default=600)
+    memory = cmd.add_parser("memory", help="resident and swapped memory per mapping")
+    memory.add_argument("label")
+    memory.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
+    measure = cmd.add_parser("measure", help="cost lines for N presents")
+    measure.add_argument("label")
+    measure.add_argument("frames", type=int)
+    cmd.add_parser("stop", help="stop the game and the session")
+
+
+def run_serve(args) -> int:
+    if SESSION_FILE.exists():
+        raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
     config = game_config.load(args.game, args.install, variant=args.variant, width=args.width,
                               height=args.height, fps_limit=args.fps_limit,
                               fullscreen=False if args.windowed else None, extra_env=dict(args.env))
-    steps = load_steps(args.scenario)
-    out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-{args.scenario.stem}"
+    out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-session"
     out.mkdir(parents=True)
-    config = build_run_root(config, out / "root", SAVES / args.save if args.save else None)
+    overlays = {name: Path(path) for name, path in args.overlay}
+    if args.fork_pad:
+        overlays["libs/libScePad.prx"] = FORK_PAD
+    config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
     pad = PadCommands(out / "pad-command")
     game = GameRun(config, pad.path, out / "game.log")
-    scenario = ScenarioRun(game, pad, out)
+    session = Session(game, StepRunner(game, pad, out), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
-        for step in steps:
-            scenario.step(step)
+        print(f"serving {out}", flush=True)
+        serve(session, SESSION_FILE)
     finally:
-        code = game.stop()
-        (out / "report.txt").write_text("\n".join(scenario.report) + "\n", encoding="utf-8")
-    print("\n".join(scenario.report))
-    print(f"run folder: {out} (game exit {code})")
+        session.stop()
+    print(f"session ended: {out} (game exit {session.exit_code})")
     return 0
+
+
+def request(path: str, body: dict | None = None) -> dict:
+    if not SESSION_FILE.exists():
+        raise SystemExit("no session is serving: start one with `astrobot_probe serve`")
+    port = json.loads(SESSION_FILE.read_text(encoding="utf-8"))["port"]
+    data = None if body is None else json.dumps(body).encode()
+    with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", data, HTTP_TIMEOUT_S) as reply:
+        return json.load(reply)
+
+
+def ctl_step(args) -> dict:
+    name = args.ctl
+    if name == "step":
+        return json.loads(args.json)
+    if name == "press":
+        return {"press": args.values[0], "hold_ms": args.hold_ms}
+    if name in ("stick", "right_stick", "tilt"):
+        return {name: [int(value) for value in args.values], "hold_ms": args.hold_ms}
+    if name == "shot":
+        return {"screenshot": args.name}
+    if name == "wait_frames":
+        return {"wait_frames": args.frames}
+    if name == "wait_log":
+        return {"wait_log": args.pattern, "timeout_s": args.timeout_s}
+    if name == "memory":
+        return {"memory": args.label, **({"zero_scan": args.zero_scan} if args.zero_scan else {})}
+    if name == "measure":
+        return {"measure": args.label, "frames": args.frames}
+    raise ValueError(name)
+
+
+def run_ctl(args) -> int:
+    if args.ctl == "status":
+        replies = [request("/status")]
+    elif args.ctl == "log":
+        query = {"since": args.since, "last": args.last, **({"grep": args.grep} if args.grep else {})}
+        replies = [request(f"/log?{urlencode(query)}")]
+    elif args.ctl == "stop":
+        replies = [request("/stop", {})]
+    elif args.ctl == "route":
+        replies = []
+        for step in load_route(args.file):
+            replies.append({"step": step, **request("/step", step)})
+            if replies[-1]["error"]:
+                break
+    else:
+        replies = [request("/step", ctl_step(args))]
+    for reply in replies:
+        print(json.dumps(reply, indent=1))
+    return 1 if any(reply.get("error") for reply in replies) else 0
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="astrobot_probe",
+        description="Drive and measure one live Astro Bot session through the installed AstroHybrid "
+        "Linux build. `serve` starts the game once (its window opens on the desktop) and keeps it "
+        "under a local control channel; `ctl` sends commands and observations to it. The session's "
+        "folder scratch/runs/<time>-session/ holds game.log, report.txt ([perf] lines: "
+        "instructions:u per present per thread, compare with perf_compare.py; [host] and [mem] "
+        "lines), window pictures and the private save.")
+    sub = parser.add_subparsers(dest="command", required=True)
+    add_serve(sub)
+    add_ctl(sub)
+    args = parser.parse_args(argv)
+    return run_serve(args) if args.command == "serve" else run_ctl(args)
 
 
 if __name__ == "__main__":

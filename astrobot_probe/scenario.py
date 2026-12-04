@@ -1,6 +1,7 @@
-"""A scenario: JSON steps that drive the game to a scene and measure it.
+"""Steps that drive and observe a live game: sent one at a time over the session's control
+channel, or a route file (a JSON list of steps) replayed into the session.
 
-Steps, run in order; frame counts are the game's own presents, not wall time:
+Frame counts are the game's own presents, not wall time:
   {"wait_frames": 600}
   {"wait_log": "Level has started: title_controller_ship", "timeout_s": 300}
                                                  a regex over lines logged since the previous step began
@@ -9,9 +10,12 @@ Steps, run in order; frame counts are the game's own presents, not wall time:
                                                  for a menu that logs nothing when it takes input
   {"stick": [128, 0], "hold_ms": 2000}           left stick X Y, 0..255, 128 centre
   {"right_stick": [255, 128], "hold_ms": 500}
-  {"screenshot": "title"}                        the desktop, while the game window shows
+  {"tilt": [128, 255], "hold_ms": 500}           pitch, roll; needs --fork-pad
+  {"screenshot": "title"}                        the game window, even when covered
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
+  {"memory": "crashsite"}                        resident and swapped memory per mapping
+  {"memory": "crashsite", "zero_scan": "KytyDirectMemory"}   also count its zero-filled pages
 """
 
 from __future__ import annotations
@@ -19,9 +23,9 @@ from __future__ import annotations
 import json
 import math
 import re
-import subprocess
 from pathlib import Path
 
+from . import capture, memory
 from .game import GameRun
 from .meter import WindowMeter
 from .pad import PadCommands
@@ -37,12 +41,13 @@ def frames_for(hold_ms: int) -> int:
     return math.ceil(hold_ms / FRAME_MS) + SETTLE_FRAMES
 
 
-class ScenarioRun:
+class StepRunner:
     def __init__(self, game: GameRun, pad: PadCommands, out: Path) -> None:
         self.game = game
         self.pad = pad
         self.out = out
         self.report: list[str] = []
+        self.files: list[Path] = []
         self.log_cursor = 0
 
     def wait(self, frames: int, timeout_s: float = STEP_TIMEOUT_S) -> None:
@@ -62,15 +67,20 @@ class ScenarioRun:
                                       float(step.get("timeout_s", STEP_TIMEOUT_S)))
         elif "until_log" in step:
             return self.press_until(step)
-        elif "press" in step or "stick" in step or "right_stick" in step:
+        elif any(name in step for name in ("press", "stick", "right_stick", "tilt")):
             hold = int(step.get("hold_ms", 300))
             left = tuple(step["stick"]) if "stick" in step else None
             right = tuple(step["right_stick"]) if "right_stick" in step else None
-            self.pad.send(step.get("press", "release"), hold, left, right)
+            tilt = tuple(step["tilt"]) if "tilt" in step else None
+            self.pad.send(step.get("press", "release"), hold, left, right, tilt)
             self.wait(frames_for(hold))
         elif "screenshot" in step:
             path = self.out / f"{step['screenshot']}-{self.game.frame}.png"
-            subprocess.run(["spectacle", "-b", "-n", "-f", "-o", str(path)], check=True)
+            self.files.append(capture.window_picture(self.game.pid, path))
+        elif "memory" in step:
+            label = step["memory"]
+            self.report += memory.report(self.game.pid, label, self.out / f"{label}-smaps.tsv",
+                                         zero_scan=step.get("zero_scan"))
         elif "measure" in step:
             meter = WindowMeter(self.game, step["measure"], self.out / f"{step['measure']}-perf.csv")
             first = self.game.line_count
@@ -104,8 +114,8 @@ class ScenarioRun:
         raise TimeoutError(f"{step['press']} {tries} times without a line matching {pattern.pattern!r}")
 
 
-def load_steps(path: Path) -> list[dict]:
+def load_route(path: Path) -> list[dict]:
     steps = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(steps, list):
-        raise ValueError(f"{path}: a scenario is a JSON list of steps")
+        raise ValueError(f"{path}: a route is a JSON list of steps")
     return steps

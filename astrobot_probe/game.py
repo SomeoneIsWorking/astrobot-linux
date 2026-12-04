@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import os
+import pty
 import re
 import signal
 import subprocess
 import sys
 import threading
 import time
+import tty
 from pathlib import Path
 
 from .config import GameConfig
@@ -33,9 +35,14 @@ class GameRun:
         self._rates: list[tuple[float, int, float]] = []
         self._lines: list[str] = []
         self._condition = threading.Condition()
+        # A terminal keeps the game's stdio line-buffered, so lines arrive as they are written.
+        terminal, game_side = pty.openpty()
+        tty.setraw(game_side)
         # The helper execs the game, so this PID is the game's.
-        self.process = subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
-                                        stderr=subprocess.STDOUT, text=True, errors="replace")
+        self.process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=game_side,
+                                        stderr=game_side)
+        os.close(game_side)
+        self._output = os.fdopen(terminal, "r", encoding="utf-8", errors="replace", newline="")
         self._reader = threading.Thread(target=self._read, name="game-log", daemon=True)
         self._reader.start()
 
@@ -101,6 +108,15 @@ class GameRun:
                     raise TimeoutError(f"no line matched {pattern.pattern!r} in {timeout_s} s")
                 self._condition.wait(min(left, 1.0))
 
+    def _lines_from_terminal(self):
+        """Lines until the game closes its terminal (EIO on Linux)."""
+        try:
+            yield from self._output
+        except OSError:
+            return
+        finally:
+            self._output.close()
+
     def stop(self) -> int:
         if self.process.poll() is None:
             self.process.send_signal(signal.SIGINT)
@@ -114,8 +130,7 @@ class GameRun:
         return self.process.returncode
 
     def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
+        for line in self._lines_from_terminal():
             self._log.write(line)
             match = FRAME_LINE.search(line)
             with self._condition:

@@ -1,0 +1,88 @@
+"""Where a running game's memory is: /proc/<pid>/smaps summed per mapping."""
+
+from __future__ import annotations
+
+import re
+import struct
+from collections import defaultdict
+from pathlib import Path
+
+HEADER = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) (\S+) \S+ \S+ \d+\s*(.*)$")
+FIELDS = ("Size", "Rss", "Shared_Clean", "Shared_Dirty", "Private_Clean", "Private_Dirty", "Swap")
+
+
+def mapping_name(path: str) -> str:
+    if not path:
+        return "[anon]"
+    # memfd and deleted files carry per-instance suffixes
+    return re.sub(r" \(deleted\)$", "", path)
+
+
+def snapshot(pid: int) -> dict[str, dict[str, int]]:
+    """KiB per field per mapping name."""
+    totals: dict[str, dict[str, int]] = defaultdict(lambda: dict.fromkeys(FIELDS, 0))
+    current = None
+    for line in Path(f"/proc/{pid}/smaps").read_text(errors="replace").splitlines():
+        header = HEADER.match(line)
+        if header:
+            current = totals[mapping_name(header.group(4))]
+            continue
+        name, _, value = line.partition(":")
+        if current is not None and name in FIELDS:
+            current[name] += int(value.split()[0])
+    return totals
+
+
+PAGE = 4096
+CHUNK_PAGES = 4096
+
+
+def zero_filled(pid: int, name: str) -> tuple[int, int]:
+    """(resident, zero-filled) bytes of a mapped file, each file page once; reads only resident
+    pages (pagemap), so nothing is swapped back in."""
+    ranges = []
+    for line in Path(f"/proc/{pid}/maps").read_text().splitlines():
+        fields = line.split()
+        if len(fields) >= 6 and name in fields[5] and "r" in fields[1]:
+            start, end = (int(x, 16) for x in fields[0].split("-"))
+            ranges.append((start, end, int(fields[2], 16)))
+    zero = bytes(PAGE)
+    seen: set[int] = set()
+    resident = zeros = 0
+    with open(f"/proc/{pid}/pagemap", "rb") as pagemap, open(f"/proc/{pid}/mem", "rb") as mem:
+        for start, end, offset in ranges:
+            for base in range(start, end, CHUNK_PAGES * PAGE):
+                count = min(CHUNK_PAGES, (end - base) // PAGE)
+                pagemap.seek(base // PAGE * 8)
+                entries = struct.unpack(f"<{count}Q", pagemap.read(count * 8))
+                for index, entry in enumerate(entries):
+                    page = offset + base - start + index * PAGE
+                    if not entry >> 63 or page in seen:
+                        continue
+                    seen.add(page)
+                    mem.seek(base + index * PAGE)
+                    resident += PAGE
+                    zeros += PAGE if mem.read(PAGE) == zero else 0
+    return resident, zeros
+
+
+def report(pid: int, label: str, out: Path, top: int = 12, zero_scan: str | None = None) -> list[str]:
+    """Writes every mapping to `out` and returns the largest by resident plus swapped size."""
+    totals = snapshot(pid)
+    rows = sorted(totals.items(), key=lambda item: -(item[1]["Rss"] + item[1]["Swap"]))
+    with out.open("w", encoding="utf-8") as table:
+        table.write("mapping\t" + "\t".join(f"{field} KiB" for field in FIELDS) + "\n")
+        for name, fields in rows:
+            table.write(name + "\t" + "\t".join(str(fields[field]) for field in FIELDS) + "\n")
+    lines = []
+    for name, fields in rows[:top]:
+        lines.append(f"[mem] {label}: {name}: rss {fields['Rss'] / 2**20:.2f} GiB, swap "
+                     f"{fields['Swap'] / 2**20:.2f} GiB, mapped {fields['Size'] / 2**20:.2f} GiB")
+    rss = sum(fields["Rss"] for fields in totals.values())
+    swap = sum(fields["Swap"] for fields in totals.values())
+    lines.append(f"[mem] {label}: total rss {rss / 2**20:.2f} GiB, swap {swap / 2**20:.2f} GiB")
+    if zero_scan:
+        resident, zeros = zero_filled(pid, zero_scan)
+        lines.append(f"[mem] {label}: {zero_scan}: {resident / 2**30:.2f} GiB resident file pages, "
+                     f"{zeros / 2**30:.2f} GiB zero-filled ({100 * zeros / max(resident, 1):.1f} %)")
+    return lines
