@@ -38,5 +38,20 @@ own `-lvl` boot argument), windowed 1920x1080, save `level-20261205`.
   `astrobot-decomp`) changed nothing measurable: 10-11 fps with and without it in the same level.
   Its effect on the internal resolution is not yet confirmed: nothing logs it.
 
-Next: the cost per frame on the CPU side by thread (`measure`), what the spinning threads wait for,
-and the fault count's owner in the renderer.
+## The command processor's per-draw cost (2026-12-05, Fedora)
+
+- `KYTY_CP_GAP_STATS`: 88 ms per frame, of it 58-72 ms in command-buffer commit for 5,000-6,300
+  draws (about 11.8 us per draw) and 11-17 ms waiting on the GPU. `KYTY_CP_OP_STATS`: DrawIndex
+  takes 5.95 s of every 10 s.
+- Ruled out, no change past the spread (fps 10.7-11.0, command-processor thread ~390 M
+  instructions per present):
+  - `KYTY_UFFD_WP=1` (userfaultfd write-protection; it turns on without the
+    `unprivileged_userfaultfd` sysctl): 39 faults per frame at 121 us, 11.0 fps, 392 M.
+  - `KYTY_DEFER_PROTECTS=1`.
+  - The Windows launcher's knobs: `ASTROHYBRID_COMMIT_EPOCH_FASTPATH=read`,
+    `KYTY_BUFFER_RANGE_FIXES=1`, `ASTROHYBRID_DRAW_PREP_TUNING=1`.
+  - The `fixed_1080p` patch (above).
+- The startup log reports Resizable BAR off (256 MiB host-visible VRAM heap).
+
+Next: the renderer built from source with symbols (plan 0003), so the per-draw commit cost is
+profiled by function.
