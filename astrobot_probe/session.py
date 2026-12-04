@@ -33,6 +33,8 @@ class Session:
         self.runner = runner
         self.out = out
         self._step_lock = threading.Lock()
+        # Separate from the step lock: stop must not wait behind a step waiting on a stuck game.
+        self._stop_lock = threading.Lock()
         self.stopped = threading.Event()
         self.exit_code: int | None = None
 
@@ -65,7 +67,7 @@ class Session:
         return {"lines": found[-last:], "line_count": self.game.line_count}
 
     def stop(self) -> dict:
-        with self._step_lock:
+        with self._stop_lock:
             if self.exit_code is None:
                 self.exit_code = self.game.stop()
         self.stopped.set()
