@@ -21,3 +21,10 @@ Follow-up (2026-12-05, Fedora):
 > shader work
 
 So the work stays on AnyPS5/Kyty's own pipeline cache and precompile path; no outside shader ports.
+
+Follow-up (2026-12-05, Fedora):
+
+> heavy shader compilation lag everytime during that transition so cached shaders don't seem to help
+
+"That transition": entering a level from the galaxy map, which repeats the stall every time even
+though `_PipelineCache` persists between runs.
