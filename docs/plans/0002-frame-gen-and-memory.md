@@ -18,3 +18,7 @@ created: 2026-12-04
 2. RAM: the game holds 6-10 GiB of shared direct memory (`APS5_HOST_IMPORT_MIB=11264`) on a 16 GB
    machine and drops frames when it is swapped back in. Find what owns that memory and what can
    shrink without changing what the game sees; measure RSS and swap per window before and after.
+
+## Request (2026-12-04, Fedora)
+
+> I think it has FSR framgen and FSR resolution so we can do 1080p40 to 4k60 via FSR
