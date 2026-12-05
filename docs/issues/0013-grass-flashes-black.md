@@ -44,3 +44,19 @@ two passes (`KYTY_MRT_SPLIT`, `RenderExecutor::DrawIndex`/`DrawAuto` in `renderD
 grass vertex shader samples the simulated field; only the clump being stamped goes black. A live
 A/B of `KYTY_MRT_SPLIT` and the draw-run and write-tracking switches (`KYTY_LIVE_FILE`) ran after the
 ring reset and is not evidence.
+
+## The user walking in the grass (2026-12-05, Fedora, after the 22:31:47 ring reset)
+
+The user walked Astro through the grass with a real pad in a session of our renderer (fork
+033ca0fa, X11 window recorded at 60 Hz, live switches on a 45 s clock; `scratch/grass-flash/live3`)
+and reported flashes at about 22:58:48, in the first phase with the release settings. The recording
+shows them at 22:58:47 and 22:58:57: a wide patch of grass along Astro's path, the trail it has
+just walked through, drawn black for a frame, larger than the single clump of the scripted walk.
+The same shape of fault as the pre-reset recordings of both renderers above, which serve as the
+known-good comparison for this post-reset run.
+
+With `KYTY_MRT_SPLIT=0` applied live (22:59:20, CP flip 4132), the GPU hung 40 s later: the
+kernel reset ring gfx_0.0.0 at 23:00:01 naming the game's process, and the renderer stopped on
+`MasterSemaphore: counter query failed: ErrorDeviceLost`. Binding the stamp surface as two colour
+attachments of one draw is not safe on RADV either; that switch is not run again. The other phases
+(draw run off, write-tracking shortcuts off) never ran.

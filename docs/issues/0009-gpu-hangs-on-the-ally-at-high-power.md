@@ -62,3 +62,11 @@ reboot (issue 0011).
 
 Next: the next FG session on this PC runs with `KYTY_DEVICE_FAULT_DIAGNOSTICS=1` and
 `KYTY_GPU_BREADCRUMBS`, so a hang names the packet and command buffer the ring stopped on.
+
+## The PC, with the foliage stamp drawn unsplit (2026-12-05)
+
+On the Fedora PC (RX 6700 XT), a session of our renderer in Aerial Garden hung the GPU 40 s after
+`KYTY_MRT_SPLIT=0` was applied live while the user walked Astro through the grass: ring
+gfx_0.0.0 reset at 23:00:01 naming the game's process, then `ErrorDeviceLost` in the renderer
+(issue 0013). That switch binds one 1024x1024 surface as two colour attachments of the foliage
+stamp draws; with the split (the default) the PC sessions of the day did not hang.
