@@ -43,7 +43,7 @@ sys.path.insert(0, str(REPO))
 from astrobot_probe.__main__ import FORK_PAD, RENDERERS, SAVES  # noqa: E402
 from astrobot_probe.config import RELEASE_PRESET  # noqa: E402
 from astrobot_probe.executable import SYMBOLS  # noqa: E402
-from astrobot_probe import game_lock  # noqa: E402
+from astrobot_probe import game_lock, gpu_health  # noqa: E402
 
 HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
@@ -155,22 +155,11 @@ def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(["ssh", HOST, *command], **kwargs)
 
 
-GPU_RESETS = ["journalctl", "-k", "-b", "-q", "--case-sensitive=no", "--grep", "ring .* reset succeeded"]
-
-
 def gpu_resets(on: str) -> list[str]:
     """Kernel lines of GPU ring resets since boot on the machine that runs the game."""
     if on == "ally":
-        return ssh(shlex.join(GPU_RESETS), capture_output=True, text=True).stdout.splitlines()
-    return subprocess.run(GPU_RESETS, capture_output=True, text=True).stdout.splitlines()
-
-
-def check_gpu(on: str) -> None:
-    """After a GPU ring reset both machines render wrong until they restart (issue 0011)."""
-    resets = gpu_resets(on)
-    if resets:
-        raise SystemExit(f"the GPU was reset since boot ({resets[-1]}); runs render wrong until the machine "
-                         "restarts (issue 0011)")
+        return ssh(shlex.join(gpu_health.GPU_RESETS), capture_output=True, text=True).stdout.splitlines()
+    return gpu_health.local_resets()
 
 
 def sync_ally(checkout: str, arms: list[Arm]) -> None:
@@ -306,10 +295,10 @@ def main(argv: list[str]) -> int:
     labels = [arm.label for arm in args.arm]
     if len(set(labels)) != len(labels):
         raise SystemExit("arm labels must differ")
+    gpu_health.refuse_after(gpu_resets(args.on))
     out = REPO / "scratch" / "measure" / args.batch
     out.mkdir(parents=True, exist_ok=True)
     (out / "batch.txt").write_text(shlex.join(["measure.py", *argv]) + "\n", encoding="utf-8")
-    check_gpu(args.on)
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
         run_batch(args, common, out, run_ally)

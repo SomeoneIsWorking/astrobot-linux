@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from . import capture, lod_bias, memory, render_scale, shadows
 from . import config as game_config
-from . import game_lock
+from . import game_lock, gpu_health
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root, overlay_libraries
@@ -204,6 +204,7 @@ def run_serve(args) -> int:
 
 
 def run_serve_locked(args) -> int:
+    gpu_health.refuse_after(gpu_health.local_resets())
     if SESSION_FILE.exists():
         raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
     if running := running_games():
