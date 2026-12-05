@@ -49,3 +49,9 @@ Defects, each to be fixed in the tracked tools:
   the slow part of Aerial Garden on both machines; `level-pc.json` is gone.
 - 7: AGENTS.md says to `submodule deinit --all -f` a worktree before removing it.
 - Measurements go to the Ally (AGENTS.md).
+- 8: concurrent `tools/measure.py` batches from different agents broke each other on the Ally: all
+  rsynced their probe into one shared checkout before taking the heavy lock, and each `serve` there
+  stopped the session that checkout's `scratch/session.json` named (seen 16:20-16:44: an arm's
+  option unknown to the synced probe, base arms cut off with `pad command ... cancelled`). Each
+  batch now syncs into its own checkout, `~/agents/astrobot/measure/<batch>`, with one shared uv
+  environment and a shared folder of renderers keyed by content hash.

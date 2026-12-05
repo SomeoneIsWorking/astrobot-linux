@@ -5,8 +5,10 @@ this PC (`--on pc`). Each arm is a label and serve arguments ("casc2: --shadow-c
 label runs the common arguments only). Arms run interleaved, `--repeat` times, each in its own
 session: boot to the level, the route, stop.
 
-On the Ally, the probe, routes, symbol map and renderer are synced first (rsync), and every
-`--renderer-file` an arm names is uploaded once under its content hash; each run waits for the
+On the Ally, each batch gets its own checkout (~/agents/astrobot/measure/<batch>: probe, routes,
+symbol map and renderer, synced with rsync), so batches from different worktrees never overwrite
+each other's probe or stop each other's sessions; every `--renderer-file` an arm names is uploaded
+once under its content hash to a folder the batches share; each run waits for the
 heavy-job lock other agents share (~/agents/.heavy.lock), leaves game mode for the desktop and quits
 Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for the run only, restoring
 what it found. The window is shown unless --hidden.
@@ -36,7 +38,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 HOST = "ally"
-REMOTE_PROBE = "agents/astrobot/astrobot-linux"
+REMOTE_ROOT = "agents/astrobot/measure"
+REMOTE_RENDERERS = f"{REMOTE_ROOT}/renderers"
 SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock", "external/KytyPS5/tools/u59-preset.json",
         "external/astrobot-decomp/symbols/eboot.csv", "build/kyty/kyty_gpu.so"]
 CP_THREAD = "AstroBot-NonRT-#1"
@@ -44,15 +47,14 @@ FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
 GPU_BUSY = re.compile(r"\[host\] \S+: gpu busy p50 ([\d.]+)")
 CP = re.compile(rf"\[perf\] cpu\.{re.escape(CP_THREAD)}: p50 (\d+)")
 
-# Runs under bash on the Ally; $1 label, $2 level, $3 route, $4 profile, $5 TDP (W, or "keep"),
-# $6 window (--hidden, or "" for a shown window), then serve arguments. Prints the kernel's GPU
+# Runs under bash on the Ally; $1 batch checkout (relative to home), $2 label, $3 level, $4 route,
+# $5 profile, $6 TDP (W, or "keep"), $7 window (--hidden, or "" for a shown window), then serve arguments. Prints the kernel's GPU
 # ring timeouts during the run (issue 0009).
 REMOTE = r"""
 set -u
-label=$1; level=$2; route=$3; profile=$4; tdp=$5; window=$6; shift 6
+P=$HOME/$1; label=$2; level=$3; route=$4; profile=$5; tdp=$6; window=$7; shift 7
 exec 9>"$HOME/agents/.heavy.lock"; flock 9
 start=$(date +%s)
-P=$HOME/agents/astrobot/astrobot-linux
 power() { busctl --system "$1" org.shadowblip.PowerStation /org/shadowblip/Performance/GPU/card1 \
   org.shadowblip.GPU.Card.TDP "${@:2}"; }
 profile_before=$(power get-property PowerProfile | awk '{gsub(/"/, "", $2); print $2}')
@@ -76,6 +78,8 @@ fi
 socket=$(ls "$XDG_RUNTIME_DIR" | grep -m1 -xE 'wayland-[0-9]+')
 [ -n "$socket" ] && pgrep -x kwin_wayland > /dev/null || { echo "no desktop session on the Ally"; exit 1; }
 export WAYLAND_DISPLAY=$socket
+# One environment for every batch checkout; they share pyproject.toml and uv.lock.
+export UV_PROJECT_ENVIRONMENT=$HOME/agents/astrobot/measure/venv
 probe() { env -C "$P" "$HOME/.local/bin/uv" run --frozen python -m astrobot_probe "$@"; }
 mkdir -p "$P/scratch"; log=$P/scratch/serve-$label.log
 probe serve $window --renderer ours --level "$level" \
@@ -135,15 +139,15 @@ def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(["ssh", HOST, *command], **kwargs)
 
 
-def sync_ally(arms: list[Arm]) -> None:
-    """Probe, routes, symbol map and renderer to the Ally; arm renderer files under their content hash."""
+def sync_ally(checkout: str, arms: list[Arm]) -> None:
+    """Probe, routes, symbol map and renderer to the batch's checkout; arm renderers under their content hash."""
     missing = [name for name in SYNC if not (REPO / name).exists()]
     if missing:
         raise SystemExit(f"missing here: {', '.join(missing)}")
     for name in SYNC:
         local = REPO / name
-        target = f"{HOST}:{REMOTE_PROBE}/{name}" + ("/" if local.is_dir() else "")
-        ssh("mkdir", "-p", str(Path(REMOTE_PROBE, name).parent), check=True)
+        target = f"{HOST}:{checkout}/{name}" + ("/" if local.is_dir() else "")
+        ssh("mkdir", "-p", str(Path(checkout, name).parent), check=True)
         subprocess.run(["rsync", "-a", "--delete", "--exclude", "__pycache__",
                         str(local) + ("/" if local.is_dir() else ""), target], check=True)
     for arm in arms:
@@ -154,22 +158,22 @@ def sync_ally(arms: list[Arm]) -> None:
         if not local.is_file():
             raise SystemExit(f"arm {arm.label}: no such renderer {local}")
         digest = hashlib.sha256(local.read_bytes()).hexdigest()[:16]
-        # Relative to the probe folder the remote serve runs in.
-        remote = f"build/renderers/{digest}.so"
-        ssh("mkdir", "-p", f"{REMOTE_PROBE}/build/renderers", check=True)
-        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{REMOTE_PROBE}/{remote}"],
+        ssh("mkdir", "-p", REMOTE_RENDERERS, check=True)
+        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{REMOTE_RENDERERS}/{digest}.so"],
                        check=True)
-        arm.args[index] = remote
+        # Relative to the batch checkout the remote serve runs in.
+        arm.args[index] = f"../renderers/{digest}.so"
 
 
 def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
-    command = shlex.join(["bash", "-s", "--", label, args.level, args.route, args.profile,
+    checkout = f"{REMOTE_ROOT}/{args.batch}"
+    command = shlex.join(["bash", "-s", "--", checkout, label, args.level, args.route, args.profile,
                           str(args.tdp) if args.tdp else "keep", "--hidden" if args.hidden else "", *serve_args])
     remote = subprocess.run(["ssh", HOST, command], input=REMOTE, text=True, stdout=subprocess.PIPE).stdout
     hangs = re.search(r"^ring timeouts (\d+)", remote, re.M)
     route = out / f"{label}.json"
     with route.open("wb") as file:
-        ssh("cat", f"{REMOTE_PROBE}/scratch/route-{label}.json", stdout=file)
+        ssh("cat", f"{checkout}/scratch/route-{label}.json", stdout=file)
     result = summarize(route.read_text(encoding="utf-8", errors="replace"))
     if result["picture"]:
         subprocess.run(["scp", "-q", f"{HOST}:{result['picture']}", str(out / f"{label}.png")])
@@ -247,7 +251,7 @@ def main(argv: list[str]) -> int:
     out = REPO / "scratch" / "measure" / args.batch
     out.mkdir(parents=True, exist_ok=True)
     if args.on == "ally":
-        sync_ally(args.arm)
+        sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
     for repeat in range(args.repeat):
         for arm in args.arm:
             label = f"{args.batch}-{arm.label}-{repeat + 1}"
