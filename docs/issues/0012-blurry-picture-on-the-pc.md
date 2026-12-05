@@ -21,3 +21,9 @@ real pixel size (plan 0010, "Clean PC result and the display"). Checked by a ful
 > Now looks shaper
 
 (the user, 2026-12-05, Fedora, watching the agent's run of the high-DPI build)
+
+## Fixed
+
+Fork 033ca0fa adds `SDL_WINDOW_HIGH_PIXEL_DENSITY` in `WindowContext::InitialWindowFlags`
+(`window.cpp`); sizes were already read in pixels. Fullscreen on the PC now presents 3840x2160
+buffers (Wayland `create_immed` 3840x2160, 1536x864 before); the user saw it sharper.
