@@ -142,10 +142,9 @@ Built (2026-12-05, statically; decomp `opt/grass-density-2`, `docs/notes/foliage
 instance cull, `display_list_build` takes each part's material binding from the model instance
 (`display_list_build_part_binding`); the thinning moved there, so a part is left out the way the game
 leaves out a part whose binding its filter rejects, unless the binding's material id (`+0x10`) is in
-`grass_density.CANOPY_MATERIALS`. Aerial Garden's list holds `AA_AA_JsA_Grass1` (0x40163594b8e5442f,
-the big tree right of the first path, the one canopy in the capture's grass lists). The far-left tree
-whose canopy also went at 2/3 is not a large model in the capture; `tools/grass_materials.py`, run in
-a session where it is in view, names its material. A material id can be shared by several names
+`grass_density.CANOPY_MATERIALS`. Aerial Garden's list holds `AA_AA_JsA_Grass1` (0x40163594b8e5442f),
+taken for the big tree's canopy from its 4.74 m half-extent; the census below shows it is a flat
+ground patch, so the list is wrong and the canopies are not yet found. A material id can be shared by several names
 (`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` share one), so an id goes on the list only when every
 name sharing it is a canopy. Other levels: run `tools/grass_materials.py` at each level's tree-heavy
 spot, classify its rows by name and size, and add the canopy ids. The counters add, per pass, the
@@ -160,7 +159,29 @@ beyond 2/3, 4 % of the frame, inside one unrepeated run's noise (d12-1 also span
 Thinning saves CP time only where it empties whole draws; its saving is on the GPU side (fewer
 instances shaded), so the batch reads GPU busy and fps against a valid base.
 
-The batch of the per-part build (`--batch grass-density-2`, base/2/3/1/2, two runs each, every arm
-`--grass-density 1` or its own, route waiting for `Level has started`) has not run: its first start
-was refused by a stale session file, its second began after the full GPU reset of 23:08:49 and was
-stopped. It runs after the reboot.
+Per-part build, measured (2026-12-05, this PC, `tools/measure.py --on pc --batch grass-density-3
+--repeat 2`, every arm `--grass-density 1` or its own, route waiting for `Level has started`,
+renderer main `build/kyty` at fork 1692aa3c, copied before the batch). Load, compile processes and
+swap traffic sampled every 5 s; a run is invalid with compiles or over 1,000 pages swapped out in
+its measure window:
+
+| run | fps | CP instr/present | GPU busy | G-buffer grass items | all grass passes | exempt | window |
+|---|---|---|---|---|---|---|---|
+| base-1 | 31.0 | 133.9 M | 76 % | 1,616 | 3,998 | 0 | invalid: 4 compiles, load 25, 109k pages out |
+| base-2 | 35.9 | 136.3 M | 89 % | 1,734 | 4,295 | 0 | load 14 |
+| d23-1 | 33.8 | 128.7 M | 81 % | 1,053 | 2,556 | 0 | load 17 |
+| d23-2 | 37.1 | 128.0 M | 77 % | 1,186 | 2,909 | 0 | invalid: 5.4k pages out |
+| d12-1 | 33.7 | 121.2 M | 80 % | 812 | 1,964 | 12 | invalid: 2 compiles, 19k pages out |
+| d12-2 | 37.0 | 126.2 M | 84 % | 832 | 2,026 | 12 | load 15 |
+
+Valid runs: base 35.9 fps / 136.3 M, 2/3 33.8 fps / 128.7 M, 1/2 37.0 fps / 126.2 M; one run per
+arm, so no spread, and fps varies 9 to 15 % between runs of an arm. CP falls 6 to 7 % at 2/3 and 1/2;
+no fps gain shows above that noise.
+
+Every thinned run's picture lost whole pink tree crowns (the far-left tree, the round tree left of the
+path, and in d23-2, d12-1 and d12-2 the big tree right of the path), leaving grey trunks and bulbs;
+the base runs kept them all. At 2/3 the exempt counter read 0 while crowns went. `tools/grass_materials.py`
+at the path spot without thinning (same route) lists no crown-sized grass material:
+`AA_AA_JsA_Grass1` is two flat models (half-extents 4.74 x 0.01 x 3.33 m and 6.22 x 0.63 x 6.03 m at
+ground height, 13 and 35 parts), and every other material is under 1.45 m. Which parts the crowns
+are, and why a whole crown goes with one hash, is not traced; until it is, the thinning is not usable.

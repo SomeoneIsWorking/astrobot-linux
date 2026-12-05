@@ -36,7 +36,7 @@ SOURCE = Path(__file__).with_name("grass_density.s")
 # grass_density.s assembled (GNU as) after its parameter block; tests.test_executable_mods checks it.
 # Canopy materials kept whole, by name: their ids (binding +0x10) from tools/grass_materials.py.
 CANOPY_MATERIALS = {
-    "AA_AA_JsA_Grass1": (0x40163594B8E5442F,),  # Aerial Garden: the big tree right of the first path
+    "AA_AA_JsA_Grass1": (0x40163594B8E5442F,),  # Aerial Garden; a flat ground patch, not a crown (plan 0007)
 }
 EXEMPT_MAX = 16
 PARAMS = struct.Struct("<7Q4I8I16Q")
