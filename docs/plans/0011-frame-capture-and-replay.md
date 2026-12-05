@@ -108,3 +108,37 @@ Proof of faithfulness: per-draw CP time, instructions per draw and head-wait tim
 replayed frames against the game's `CpGaps` lines for the frames just before the capture (the
 capture itself slows the game thread), with the spread over repeated replays; identical digests
 across replays.
+
+## Built (2026-12-05, fork branch feat/cp-replay c7bcfc2c, not run in the game yet)
+
+Fork: `src/graphics/guest_gpu/capture/` (`cpCapture`, `cpReplay`, `cpCaptureFile`, `writtenPages`,
+`frameMeter`), `src/hybrid/kytyGpuCpReplay.cpp` (exports `KytyGpuCpReplay`,
+`KytyGpuCpReplayDigest`) and `src/hybrid/cpReplayHost.cpp` (`kyty_cp_replay`). Here:
+`tools/cp_replay.py` (capture, replay, compare) and `routes/cp-capture.json`. Where the build
+differs from the design above:
+
+- The hooks sit in the AGC driver's own funnels (`submit_dcb`, `submit_acb`, `AgcSuspendPoint` in
+  `libs/agc.cpp`), and the replay feeds the same exports (`AgcDriverSubmitDcb/Acb`,
+  `AgcSuspendPoint`), so the low-latency hook and the driver path run as in the game. A CPU flip
+  (`SubmitFlipPreparation`) during the window fails the capture.
+- `kyty_cp_replay` links `kyty_gpu.so` instead of loading it: a dlopen fails ("cannot allocate
+  memory in static TLS block"). It passes no `donate_guest_range`, so Kyty reserves the guest
+  address space itself, as kyty_emulator does, and the captured addresses are mapped there.
+- The digest: each packet's verify hash with Vulkan handles and host pointers zeroed
+  (`CommandStream::StreamDigest`), folded in order per command buffer; the command buffers'
+  folds are summed (order-free, since async compute interleaves by timing). Begin, Submit and
+  DrainMarker are left out. It is read after shutdown, when the recorder has replayed everything.
+- Per-frame numbers come from a `CpGaps` frame observer (`FrameMeter`: the GPU thread's ledger per
+  frame and its instructions:u from perf_event), written as `frames.csv` by both the game (frames
+  before, during and after the window) and the replay, so both sides use the same code.
+- GPU-dirty guest bytes not yet read back at the start are not synchronized before the snapshot
+  (`SynchronizeGpuBackingForRead` only runs on the GPU thread): known limit, covered by warm-up.
+- The `capture` feed waits on a new `GuestGpu::CompletedSubmissions` counter.
+
+Checked: the fork builds with Clang (kyty_gpu, kyty_cp_replay); `kyty_cp_replay` starts the
+renderer hidden, reports a missing capture and shuts down cleanly. The first capture was stopped
+before the game started: the PC's GPU ring was reset at 22:31 by another agent's build (issue
+0011), so nothing rendered on this PC is faithful until the reboot.
+
+Remaining: the capture run (one game session), replays x3 in both feeds, `compare` against the
+game's own frames, and the size and faithfulness numbers here.

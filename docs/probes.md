@@ -247,6 +247,20 @@ Compare two builds or settings with the re-harness tool on one window's lines:
 uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs B1.log B2.log --field p50
 ```
 
+## Command-processor capture and replay (`tools/cp_replay.py`, plan 0011)
+
+`capture NAME --renderer-file SO` runs one session (Aerial Garden from `level-20261205`, 1536x864)
+with the fork's `KYTY_CP_CAPTURE` armed, `routes/cp-capture.json` up to a 300-frame `measure`
+window, then creates `<capture>/start` and waits for the renderer's `CpCapture: frames.csv
+written` line. The capture (`env-assets/cp-captures/NAME/`, never in git): `state.zst`,
+`memory.zst`, `events.zst`, `env.txt`, `frames.csv` (the game's CP frames before, during and after
+the window: wall, commit time and count, DrawPrep head waits, GPU-thread instructions:u),
+`capture.json`/`done` (sizes, counts, snapshot time).
+
+`replay NAME --times N` runs `build/wt-replay-build/kyty_cp_replay` N times under the game lock
+(hidden window, the capture's environment); each run writes `replay-<feed>-<n>/frames.csv` and
+`replay.json` (stream digest). `compare NAME --warmup W` prints the table of game against replays.
+
 ## Where time goes (`profile`)
 
 `ctl profile LABEL [--seconds N] [--threads N] [--focus NAME]` samples the game with `perf record`
