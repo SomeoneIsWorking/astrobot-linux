@@ -144,3 +144,9 @@ Frame generation still lands for the player without the HUD fix. The user, same 
 > No we can have frame gen without HUD interpolation in the meantime
 
 So `play` turns frame generation on now, with the HUD artefacts known; the upscaler follows.
+
+> Worst case we use LSFG-VK
+
+(the user, same day). lsfg-vk is the fallback if the port's own frame generation cannot be made
+stable; it is installed and worked with the game (plan 0002), and it interpolates the whole frame,
+so its HUD shows the same artefacts.
