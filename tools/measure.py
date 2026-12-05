@@ -45,6 +45,9 @@ from astrobot_probe.config import RELEASE_PRESET  # noqa: E402
 from astrobot_probe.executable import SYMBOLS  # noqa: E402
 from astrobot_probe import game_lock, gpu_health  # noqa: E402
 
+sys.path.insert(0, str(REPO / "tools"))
+import kyty_build  # noqa: E402
+
 HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
 # The probe's code and every input it reads from the checkout, named by the probe's own constants.
@@ -304,8 +307,9 @@ def main(argv: list[str]) -> int:
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
         run_batch(args, common, out, run_ally)
     else:
-        # The whole batch holds the game lock, so no other session runs between its arms.
-        with game_lock.held() as lock_fd:
+        # The whole batch holds the game lock, so no other session runs between its arms, and the
+        # renderer build lock, so no build competes with it for the CPU.
+        with game_lock.held() as lock_fd, kyty_build.build_lock():
             run_batch(args, common, out, functools.partial(run_pc, lock_fd))
     text = table(args.arm)
     (out / "table.txt").write_text(text + "\n", encoding="utf-8")

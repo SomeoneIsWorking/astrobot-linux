@@ -136,7 +136,8 @@ while any Astro Bot runs: two instances exhaust RAM and VRAM, and the GPU reset 
 2026-12-04. Every `serve` holds the game lock (`astrobot_probe.game_lock`,
 `~/.cache/astrobot-game.lock`) for its whole session and waits for it; `tools/measure.py --on pc`
 takes it once for a whole batch and hands it to each `serve` it starts, so no other session runs
-between its arms.
+between its arms; it also holds the renderer build lock (`kyty_build.py`), so no build competes with
+the batch for the CPU.
 
 When presents stop for 10 s while the game runs, the watchdog writes `freeze-<frame>/` there:
 `summary.txt`, `threads.txt` (name, state, wait channel per thread), `stacks.txt` (`eu-stack`),
