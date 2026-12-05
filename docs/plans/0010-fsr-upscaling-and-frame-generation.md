@@ -15,6 +15,8 @@ What the SDK is (read through `gh api`, nothing downloaded yet):
   any GPU) with Vulkan at parity with DX12, and ML FSR 4 parts as signed Windows DLLs
   (`Kits/FidelityFX/signedbin`); the ML model for handhelds lists Z2-class chips, not the Ally's Z1
   Extreme, so FSR 3.1 is the path here.
+- The user: "Yeah FSR 4 doesn't work on fedora either". FSR 4 ships only as signed Windows DLLs,
+  which our native Linux renderer cannot load, so it is out on both machines.
 
 What it would do here:
 
