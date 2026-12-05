@@ -127,3 +127,15 @@ The user, after putting the Ally in desktop mode:
 
 So runs go on the Ally's desktop session with Steam quit; if it is back in game mode, the run
 tooling switches it to desktop mode and quits Steam first.
+
+## Headed runs, gyro and microphone (2026-12-05, Fedora)
+
+The user:
+
+> You can do headed runs with window open (btw your runs already had sound) and we can also test
+> to see if Ally's own Gyro works here and Ally has more things like a microphone so we can also
+> test like blowing but these are secondary
+
+- Ally runs may show the window (no `--hidden` needed); the game's sound already plays there.
+- Secondary: check that the Ally's own gyro steers in the game (issue 0006 on this PC is about
+  Painted Wall's virtual pads), and that its microphone works for the game's blow prompts.
