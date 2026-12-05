@@ -104,10 +104,13 @@ Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
   shadow cascade `OpaqueGrassShadow` twice and `TransparentGrassShadow`), one render pass job each.
 - `serve --no-grass-shadow` leaves the three grass caster passes out of every sun cascade.
   Not yet measured: both Ally batches failed on issue 0010 item 8.
-- Density: every instanced draw reads its instance through an index list (`vs_a93d` loads
-  `indices[instance_id]` first). Thinning grass needs new code where a grass bucket's instanced draw
-  is issued (draw `ceil(n/k)` instances with a stride-k index list); that executor is reached through
-  virtual calls and is not yet traced, so there is no density option yet.
+- Density: `serve --grass-density 1/2` (any share) leaves grass objects out where the game builds
+  each grass pass's display list, shadows included, keyed by the model instance so every pass and
+  frame of a run agree, and counts the items each grass pass lists (`docs/probes.md`; decomp
+  `opt/grass-density-2`, `docs/notes/foliage.md`). The game files tree canopies drawn with a grass
+  material in the same buckets and nothing in its data tells them apart: in the first 2/3 run
+  (2026-12-05, PC) the canopies of the big tree right of the path and of a far-left tree were gone,
+  leaving bare trunks; canopy materials are now kept by an exempt list (below).
 - Distance: the grass G-buffer jobs carry their own cull ratio (0.001, shared constant), but what it is
   compared with is not traced, so there is no distance option either.
 
@@ -126,3 +129,94 @@ thinning removed them. The user chose an exempt list of the tree material varian
 > I don't like that idea, 3 sounds better
 
 Thinning skips instances whose material is on the list; each level's tree variants are checked.
+
+`--grass-density`, second batch (2026-12-05, this PC, `tools/measure.py --on pc --batch
+grass-density-2`, arms base, 2/3, 1/2, every arm with the counters): stopped after three runs by a GPU
+ring reset at 22:31:47 (issue 0011); not a result. Base run 1 swapped 2.6 GB and its fixed route
+ended on the level intro, not on the path, so there is no valid base. 2/3 run 1 (before the reset):
+33.4 fps, 136.6 M CP instructions per present, GPU busy 80 %, 1,270 G-buffer grass items listed per
+present (base run 1, on the intro view: 2,153). 1/2 run 1 spans the reset: 925 items. To rerun after
+the reboot, with a route that waits for the path.
+
+Built (2026-12-05, statically; decomp `opt/grass-density-2`, `docs/notes/foliage.md`): after its
+instance cull, `display_list_build` takes each part's material binding from the model instance
+(`display_list_build_part_binding`); the thinning moved there, so a part is left out the way the game
+leaves out a part whose binding its filter rejects, unless the binding's material id (`+0x10`) is in
+`grass_density.CANOPY_MATERIALS`; since the crown fix below, a part is kept when any bound part of
+its model instance has a listed material. Aerial Garden's list holds `grass_type_e`
+(0x6572cd47ed655e74, 0x29b970c2fb93669f). A material id can be shared by several names
+(`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` share one), so an id goes on the list only when every
+name sharing it is a canopy. Other levels: run `tools/grass_materials.py` at each level's tree-heavy
+spot, classify its rows by name and size, and add the canopy ids. The counters add, per pass, the
+parts kept as exempt, so a run shows the list matching.
+
+Why 2/3 and 1/2 cost the same CP instructions (136.6 M and 137.1 M) though G-buffer grass items fell
+from 1,270 to 925 per present: items are not draws. Each item has its own binding, but the walk merges
+consecutive items of one mesh into an instanced draw, about 2.4 per draw at this spot, and the
+CP thread's cost goes with draws. The renderer's DrawPrep count, all draws of the frame, was 1.72 M
+and 1.64 M per 10 s, about 5,160 and 4,940 per present: 1/2 removed about 220 draws per present
+beyond 2/3, 4 % of the frame, inside one unrepeated run's noise (d12-1 also spans the GPU reset).
+Thinning saves CP time only where it empties whole draws; its saving is on the GPU side (fewer
+instances shaded), so the batch reads GPU busy and fps against a valid base.
+
+Per-part build, measured (2026-12-05, this PC, `tools/measure.py --on pc --batch grass-density-3
+--repeat 2`, every arm `--grass-density 1` or its own, route waiting for `Level has started`,
+renderer main `build/kyty` at fork 1692aa3c, copied before the batch). Load, compile processes and
+swap traffic sampled every 5 s; a run is invalid with compiles or over 1,000 pages swapped out in
+its measure window:
+
+| run | fps | CP instr/present | GPU busy | G-buffer grass items | all grass passes | exempt | window |
+|---|---|---|---|---|---|---|---|
+| base-1 | 31.0 | 133.9 M | 76 % | 1,616 | 3,998 | 0 | invalid: 4 compiles, load 25, 109k pages out |
+| base-2 | 35.9 | 136.3 M | 89 % | 1,734 | 4,295 | 0 | load 14 |
+| d23-1 | 33.8 | 128.7 M | 81 % | 1,053 | 2,556 | 0 | load 17 |
+| d23-2 | 37.1 | 128.0 M | 77 % | 1,186 | 2,909 | 0 | invalid: 5.4k pages out |
+| d12-1 | 33.7 | 121.2 M | 80 % | 812 | 1,964 | 12 | invalid: 2 compiles, 19k pages out |
+| d12-2 | 37.0 | 126.2 M | 84 % | 832 | 2,026 | 12 | load 15 |
+
+Valid runs: base 35.9 fps / 136.3 M, 2/3 33.8 fps / 128.7 M, 1/2 37.0 fps / 126.2 M; one run per
+arm, so no spread, and fps varies 9 to 15 % between runs of an arm. CP falls 6 to 7 % at 2/3 and 1/2;
+no fps gain shows above that noise.
+
+Every thinned run's picture lost whole pink tree crowns (the far-left tree, the round tree left of the
+path, and in d23-2, d12-1 and d12-2 the big tree right of the path), leaving grey trunks and bulbs;
+the base runs kept them all. At 2/3 the exempt counter read 0 while crowns went. `tools/grass_materials.py`
+at the path spot without thinning (same route) lists no crown-sized grass material:
+`AA_AA_JsA_Grass1` is two flat models (half-extents 4.74 x 0.01 x 3.33 m and 6.22 x 0.63 x 6.03 m at
+ground height, 13 and 35 parts), and every other material is under 1.45 m.
+
+Captures at 2/3 (2026-12-06, this PC). First, every part of every bucket at
+`display_list_build_part_binding` over six G-buffer grass builds, with the hook's own keep decision:
+the big tree right of the path (bulb at 5.3, 6.6, -2.5) has ten `grass_type_e` instances on its
+bulb (each with G-buffer parts `grass_type_e` and `JsA_Grass_e`, and prepass and shadow parts); the
+hook dropped 4 and the crown was gone. Second, a new session, the finished lists at
+`display_list_instances`: every list's array slot k holds item k's own matrix, so the build, the
+sort and `0x709d7a0` keep transforms aligned through a dropped part (static: entries are indexed by
+the kept-part count r8, per-instance records are opened per instance, and the list arrays are copied
+per sorted item). There the crown showed, and the only one of the ten whose presence differed between
+the two sessions is `grass_type_e` instance 0x34dcef280 (4.4, 7.5, -2.6), dropped in the first and
+kept in the second. Cause: a crown is a `grass_type_e` grass instance, whose request bounds (0.72 m)
+understate its mesh, and `grass_density.s` drops whole grass instances by hash, while the exempt list
+held `AA_AA_JsA_Grass1`, a ground patch. Fix: the exempt list holds the `grass_type_e` ids, and the
+check looks at every bound part of the instance, since a crown instance's `JsA_Grass_e` part shares
+its id with plain `JsA_Grass1`.
+
+Batch with the crown fix (2026-12-06, this PC, `tools/measure.py --on pc --batch grass-density-4
+--repeat 2`, rebased on main 88e1f1b so the batch holds the game and build locks, renderer main
+`build/kyty` at fork f3f4844f copied before the batch; load, compiles and swap sampled every 5 s, a run
+invalid with compiles or over 1,000 pages swapped out in its measure window):
+
+| run | fps | CP instr/present | GPU busy | G-buffer grass items | all grass passes | exempt | window |
+|---|---|---|---|---|---|---|---|
+| base-1 | 32.2 | 132.9 M | 77 % | 1,616 | 4,013 | 0 | invalid: 26k pages out |
+| base-2 | 34.0 | 134.8 M | 86 % | 1,686 | 4,182 | 0 | load 14 |
+| d23-1 | 36.6 | 127.6 M | 85 % | 1,114 | 2,767 | 34 | invalid: 31k pages out |
+| d23-2 | 37.0 | 127.8 M | 90 % | 1,146 | 2,884 | 45 | load 10 |
+| d12-1 | 37.0 | 126.3 M | 80 % | 881 | 2,206 | 46 | invalid: 27k pages out |
+| d12-2 | 36.1 | 125.1 M | 88 % | 898 | 2,245 | 56 | load 13 |
+
+Every run's picture, the invalid ones included, shows all tree crowns on the path view (far-left
+tree, round tree left of the path, big tree right of it) and the ground grass visibly thinner at 2/3
+and 1/2. CP falls 5 % at 2/3 and 7 % at 1/2 (CP spread under 2 % within each arm); fps rises about
+3 frames over base in the valid runs, inside the 5 to 15 % run-to-run fps spread of these batches, so
+the fps gain is not shown. The thinning is usable; whether it pays is a GPU-time question on the Ally.

@@ -14,12 +14,13 @@ import mmap
 import platform
 import shutil
 import struct
+import subprocess
 import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import config, executable, lod_bias, render_scale, shadows
+from astrobot_probe import config, executable, grass_density, lod_bias, render_scale, shadows
 
 REPO = Path(__file__).resolve().parent.parent
 VARIANT = "AstroBot-NonRT-SoftAssert"
@@ -30,6 +31,18 @@ SIZE_IN, TYPE_IN, SIZE_OUT, TYPE_OUT, FLAG_OUT = 0x1d420, 0x1d41c, 0x22e78, 0x22
 CASCADE_CAP_IN, CASCADE_OUT = 0x1d454, 0x1f6b0
 FLAG_3072 = 0x308b09
 CULL_IN, CULL_OUT = 0x1d470, 0x26a54
+# Native harness for the grass code (rdi rbx, rsi rbp, rdx entry, rcx binding table, r8 rsi): calls the
+# entry with eax = 0 (the part's slot) and returns the eax of the stub it jumped to, plus 0x100 if r14
+# holds the binding and 0x200 if r8, r9, r10 are as the game's filter rejection leaves them.
+HARNESS = bytes.fromhex("5355415641574889fb4889f54c89c64989cf31c049c7c6ffffffff49c7c0ffffffff49c7c1ffffffff"
+                        "49c7c2ffffffffffd24d3b37750505000100004c3b431875114c3b4b58750b4c3b5368750505000200"
+                        "00415f415e5d5bc3b801000000c3b802000000c3b803000000c3b804000000c3")
+PART_FILTER, PART_UNBOUND, PART_REJECTED, APPEND_NEXT = 1, 2, 3, 4
+STUBS = {PART_FILTER: 0x5A, PART_UNBOUND: 0x60, PART_REJECTED: 0x66, APPEND_NEXT: 0x6C}
+BOUND, AS_REJECTED = 0x100, 0x200
+FRAME, RBX, MODEL, ITEM_RECORDS, LIST_COUNT, BUCKET_HASH, MATERIAL_ID = 0x400, 0x200, 0xD8, 0x30, 0x68, 0xA0, 0x10
+SAVED_R8, SAVED_R9, SAVED_R10, PART_ORDER, BINDINGS = 0x18, 0x58, 0x68, 0xC0, 0x1A8
+PART, PART_SLOT = 0x20, 0xC
 
 
 def installed_executable() -> Path | None:
@@ -42,6 +55,70 @@ def installed_executable() -> Path | None:
 
 def changed_offsets(before: bytes, after: bytes) -> list[int]:
     return [index for index, (old, new) in enumerate(zip(before, after)) if old != new]
+
+
+class GrassBuild:
+    """The appended grass code, read from a patched executable, run on a fake display_list_build frame.
+
+    Its jump targets lead to harness stubs and its counters to a host buffer; the return addresses,
+    bucket hashes and exempt material ids it compares are the patched ones.
+    """
+
+    def __init__(self, code: bytes):
+        self.memory = mmap.mmap(-1, len(HARNESS) + len(code), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+        base = ctypes.addressof(ctypes.c_char.from_buffer(self.memory))
+        self.counters = ctypes.create_string_buffer(grass_density.COUNTER.size * len(grass_density.PASSES))
+        params = list(grass_density.PARAMS.unpack_from(code))
+        self.returns = params[4], params[5]
+        params[:4] = [base + STUBS[target] for target in (PART_FILTER, PART_UNBOUND, PART_REJECTED, APPEND_NEXT)]
+        params[6] = ctypes.addressof(self.counters)
+        self.memory.write(HARNESS + grass_density.PARAMS.pack(*params) + code[grass_density.PARAMS.size:])
+        self.code = base + len(HARNESS)
+        self.run = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                    ctypes.c_void_p)(base)
+        self.builder = ctypes.create_string_buffer(FRAME)
+        self.named = ctypes.create_string_buffer(0x10)
+        self.job = ctypes.create_string_buffer(0x100)
+        self.list = ctypes.create_string_buffer(0x80)
+        self.binding = ctypes.create_string_buffer(0x100)
+        self.sibling = ctypes.create_string_buffer(0x100)
+        # The model instance: two parts, the one under test in slot 0 and a sibling in slot 1.
+        self.table = ctypes.create_string_buffer(16)
+        self.parts = ctypes.create_string_buffer(2 * PART)
+        self.order = (ctypes.c_int32 * 2)(1, 0)
+        for index in range(2):
+            struct.pack_into("<Q", self.parts, index * PART, 1)
+            struct.pack_into("<h", self.parts, index * PART + PART_SLOT, index)
+        self.rbx = ctypes.addressof(self.builder) + FRAME - RBX
+        struct.pack_into("<QQ", self.builder, 0, ctypes.addressof(self.named), self.returns[0])
+        struct.pack_into("<QQ", self.named, 0, ctypes.addressof(self.job) + BUCKET_HASH, self.returns[1])
+        for at, value in ((SAVED_R8, 0x1111), (SAVED_R9, ctypes.addressof(self.parts)), (SAVED_R10, 2),
+                          (PART_ORDER, ctypes.addressof(self.order)), (BINDINGS, ctypes.addressof(self.table))):
+            struct.pack_into("<Q", self.builder, FRAME - RBX + at, value)
+
+    def frame(self, bucket: str, model: int, material: int = 1, returns: tuple[int, int] | None = None,
+              bound: bool = True, sibling: int | None = None) -> None:
+        build, named = returns or self.returns
+        struct.pack_into("<Q", self.builder, 8, build)
+        struct.pack_into("<Q", self.named, 8, named)
+        struct.pack_into("<I", self.job, 0, grass_density.bucket_hash(bucket))
+        struct.pack_into("<Q", self.builder, FRAME - RBX + MODEL, model)
+        struct.pack_into("<Q", self.binding, MATERIAL_ID, material)
+        struct.pack_into("<Q", self.table, 0, ctypes.addressof(self.binding) if bound else 0)
+        struct.pack_into("<Q", self.sibling, MATERIAL_ID, sibling or 0)
+        struct.pack_into("<Q", self.table, 8, ctypes.addressof(self.sibling) if sibling is not None else 0)
+
+    def part(self) -> int:
+        return self.run(self.rbx, ctypes.addressof(self.builder), self.code + grass_density.PART_AT,
+                        ctypes.addressof(self.table), None)
+
+    def append(self) -> int:
+        return self.run(self.rbx, ctypes.addressof(self.builder), self.code + grass_density.APPEND_AT,
+                        ctypes.addressof(self.table), ctypes.addressof(self.list))
+
+    def counts(self) -> list[tuple[int, int, int]]:
+        return [grass_density.COUNTER.unpack_from(self.counters, index * grass_density.COUNTER.size)
+                for index in range(len(grass_density.PASSES))]
 
 
 class GuestSnippet:
@@ -218,7 +295,8 @@ class ExecutableModsTest(unittest.TestCase):
         for parse, text in ((lod_bias.parse_ratio_bias, "0.1"), (lod_bias.parse_ratio_bias, "-1e39"),
                             (lod_bias.parse_level_bias, "4"), (shadows.parse_map_size, "512"),
                             (shadows.parse_map_size, "2048"), (shadows.parse_cascades, "3"),
-                            (shadows.parse_cull_pixels, "0")):
+                            (shadows.parse_cull_pixels, "0"), (grass_density.parse_density, "3/2"),
+                            (grass_density.parse_density, "0")):
             with self.assertRaises(ValueError, msg=f"{parse.__name__}({text})"):
                 parse(text)
 
@@ -247,6 +325,127 @@ class ExecutableModsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             shadows.skip_grass_shadows(self.copy)
 
+    def test_grass_density_hooks_the_list_build(self) -> None:
+        counters = grass_density.thin_grass(self.copy, Fraction(2, 3))
+        part, append = executable.symbol(grass_density.PART_SITE), executable.symbol(grass_density.APPEND_SITE)
+        with executable.Executable(self.copy) as image:
+            at = image.rip_target(part, 1, 5)
+            self.assertEqual(image.rip_target(append, 1, 5) - at, grass_density.APPEND_AT - grass_density.PART_AT)
+            at -= grass_density.PART_AT
+            self.assertEqual(image.read(part + 5, 4) + image.read(append + 5, 3),
+                             grass_density.NOPS[4] + grass_density.NOPS[3])
+            code = image.read(at, grass_density.PARAMS.size + len(grass_density.CODE))
+            headers = executable.program_headers(image.file)
+        self.assertEqual(code[grass_density.PARAMS.size:], grass_density.CODE)
+        params = grass_density.PARAMS.unpack_from(code)
+        relink = executable.RELINK_OFFSET
+        self.assertEqual(params[:6], tuple(executable.symbol(name) + relink + extra for name, extra in (
+            ("display_list_build_part_filter", 0), ("display_list_build_part_unbound", 0),
+            ("display_list_build_part_rejected", 0), ("display_list_build_append_next", 0),
+            (grass_density.CALL_BUILD[0], 5), (grass_density.CALL_NAMED[0], 5))))
+        exempt = grass_density.exempt_ids()
+        self.assertEqual(params[6:10], (counters + relink, 43691, len(grass_density.PASSES), len(exempt)))
+        self.assertEqual(params[19:19 + len(exempt)], tuple(exempt))
+        self.assertIn(0x6572CD47ED655E74, exempt)
+        self.assertEqual(grass_density.bucket_hash("OpaqueGrass"), 0x9DC7DC4C)
+        # The counters are the grown end of the last writable segment, before the next one.
+        loads = sorted((entry for _, entry in headers if entry[0] == executable.PT_LOAD), key=lambda e: e[3])
+        writable = [index for index, entry in enumerate(loads) if entry[1] & executable.PF_W][-1]
+        end = loads[writable][3] + loads[writable][6]
+        self.assertEqual(end, counters + relink + grass_density.COUNTER.size * len(grass_density.PASSES))
+        self.assertLessEqual(end, loads[writable + 1][3])
+        with self.assertRaises(SystemExit):
+            grass_density.thin_grass(self.copy, Fraction(2, 3))
+
+    def grass_build(self, density: Fraction) -> GrassBuild:
+        copy = self.folder / f"{density.numerator}-{density.denominator}"
+        copy.write_bytes(self.original)
+        grass_density.thin_grass(copy, density)
+        with executable.Executable(copy) as image:
+            at = image.rip_target(executable.symbol(grass_density.PART_SITE), 1, 5) - grass_density.PART_AT
+            return GrassBuild(image.read(at, grass_density.PARAMS.size + len(grass_density.CODE)))
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_grass_density_leaves_out_the_same_objects_in_every_grass_pass(self) -> None:
+        builds = {density: self.grass_build(density) for density in (Fraction(1, 2), Fraction(2, 3), Fraction(1))}
+        models = [0x340000000 + 0x40 * index + 0x2160 * (index % 7) for index in range(3000)]
+
+        def dropped(build: GrassBuild, bucket: str, material: int = 1, sibling: int | None = None) -> set[int]:
+            out = set()
+            for model in models:
+                build.frame(bucket, model, material, sibling=sibling)
+                result = build.part()
+                self.assertIn(result, (PART_REJECTED | BOUND | AS_REJECTED, PART_FILTER | BOUND))
+                if result & 0xFF == PART_REJECTED:
+                    out.add(model)
+            return out
+
+        half = builds[Fraction(1, 2)]
+        gbuffer = dropped(half, "OpaqueGrass")
+        self.assertTrue(0.46 < len(gbuffer) / len(models) < 0.54, len(gbuffer))
+        for name in grass_density.PASSES[1:]:
+            self.assertEqual(dropped(half, name), gbuffer, name)
+        self.assertEqual(dropped(half, "OpaqueGrass"), gbuffer)
+        self.assertEqual(half.counts(), [(0, len(gbuffer) * 2, 0)] + [(0, len(gbuffer), 0)] * (len(grass_density.PASSES) - 1))
+        two_thirds = dropped(builds[Fraction(2, 3)], "GrassZPrepass")
+        self.assertTrue(0.29 < len(two_thirds) / len(models) < 0.38, len(two_thirds))
+        self.assertLessEqual(two_thirds, gbuffer)
+        self.assertEqual(dropped(builds[Fraction(1)], "OpaqueGrassShadow"), set())
+        # A canopy material is kept, and counted as kept for it.
+        canopy = grass_density.exempt_ids()[0]
+        before = half.counts()
+        self.assertEqual(dropped(half, "OpaqueGrassShadow", canopy), set())
+        shadow = grass_density.PASSES.index("OpaqueGrassShadow")
+        self.assertEqual(half.counts()[shadow], (before[shadow][0], before[shadow][1], len(gbuffer)))
+        # A crown's instance is kept whole: a grass part is kept when another part of its instance has a
+        # canopy material, not when that part has plain grass, is unbound, or has no part object.
+        before = half.counts()
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=canopy), set())
+        self.assertEqual(half.counts()[0], (before[0][0], before[0][1], before[0][2] + len(gbuffer)))
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=1), gbuffer)
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=None), gbuffer)
+        struct.pack_into("<Q", half.parts, PART, 0)
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=canopy), gbuffer)
+        struct.pack_into("<Q", half.parts, PART, 1)
+        # Other buckets, builds not reached through the pass job path and unbound parts go the game's way.
+        model = next(iter(gbuffer))
+        before = half.counts()
+        for bucket in ("Opaque", "ExportGrassColor"):
+            half.frame(bucket, model)
+            self.assertEqual(half.part(), PART_FILTER | BOUND)
+        build, named = half.returns
+        for returns in ((build + 1, named), (build, named - 1)):
+            half.frame("OpaqueGrass", model, returns=returns)
+            self.assertEqual(half.part(), PART_FILTER | BOUND)
+        half.frame("OpaqueGrass", model, bound=False)
+        self.assertEqual(half.part() & 0xFF, PART_UNBOUND)
+        self.assertEqual(half.counts(), before)
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_grass_density_counts_each_appended_grass_item(self) -> None:
+        build = self.grass_build(Fraction(1, 2))
+        records = build.rbx + ITEM_RECORDS
+        ctypes.c_uint64.from_address(records).value = 0
+        for bucket in ("TransparentGrassShadow", "TransparentGrassShadow", "Opaque", "GrassZPrepass"):
+            build.frame(bucket, 0x340000000)
+            self.assertEqual(build.append() & 0xFF, APPEND_NEXT)
+        self.assertEqual(struct.unpack_from("<i", build.list, LIST_COUNT)[0], 4)
+        self.assertEqual(ctypes.c_uint64.from_address(records).value, 4 * 0x18)
+        listed = dict(zip(grass_density.PASSES, (listed for listed, _, _ in build.counts())))
+        self.assertEqual(listed, {name: {"TransparentGrassShadow": 2, "GrassZPrepass": 1}.get(name, 0)
+                                  for name in grass_density.PASSES})
+
+    def test_grass_density_code_is_its_source_assembled(self) -> None:
+        if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
+            self.skipTest("no GNU as, objcopy and nm")
+        built = self.folder / "grass_density.o"
+        subprocess.run(["as", "--64", "-o", str(built), str(grass_density.SOURCE)], check=True)
+        labels = {name: int(value, 16) for value, _, name in (line.split() for line in subprocess.run(
+            ["nm", str(built)], check=True, capture_output=True, text=True).stdout.splitlines())}
+        self.assertEqual((labels["part"], labels["append"], labels["hashes"], labels["exempt"]),
+                         (grass_density.PART_AT, grass_density.APPEND_AT, 0x48, grass_density.PARAMS.size - 8 * 16))
+        subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
+        self.assertEqual(built.read_bytes(), bytes(grass_density.PARAMS.size) + grass_density.CODE)
 
 if __name__ == "__main__":
     unittest.main()

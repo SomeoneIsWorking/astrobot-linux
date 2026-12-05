@@ -31,6 +31,7 @@ from pathlib import Path
 from . import capture, memory
 from .profile import profile
 from .game import GameRun
+from .grass_density import GrassCounters
 from .meter import WindowMeter
 from .pad import PadControl
 
@@ -40,10 +41,12 @@ STEP_TIMEOUT_S = 600
 
 
 class StepRunner:
-    def __init__(self, game: GameRun, pad: PadControl | None, out: Path) -> None:
+    def __init__(self, game: GameRun, pad: PadControl | None, out: Path,
+                 grass: GrassCounters | None = None) -> None:
         self.game = game
         self.pad = pad
         self.out = out
+        self.grass = grass
         self.report: list[str] = []
         self.files: list[Path] = []
         self.log_cursor = 0
@@ -92,6 +95,7 @@ class StepRunner:
         elif "measure" in step:
             meter = WindowMeter(self.game, step["measure"], self.out / f"{step['measure']}-perf.csv")
             first = self.game.line_count
+            grass_start = (self.game.frame, self.grass.read()) if self.grass else None
             try:
                 if "steps" in step:
                     for inner in step["steps"]:
@@ -99,6 +103,8 @@ class StepRunner:
                 else:
                     self.wait(int(step["frames"]))
             finally:
+                if grass_start:
+                    self.report += self.grass.report(step["measure"], *grass_start, self.game.frame)
                 self.report += meter.stop()
                 self.report += [f"[kyty] {step['measure']}: {line.rstrip()}"
                                 for line in self.game.lines(first) if KYTY_STATS.match(line)]
