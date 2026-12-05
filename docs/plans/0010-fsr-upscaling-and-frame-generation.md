@@ -154,3 +154,19 @@ So `play` turns frame generation on now, with the HUD artefacts known; the upsca
 (the user, same day). The port's FSR frame generation stays; lsfg-vk (installed, worked with the game,
 plan 0002) is used only when the user asks. It interpolates the whole frame too, so its HUD shows
 the same kind of artefacts.
+
+## Frame generation in `play` (2026-12-05)
+
+`play` turns FSR frame generation on with our renderer (`GameConfig.frame_generation`,
+`--no-frame-generation` turns it off); the renderer then presents through FIFO. The renderer build
+installs the DXC release the SDK pins (`tools/dxc.py`, the SDK's `dxc.json`). Fork `feat/fsr-linux`
+a864ae84 on astrobot 1692aa3c, SDK pin 234b6d6.
+
+Proof run, through play's own code path with the player's settings (fullscreen, 3840x2160 at
+60 Hz), the worktree's plain build and the `level-20261205` save in Aerial Garden: frame generation
+was on for 150 s, the level reached 56.3 presents/s from 28.2 rendered, every frame got its
+generated frame, GPU busy was 99 %, and there was no device loss or ring timeout. The present
+intervals (CPU side) were p50 5-7 ms, sd 18 ms and p99 50 ms. The generated frame and its game
+frame are queued back to back, so these intervals do not show how long each frame stays on the
+screen. The HUD is still interpolated with the scene (HUD-layer interpolation is deferred: "Let's
+forget about the HUD for now since we have more pressing issues").
