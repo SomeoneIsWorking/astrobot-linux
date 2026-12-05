@@ -17,6 +17,12 @@ Worktrees of the fork (agents' branches): --source <worktree> builds it into its
 --target picks other targets (e.g. test programs). Every build holds build/.build.lock, so builds
 from several agents run one at a time instead of exhausting this machine's memory.
 
+Second machine (--on ally, worktree and plain builds only): the source is synced to the Ally and
+built there in a podman container with the same toolchain (tools/kyty-build.Containerfile, image
+localhost/kyty-build:f45), under the Ally's heavy-job lock (~/agents/.heavy.lock) so a build never
+overlaps a measurement run; the built kyty_gpu.so (or each --target) is copied back into the local
+build directory. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
+
 Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development files
 (Fedora: sudo dnf install clang lld llvm ninja-build cmake ffmpeg-free-devel).
 """
@@ -28,6 +34,7 @@ import contextlib
 import fcntl
 import hashlib
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -72,14 +79,18 @@ def configure(source: Path, build: Path, options: list[str]) -> None:
     if missing:
         raise SystemExit(f"KytyPS5 submodules are missing: git -C {source} submodule update --init "
                          "--depth 1 " + " ".join(f"3rdparty/{name}" for name in missing))
-    subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja",
+    subprocess.run(configure_command(source, build, options), check=True)
+
+
+def configure_command(source: Path, build: Path, options: list[str]) -> list[str]:
+    return ["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
                     "-DKYTY_BUILD_GPU_MODULE=ON", "-DKYTY_SYSTEM_FFMPEG=ON", f"-DKYTY_MARCH={MARCH}",
                     "-DKYTY_BUILD_LAUNCHER=OFF", "-DKYTY_CP_DIAGNOSTICS=OFF",
                     "-DKYTY_BUILD_ORIGIN=Source", "-DBUILD_TESTING=OFF",
                     # SDL only inhibits the X11 screensaver with it; the game runs under Wayland or gamescope.
-                    "-DSDL_X11_XSCRNSAVER=OFF", *options], check=True)
+                    "-DSDL_X11_XSCRNSAVER=OFF", *options]
 
 
 def build(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
@@ -87,6 +98,36 @@ def build(source: Path, directory: Path, options: list[str], jobs: int, targets:
         configure(source, directory, options)
         subprocess.run(["cmake", "--build", str(directory), "--target", *targets, "--parallel", str(jobs)],
                        check=True)
+    return directory / "kyty_gpu.so" if targets == ["kyty_gpu"] else directory
+
+
+ALLY = "ally"
+ALLY_IMAGE = "localhost/kyty-build:f45"
+ALLY_BUILDS = "agents/astrobot/builds"
+# Runs under bash on the Ally: $1 build root (relative to home), $2 command line inside the container.
+ALLY_SCRIPT = r'''
+set -eu
+root=$HOME/$1
+exec 9>"$HOME/agents/.heavy.lock"; flock 9
+mkdir -p "$root/build"
+podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/build:/build:z" -w /build \
+  ''' + ALLY_IMAGE + r''' bash -c "$2"
+'''
+
+
+def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
+    """Syncs the source to the Ally, builds there in the toolchain container, copies the outputs back."""
+    root = f"{ALLY_BUILDS}/{source.name}"
+    subprocess.run(["ssh", ALLY, "mkdir", "-p", f"{root}/src"], check=True)
+    subprocess.run(["rsync", "-a", "--delete", "--exclude", ".git", f"{source}/", f"{ALLY}:{root}/src/"], check=True)
+    inside = " && ".join([shlex.join(configure_command(Path("/src"), Path("/build"), options)),
+                          shlex.join(["cmake", "--build", "/build", "--target", *targets, "--parallel", str(jobs)])])
+    subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside])], input=ALLY_SCRIPT, text=True,
+                   check=True)
+    directory.mkdir(parents=True, exist_ok=True)
+    outputs = ["kyty_gpu.so"] if targets == ["kyty_gpu"] else targets
+    for name in outputs:
+        subprocess.run(["scp", "-q", f"{ALLY}:{root}/build/{name}", str(directory / name)], check=True)
     return directory / "kyty_gpu.so" if targets == ["kyty_gpu"] else directory
 
 
@@ -127,7 +168,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--target", action="append", default=[], metavar="NAME",
                         help="build this target instead of kyty_gpu (repeatable), e.g. "
                         "shader_recompiler_compute_tests")
-    parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="parallel compile jobs (default: all CPUs)")
+    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: all CPUs here, 8 on the Ally)")
+    parser.add_argument("--on", choices=("pc", "ally"), default="pc",
+                        help="where to compile (default: this PC; ally: worktree and plain builds, see above)")
     args = parser.parse_args(argv)
     if args.merge:
         print(merge(args.merge))
@@ -151,7 +194,12 @@ def main(argv: list[str]) -> int:
                    "-DCMAKE_LINKER_TYPE=LLD"]
     else:
         directory, options = BUILD, plain
-    print(build(source, directory.resolve(), options, args.jobs, targets))
+    if args.on == "ally":
+        if options is not plain:
+            raise SystemExit("--on ally builds worktrees and plain builds only (no PGO or instrumented builds)")
+        print(build_on_ally(source, directory.resolve(), options, args.jobs or 8, targets))
+        return 0
+    print(build(source, directory.resolve(), options, args.jobs or os.cpu_count(), targets))
     return 0
 
 

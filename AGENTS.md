@@ -20,7 +20,10 @@ Facts for agents; rules live in the global instructions.
   busy; this PC builds. Focused test of its parsing: `uv run --frozen python -m unittest tests.test_measure`.
 - Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
-  time on this 15 GB machine. A worktree holding submodules is removed with
+  time on this 15 GB machine.
+  `--on ally` compiles a worktree on the Ally instead, in the pinned toolchain container
+  (`tools/kyty-build.Containerfile`, built there once with `podman build -t localhost/kyty-build:f45`),
+  so two builds run at once; the module comes back into the local build directory. A worktree holding submodules is removed with
   `git -C <worktree> submodule deinit --all -f` before `git worktree remove`.
 - `build/kyty` (the installed renderer) is built with PGO and LTO; a worktree build has neither and
   runs ~25 % more CP instructions. Compare a change against a plain build of its base revision

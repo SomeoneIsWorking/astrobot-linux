@@ -33,3 +33,10 @@ needs interactive authentication, so the restart is done at the Ally.
 
 Rule from this: a measurement on a machine whose kernel log shows a GPU ring reset since boot is
 invalid; check `journalctl -k -b | grep "ring .* reset"` before trusting a batch.
+
+## Fixed
+
+Restarted 2026-12-05 20:23 (over ssh through KDE's `org.kde.Shutdown.logoutAndReboot`, since the
+desktop was unresponsive); the next run renders the normal scene (`ally-built-2`). `tools/measure.py`
+now refuses an Ally batch after a GPU ring reset since boot and warns on the PC, whose resets have
+not shown this damage.

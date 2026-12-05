@@ -153,6 +153,26 @@ def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
     return subprocess.run(["ssh", HOST, *command], **kwargs)
 
 
+GPU_RESETS = ["journalctl", "-k", "-b", "-q", "--case-sensitive=no", "--grep", "ring .* reset succeeded"]
+
+
+def gpu_resets(on: str) -> list[str]:
+    """Kernel lines of GPU ring resets since boot on the machine that runs the game."""
+    if on == "ally":
+        return ssh(shlex.join(GPU_RESETS), capture_output=True, text=True).stdout.splitlines()
+    return subprocess.run(GPU_RESETS, capture_output=True, text=True).stdout.splitlines()
+
+
+def check_gpu(on: str) -> None:
+    """After a ring reset the Ally renders a grey, half-loaded scene until it restarts (issue 0011)."""
+    resets = gpu_resets(on)
+    if resets and on == "ally":
+        raise SystemExit(f"the Ally's GPU was reset since boot ({resets[-1]}); its runs render wrong until it "
+                         "restarts (issue 0011)")
+    if resets:
+        print(f"warning: GPU ring resets on this PC since boot ({len(resets)}, last: {resets[-1]})", flush=True)
+
+
 def sync_ally(checkout: str, arms: list[Arm]) -> None:
     """Probe, routes, symbol map and renderer to the batch's checkout; arm renderers under their content hash."""
     missing = [name for name in SYNC if not (REPO / name).exists()]
@@ -284,6 +304,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit("arm labels must differ")
     out = REPO / "scratch" / "measure" / args.batch
     out.mkdir(parents=True, exist_ok=True)
+    check_gpu(args.on)
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
     for repeat in range(args.repeat):

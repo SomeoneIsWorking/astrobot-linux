@@ -67,3 +67,10 @@ need, also I can't control the game on Ally, maybe not an issue"
 The user, 2026-12-05 (Fedora): "Too much time going into measurement". Work iterates on the CP
 bench (`shader_recompiler_compute_tests --cp-recorder-bench`, seconds, exact instructions per draw)
 and code reading; the game is run once to confirm a finished change, not per step.
+
+## Open: the game sometimes ignores the stop signal (2026-12-05)
+
+`astrobot_probe/game.py` `stop` sends SIGINT and kills the game after `STOP_GRACE_S` (10 s); some
+runs end that way (`game exit -9` in `measure.py` tables: `ally-built`, `ally-built-2`,
+`tiler-review`). The run's numbers are still valid (they are read before the stop); the cause of the
+slow exit is not traced yet.
