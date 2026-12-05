@@ -180,3 +180,21 @@ generated frame, GPU busy was 99 %, and there was no device loss or ring timeout
 intervals (CPU side) were p50 5-7 ms, sd 18 ms and p99 50 ms. The generated frame and its game
 frame are queued back to back, so these intervals do not show how long each frame stays on the
 screen. The HUD is interpolated with the scene, as the user accepted.
+
+## Frame generation video memory and the picture size (2026-12-05)
+
+FSR's Vulkan backend asks for a descriptor pool of 16,000 sets and 8,192,000 descriptors of each type
+for every context. On RADV that is over 1 GB of video memory. In hud-fg6 the presented picture
+switched between 3840x2160 and 1920x1080 three times. Each switch made a new context while the last
+one was still retired, so the third pool request failed with out-of-device-memory and fell back. The
+summary's "descriptor sets" count added up every set ever allocated (720 to 2880); live contexts
+stayed bounded.
+
+Fork `fix/fsr-pool` d01b849b makes the pool 4096 sets of up to 32 descriptors of each type first,
+then 2048 and 1024, and counts live sets. With the same `play` path and save as the landing proof,
+video memory in Aerial Garden fell from 8355 MiB to 6947 MiB and frame generation is unchanged
+(about 56 presents/s from 28 rendered, every frame generated, no device loss). f3f4844f logs fullscreen
+changes and every change of the presented picture size. A normal start logs "Window: fullscreen"
+and then "Presented picture 1920x1080 -> 3840x2160". Nothing in our code changes the size during
+play; only F11 or Alt+Enter toggle fullscreen. These lines will show the cause the next time it
+happens.
