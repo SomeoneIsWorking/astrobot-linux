@@ -129,3 +129,14 @@ default in `play`, once proven.
 
 (the user, 2026-12-05, Fedora). So frame generation lands for the player as soon as it is reviewed
 and the HUD is proven, without waiting for the upscaler, which follows.
+
+## HUD parked (2026-12-05, Fedora)
+
+Generated frames damage the HUD (ghost digits, the coin cut by passing objects; hud-fg6). The game
+draws its HUD into its own layer (`GfxRenderPipelineHud`), composited in the final output pass as
+`in_hud` (astrobot-decomp `docs/notes/hud.md`). The agreed fix was B: the HUD layer interpolated on
+its own, after a capture of what the layer holds. The user:
+
+> Let's forget about the HUD for now since we have more pressing issues
+
+So frame generation stays off for the player until the HUD work resumes; the upscaler goes ahead.
