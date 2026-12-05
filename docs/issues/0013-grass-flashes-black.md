@@ -134,3 +134,42 @@ release settings, split on, the square walk in the grass by the tree for 211 s
 
 Both branches come out negative: the flash is not a texture-cache event on the field or the stamp
 target, and not an ordering or barrier fault between the simulation and the grass reads.
+
+## Scripted reproduction and input scans: every grass input is finite on flash frames (2026-12-06, Fedora)
+
+Reproduction without a player: `scratch/grass-flash/diag_run4.py` runs `serve --hidden` at
+1280x720 on the level save. It plays `route-land`, then `route-move`, then `route-turn.json` in a
+loop: full-stick runs through the tall clumps by the tree, with the camera turning at full right
+stick in alternating directions. The renderer counts black pixels per presented frame itself
+(fork `diag/grass-flash`, `KYTY_DIAG_BLACK=1`: RGB <= 2 over the lower centre, every 2nd pixel).
+A flash is a one-frame spike from 0 to 1.5k-20k:
+
+- diag4: about 40 flashes in 105 s;
+- diag5: 26 flashes in 102 s;
+- diag6: 18 flashes in about 75 s.
+
+The dumped flash frames (`diag6/black-*.png`, `diag6/sheet.png`) show the same picture as the
+user's walk: the blades bent around and behind the robot render pitch black for one frame.
+
+Counters taken on every frame of those runs:
+
+- Field scan (fork 73c050b9): after each simulation dispatch `cs_fb948a43`, each bound 1024x1024
+  RGBA16F image is downloaded and scanned. In diag4, 5327 scans of the two fields (0x56c3f0000,
+  0x56cbf0000) and the stamp target 0x520430000 during the loops show no NaN, no Inf and no
+  |x| > 1e4, including the scans either side of every flash.
+  - Range: xy 0.04-0.66; z -0.58 to 101; w 0-0.16.
+- Third image (fork 00007799): 0x56d400000 is cleared to 0,0,0,0 every frame (4880 of 4880 in
+  diag5) and nothing writes it.
+- Buffer scan (fork 206b235e): every buffer the three grass vertex shaders and their pixel shaders
+  bind is scanned in guest memory at commit, on every grass draw (1.1M draws in diag6). This covers
+  per-draw instance ranges, constant buffers and the scalar tables. The NaN/Inf/huge counts on
+  flash frames have the same distribution as on all other frames (`vsbuf_scan.py`).
+  - The only GPU-owned binding is a 0x80-byte buffer (0x51100de00/de80/df00, rotating) that each
+    grass VS updates with `BUFFER_ATOMIC_UMAX` and never reads.
+- Field alternation (diag6): the simulation stored into the same field two or more frames running
+  218 times. Nine of the 18 flashes follow such a repeat within 30 ms. The others come during clean
+  alternation, so the repeat is not required for a flash.
+
+Ruled out: non-finite or huge values in any grass input the renderer feeds from guest memory or
+from the field simulation. Still open: something the renderer gets wrong between correct inputs and
+the shaded blade.
