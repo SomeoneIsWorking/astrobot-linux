@@ -55,3 +55,6 @@ Defects, each to be fixed in the tracked tools:
   option unknown to the synced probe, base arms cut off with `pad command ... cancelled`). Each
   batch now syncs into its own checkout, `~/agents/astrobot/measure/<batch>`, with one shared uv
   environment and a shared folder of renderers keyed by content hash.
+
+The user, 2026-12-05 (Fedora): "What do we need to make these problems go away? just do what you
+need, also I can't control the game on Ally, maybe not an issue"
