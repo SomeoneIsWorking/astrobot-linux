@@ -78,3 +78,29 @@ release (`scratch/grass-flash/diag1`).
   the flash frames included, followed by the two lookups of the split draw that find it expanded.
   A repeated target lookup never skipped it. The stale-clear candidate is ruled out.
 - The split draw ran 20-21 times per frame around the flash, as on every other frame.
+
+## Second diagnostic run: the field's writer and sync, no flash (2026-12-06, Fedora)
+
+One session of the diagnostic build (fork `diag/grass-flash` f5611e85: the CMASK and split logs plus
+a line per upload, copy, insert and free of a 1024x1024 image and per change of a 1024x1024 shader
+binding with its guest queue, command buffer, layout, access and barrier), release settings, split
+on, full-stick zig-zag runs for 162 s (`scratch/grass-flash/diag2`, `route-zig.json`).
+
+- No black frame. The zig-zag carried Astro onto the path and among enemies for most of the run;
+  the flashes so far came only while walking inside the grass by the tree.
+- All of the field's work runs on the guest graphics queue; async compute queue 0x40 binds no image
+  of it. Per frame: the stamp draws into 0x520430000 (MRT0/MRT1, split), the simulation compute
+  shader `cs_fb948a435a4e295e` samples the stamp target (barrier colour attachment to shader read),
+  samples the previous field and both samples and stores the current one (General, barrier), then
+  `fb948a`'s reader `7c5921c705e23c93` samples the current field (barrier shader write to shader
+  read) and a third RGBA16F image 0x56d400000 written each frame by a transfer (barrier transfer
+  write to shader read); the grass vertex shaders `a93d`, `3a12`, `3f4a` sample all three with no
+  further barrier, the state already read-only. The pair alternates every frame
+  (0x56c3f0000, 0x56cbf0000).
+- None of the three field images or the stamp target was uploaded, copied, recreated or freed in
+  the 162 s.
+- Draws are recorded into many command buffers (parallel commit); the barriers above are computed
+  from the tracked state at recording time, so their correctness depends on recording order
+  matching submission order, which this log does not show.
+- A second stamp target (0x5307f0000, CMASK 0x57b5a8000) is read by the simulation on some frames;
+  its CMASK clear was materialized each time (1872 cleared, 10 already expanded).
