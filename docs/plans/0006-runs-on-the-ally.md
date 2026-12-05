@@ -71,3 +71,10 @@ is the bound: GPU work per frame is next, not the CPU.
 What is left: more power (the Ally's TDP setting), or less GPU work per frame: a lower internal
 resolution than the DRS controller's minimum (its level-to-size table, astrobot-decomp AB-02), or
 cheaper translated shaders (register use and spills per pipeline, not yet measurable).
+
+## Decisions (2026-12-05, Fedora)
+
+Asked whether test runs may raise the Ally's power limit while it is plugged in and restore it
+after: "Yes, 25-30 W for runs". Asked whether to add an Ally option rendering below the game's
+1920x1080 dynamic-resolution minimum (softer picture): "Up to you, you can mod the game to be less
+demanding too".
