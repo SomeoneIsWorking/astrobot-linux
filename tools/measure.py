@@ -1,7 +1,7 @@
 """Measures arms of a change in the game and prints one table: fps, CP instructions per present, spread.
 
 Runs on the second machine (`--on ally`, the default: it is reserved for these runs, plan 0006) or on
-this PC (`--on pc`). Each arm is a label and serve arguments ("casc2: --shadow-cascades 2"; a bare
+this PC (`--on pc`, one game at a time through ~/.cache/astrobot-game.lock). Each arm is a label and serve arguments ("casc2: --shadow-cascades 2"; a bare
 label runs the common arguments only). Arms run interleaved, `--repeat` times, each in its own
 session: boot to the level, the route, stop.
 
@@ -26,6 +26,7 @@ repeats; a difference between arms inside the larger spread is not a result.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import re
@@ -199,7 +200,18 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     return result
 
 
+# One game on this PC at a time, whichever checkout or agent starts it.
+PC_GAME_LOCK = Path.home() / ".cache" / "astrobot-game.lock"
+
+
 def run_pc(label: str, args, serve_args: list[str], out: Path) -> dict:
+    PC_GAME_LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with PC_GAME_LOCK.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return run_pc_locked(label, args, serve_args, out)
+
+
+def run_pc_locked(label: str, args, serve_args: list[str], out: Path) -> dict:
     probe = ["uv", "run", "--frozen", "python", "-m", "astrobot_probe"]
     log = (out / f"{label}-serve.log").open("w")
     serve = subprocess.Popen([*probe, "serve", "--renderer", "ours", "--windowed", "--level", args.level,
