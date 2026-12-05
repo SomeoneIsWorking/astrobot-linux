@@ -6,7 +6,8 @@ window), starts the fork's KYTY_CP_CAPTURE window, and ends the session as soon 
 reports the end (done, success or failure) or a timeout passes. The capture goes to
 env-assets/cp-captures/<name>/ (gitignored; game data never enters git): state.zst, memory.zst,
 events.zst, env.txt, frames.csv (the game's CP frames before, during and after the window),
-capture.json, done, and the session's CpCapture/CpGaps lines (game-lines.txt).
+capture.json, done, the session's CpCapture/CpGaps lines (game-lines.txt) and, when the capture
+fails, the game log's last 400 lines (game-tail.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
 under the game lock (no game runs beside a replay), each into <capture>/replay-<feed>-<n>/ (frames.csv, replay.json, log.txt).
@@ -89,6 +90,9 @@ def capture(args) -> int:
             return 1
         # The game's CP frames before the window (frames.csv "before") come from these seconds.
         wait_for(lambda: False, args.settle_s, serve)
+        if serve.poll() is not None:
+            print(f"the session ended before the window (serve exit {serve.returncode})")
+            return 1
         (directory / "start").touch()
         # done is written at the window's end (or a failure); frames.csv a few frames later.
         wait_for(done.exists, 600, serve)
@@ -104,6 +108,10 @@ def capture(args) -> int:
             lines = [line for line in game_log.read_text(errors="replace").splitlines()
                      if line.startswith(("CpCapture", "CpGaps", "Kyty"))]
             (directory / "game-lines.txt").write_text("\n".join(lines) + "\n")
+            if not (done.exists() and done.read_text().startswith("ok")):
+                # The cause of a failed capture is usually in the log's last lines.
+                tail = game_log.read_text(errors="replace").splitlines()[-400:]
+                (directory / "game-tail.txt").write_text("\n".join(tail) + "\n")
         shutil.rmtree(session[1])
     print(done.read_text().strip() if done.exists() else f"no capture: see {serve_log}")
     return 0 if done.exists() and done.read_text().startswith("ok") else 1
