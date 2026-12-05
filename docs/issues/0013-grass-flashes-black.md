@@ -60,3 +60,21 @@ kernel reset ring gfx_0.0.0 at 23:00:01 naming the game's process, and the rende
 `MasterSemaphore: counter query failed: ErrorDeviceLost`. Binding the stamp surface as two colour
 attachments of one draw is not safe on RADV either; that switch is not run again. The other phases
 (draw run off, write-tracking shortcuts off) never ran.
+
+## Diagnostic run: the stamp CMASK clear is not the cause (2026-12-05, Fedora, after the 23:08:49 GPU reset)
+
+One session of a diagnostic build (fork branch `diag/grass-flash` 27f43f75 on 033ca0fa: a log line
+per CMASK decision of 1024x1024 targets and per split draw, with wall time), split on, the scripted
+walk through the grass by the tree, phases switched live: release settings, draw run off, release,
+repeated target lookups off (`KYTY_DIAG_SEQ_TARGETS=0`), release, write-tracking shortcuts off,
+release (`scratch/grass-flash/diag1`).
+
+- The release phase still draws the clump Astro stands in black (recording frames 600-604, 10.0 s
+  into the first phase, two game frames), the same shape as the pre-reset recordings of both
+  renderers. It is the only black frame in 118 s: far rarer than the user's walk, so the phases
+  cannot be compared by count.
+- The stamp surface (CMASK 0x575c5e000, data 0x520430000) gets its fast clear materialized
+  (`TextureCache::MaterializeCmaskClear`, CMASK value 0) on every one of the 4492 frames logged,
+  the flash frames included, followed by the two lookups of the split draw that find it expanded.
+  A repeated target lookup never skipped it. The stale-clear candidate is ruled out.
+- The split draw ran 20-21 times per frame around the flash, as on every other frame.
