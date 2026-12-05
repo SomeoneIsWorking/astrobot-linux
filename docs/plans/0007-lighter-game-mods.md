@@ -200,3 +200,23 @@ understate its mesh, and `grass_density.s` drops whole grass instances by hash, 
 held `AA_AA_JsA_Grass1`, a ground patch. Fix: the exempt list holds the `grass_type_e` ids, and the
 check looks at every bound part of the instance, since a crown instance's `JsA_Grass_e` part shares
 its id with plain `JsA_Grass1`.
+
+Batch with the crown fix (2026-12-06, this PC, `tools/measure.py --on pc --batch grass-density-4
+--repeat 2`, rebased on main 88e1f1b so the batch holds the game and build locks, renderer main
+`build/kyty` at fork f3f4844f copied before the batch; load, compiles and swap sampled every 5 s, a run
+invalid with compiles or over 1,000 pages swapped out in its measure window):
+
+| run | fps | CP instr/present | GPU busy | G-buffer grass items | all grass passes | exempt | window |
+|---|---|---|---|---|---|---|---|
+| base-1 | 32.2 | 132.9 M | 77 % | 1,616 | 4,013 | 0 | invalid: 26k pages out |
+| base-2 | 34.0 | 134.8 M | 86 % | 1,686 | 4,182 | 0 | load 14 |
+| d23-1 | 36.6 | 127.6 M | 85 % | 1,114 | 2,767 | 34 | invalid: 31k pages out |
+| d23-2 | 37.0 | 127.8 M | 90 % | 1,146 | 2,884 | 45 | load 10 |
+| d12-1 | 37.0 | 126.3 M | 80 % | 881 | 2,206 | 46 | invalid: 27k pages out |
+| d12-2 | 36.1 | 125.1 M | 88 % | 898 | 2,245 | 56 | load 13 |
+
+Every run's picture, the invalid ones included, shows all tree crowns on the path view (far-left
+tree, round tree left of the path, big tree right of it) and the ground grass visibly thinner at 2/3
+and 1/2. CP falls 5 % at 2/3 and 7 % at 1/2 (CP spread under 2 % within each arm); fps rises about
+3 frames over base in the valid runs, inside the 5 to 15 % run-to-run fps spread of these batches, so
+the fps gain is not shown. The thinning is usable; whether it pays is a GPU-time question on the Ally.

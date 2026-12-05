@@ -280,9 +280,11 @@ compute as kyty_gpu does); the GPU-side shader passes showed no game gain.
 
 Three tracks closed without a gain (2026-12-05, after the PC reboot):
 - Grass density (`serve --grass-density`, branch opt/grass-density, not landed): leaves grass parts
-  out where the game takes each part's material in every grass pass, keeps canopy materials by an
-  exempt list, and counts parts per pass per present (plan 0007). Thinning instances barely moves
-  CP-thread cost, which follows draws (plan 0007); the batch reads GPU busy and fps.
+  out where the game takes each part's material in every grass pass, keeps a model instance whole
+  when a part of it has a tree-crown material, and counts parts per pass per present (plan 0007).
+  Measured 2026-12-06 (one valid run per arm): CP 134.8 M at base, 127.8 M at 2/3, 125.1 M at 1/2
+  instructions per present (-5 % and -7 %), fps 34.0, 37.0, 36.1 against a 5 to 15 % run-to-run
+  spread; crowns kept in every thinned picture.
 - Exact tiler round trips (opt/tiler-exact): inside the spread (27-30 fps every arm).
 - Resolver offload (opt/resolver-offload): on Linux the DrawPrep workers inherited the CP's reserved
   core (a thread inherits its creator's mask); in the game the placement monitor re-pins them within
