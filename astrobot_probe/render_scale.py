@@ -9,17 +9,13 @@ The upscale output stays 3840x2160.
 
 from __future__ import annotations
 
-import csv
 import re
 import struct
 from fractions import Fraction
 from pathlib import Path
-from typing import BinaryIO
 
-REPO = Path(__file__).resolve().parent.parent
-SYMBOLS = REPO / "external" / "astrobot-decomp" / "symbols" / "eboot.csv"
-# The Linux relink loads the guest image 0x400000 above its PS5 addresses (decomp AB-00).
-RELINK_OFFSET = 0x400000
+from .executable import SYMBOLS, Executable, symbols
+
 LEVELS = 5
 ARRAY = re.compile(r"drs_size_(width|height)_(u32|u16|f32)_\d+")
 FORMATS = {"u32": "I", "u16": "H", "f32": "f"}
@@ -33,57 +29,23 @@ def parse_scale(text: str) -> Fraction:
     return scale
 
 
-def size_arrays(symbols: Path = SYMBOLS) -> list[tuple[int, str, str]]:
+def size_arrays(path: Path = SYMBOLS) -> list[tuple[int, str, str]]:
     """(guest address, width or height, struct format) of every per-level size array."""
-    with symbols.open(encoding="utf-8", newline="") as file:
-        arrays = [(int(row["address"], 16), match[1], "<" + FORMATS[match[2]] * LEVELS)
-                  for row in csv.DictReader(file) if (match := ARRAY.fullmatch(row["name"]))]
-    if not arrays:
-        raise SystemExit(f"no drs_size_* arrays in {symbols}")
-    return arrays
-
-
-def file_offset(segments: list[tuple[int, int, int]], address: int) -> int:
-    for offset, start, size in segments:
-        if start <= address < start + size:
-            return offset + address - start
-    raise SystemExit(f"0x{address:x} is in no loaded segment of the executable")
-
-
-def load_segments(file: BinaryIO) -> list[tuple[int, int, int]]:
-    """(file offset, address, file size) of each PT_LOAD of a 64-bit little-endian ELF."""
-    file.seek(0)
-    header = file.read(0x40)
-    if header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1:
-        raise SystemExit("not a 64-bit little-endian ELF")
-    phoff, = struct.unpack_from("<Q", header, 0x20)
-    phentsize, phnum = struct.unpack_from("<HH", header, 0x36)
-    file.seek(phoff)
-    table = file.read(phentsize * phnum)
-    segments = []
-    for index in range(phnum):
-        kind, _, offset, address, _, size = struct.unpack_from("<IIQQQQ", table, index * phentsize)
-        if kind == 1:
-            segments.append((offset, address, size))
-    return segments
+    return [(address, match[1], "<" + FORMATS[match[2]] * LEVELS) for address, match in symbols(ARRAY, path)]
 
 
 def scale_executable(executable: Path, scale: Fraction) -> dict[str, list[int]]:
     """Rewrites the size arrays of `executable` in place; returns the new widths and heights."""
-    with executable.open("r+b") as file:
-        segments = load_segments(file)
-        located = [(file_offset(segments, address + RELINK_OFFSET), axis, fmt)
-                   for address, axis, fmt in size_arrays()]
+    with Executable(executable) as image:
+        arrays = size_arrays()
         original: dict[str, list[int]] = {}
-        for offset, axis, fmt in located:
-            file.seek(offset)
-            values = [int(value) for value in struct.unpack(fmt, file.read(struct.calcsize(fmt)))]
+        for address, axis, fmt in arrays:
+            values = [int(value) for value in struct.unpack(fmt, image.read(address, struct.calcsize(fmt)))]
             if original.setdefault(axis, values) != values:
                 raise SystemExit(f"{executable}: the {axis} arrays disagree ({original[axis]} and {values}); "
                                  "not the build the symbol map describes, or already scaled")
         scaled = {axis: [max(ALIGN, int(value * scale) // ALIGN * ALIGN) for value in values]
                   for axis, values in original.items()}
-        for offset, axis, fmt in located:
-            file.seek(offset)
-            file.write(struct.pack(fmt, *scaled[axis]))
+        for address, axis, fmt in arrays:
+            image.write(address, struct.pack(fmt, *scaled[axis]))
     return scaled

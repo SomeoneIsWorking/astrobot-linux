@@ -8,6 +8,7 @@
 - `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
+- `astrobot_probe/executable.py`: the session copy of the game executable, read and patched at guest addresses from the decomp's symbol map.
 - `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level scaled in a session copy of the executable.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
