@@ -130,3 +130,18 @@ under it (overlaid over `AstroBot-NonRT-SoftAssert`, the patched bytes checked i
 144.8 M and 143.7 M, 34.0 and 32.6 fps, GPU busy 92% and 87%; no change. Pinning the applied DRS
 level does not cut the GPU's work here. The game presents 3840x2160 frames (the renderer's capture)
 to a 1920x1080 window. Next: what the GPU time is spent on, per pass (`KYTY_GPU_TIMING`).
+
+Where the GPU time goes (`KYTY_GPU_OP_PROFILE=15`, `KYTY_GPU_OP_PROFILE_STAMPS=passes`, two
+captured frames in the measure window, 36-39 ms each with the stamps):
+
+| work | ms per frame |
+|---|---|
+| G-buffer passes, 1920x1080, 5 colour targets + D32S8 (23-29 passes, one of 3,202 draws) | 13.4-18.1 |
+| 2048x2048 depth (shadows) | 2.7-4.8 |
+| 1920x1080 RGBA16F passes (78-105) | 2.7-3.1 |
+| compute and emulator segments outside passes | 5.4-6.0 |
+| command-buffer gaps | 4.0-8.3 |
+| the 3840x2160 output passes | under 1 |
+
+The game already renders the scene at 1920x1080; its upscale to the 3840x2160 output costs under
+1 ms, which is why `fixed_1080p` changes nothing. The frame is the G-buffer geometry work itself.
