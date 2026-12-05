@@ -23,6 +23,9 @@ localhost/kyty-build:f45), under the Ally's heavy-job lock (~/agents/.heavy.lock
 overlaps a measurement run; the built kyty_gpu.so (or each --target) is copied back into the local
 build directory. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
 
+A checkout with the FidelityFX SDK (FSR) builds its shaders with the DXC release the SDK pins, which
+tools/dxc.py installs under ~/dev on first use (official archive, checked sha256).
+
 Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development files
 (Fedora: sudo dnf install clang lld llvm ninja-build cmake ffmpeg-free-devel).
 """
@@ -40,6 +43,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import dxc
+
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "external" / "KytyPS5"
 BUILD = REPO / "build" / "kyty"
@@ -48,6 +53,8 @@ PROFILE = REPO / "env-assets" / "pgo" / "kyty_gpu.profdata"
 LOCK = REPO / "build" / ".build.lock"
 SUBMODULES = ["SDL3", "magic_enum", "xxHash", "Vulkan-Headers", "SPIRV-Tools", "SPIRV-Headers",
               "VulkanMemoryAllocator", "fmt", "tracy", "spdlog", "LibAtrac9", "nlohmann_json", "imgui"]
+# Checked only where the checkout's .gitmodules has them.
+OPTIONAL_SUBMODULES = ["FidelityFX-SDK"]
 # Zen 2 and later (this PC's Zen 3, the Ally's Zen 4); upstream keeps it out of the codegen version.
 MARCH = "x86-64-v3"
 
@@ -74,7 +81,9 @@ def configure(source: Path, build: Path, options: list[str]) -> None:
     check_tools("clang", "clang++", "ninja", "cmake", "pkg-config")
     if subprocess.run(["pkg-config", "--exists", "libavcodec"]).returncode != 0:
         raise SystemExit("FFmpeg development files are missing (Fedora: sudo dnf install ffmpeg-free-devel)")
-    missing = [name for name in SUBMODULES
+    gitmodules = (source / ".gitmodules").read_text() if (source / ".gitmodules").is_file() else ""
+    wanted = SUBMODULES + [name for name in OPTIONAL_SUBMODULES if f"3rdparty/{name}" in gitmodules]
+    missing = [name for name in wanted
                if not (source / "3rdparty" / name).is_dir() or not any((source / "3rdparty" / name).iterdir())]
     if missing:
         raise SystemExit(f"KytyPS5 submodules are missing: git -C {source} submodule update --init "
@@ -95,6 +104,9 @@ def configure_command(source: Path, build: Path, options: list[str]) -> list[str
 
 def build(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
     with build_lock():
+        pin = dxc.pinned(source)
+        if pin is not None:
+            options = [*options, f"-DFFX_DXC={dxc.install(pin)}"]
         configure(source, directory, options)
         subprocess.run(["cmake", "--build", str(directory), "--target", *targets, "--parallel", str(jobs)],
                        check=True)
@@ -109,8 +121,8 @@ ALLY_SCRIPT = r'''
 set -eu
 root=$HOME/$1
 exec 9>"$HOME/agents/.heavy.lock"; flock 9
-mkdir -p "$root/build"
-podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/build:/build:z" -w /build \
+mkdir -p "$root/build" "$root/dxc"
+podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/build:/build:z" -v "$root/dxc:/dxc:z" -w /build \
   ''' + ALLY_IMAGE + r''' bash -c "$2"
 '''
 
@@ -120,6 +132,12 @@ def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, 
     root = f"{ALLY_BUILDS}/{source.name}"
     subprocess.run(["ssh", ALLY, "mkdir", "-p", f"{root}/src"], check=True)
     subprocess.run(["rsync", "-a", "--delete", "--exclude", ".git", f"{source}/", f"{ALLY}:{root}/src/"], check=True)
+    pin = dxc.pinned(source)
+    if pin is not None:
+        # The DXC release goes along; both machines run the same Fedora.
+        subprocess.run(["rsync", "-a", "--delete", f"{dxc.install(pin).parent.parent}/", f"{ALLY}:{root}/dxc/"],
+                       check=True)
+        options = [*options, "-DFFX_DXC=/dxc/bin/dxc"]
     inside = " && ".join([shlex.join(configure_command(Path("/src"), Path("/build"), options)),
                           shlex.join(["cmake", "--build", "/build", "--target", *targets, "--parallel", str(jobs)])])
     subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside])], input=ALLY_SCRIPT, text=True,

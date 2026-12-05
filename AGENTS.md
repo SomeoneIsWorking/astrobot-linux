@@ -18,6 +18,8 @@ Facts for agents; rules live in the global instructions.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is
   busy; this PC builds. Focused test of its parsing: `uv run --frozen python -m unittest tests.test_measure`.
+- Focused tests of the DXC install (`tools/dxc.py`) and the game config's renderer switches:
+  `uv run --frozen python -m unittest tests.test_dxc tests.test_config`.
 - Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
   time on this 15 GB machine.

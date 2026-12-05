@@ -101,22 +101,41 @@ def add_play(sub) -> None:
     play.add_argument("--renderer", choices=("installed", "ours"), default="ours",
                       help="ours (default): build/kyty/kyty_gpu.so, the fork's PGO build; installed: the "
                       "renderer the install ships")
+    play.add_argument("--renderer-file", type=Path, metavar="SO",
+                      help="our renderer from this kyty_gpu.so instead of build/kyty (e.g. a worktree's build); "
+                      "implies --renderer ours")
+    play.add_argument("--save", help="play from env-assets/saves/<name> in a private copy of the launcher tree "
+                      "instead of the player's own save, which is then left untouched")
+    play.add_argument("--level", help="with --save: start this level through the game's own boot argument, "
+                      "e.g. underwater_aerial_garden")
+    play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false",
+                      help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
+                      "generation, one generated frame between two rendered ones)")
 
 
-def run_play(renderer: Path | None) -> int:
+def run_play(args) -> int:
+    if args.level and not args.save:
+        raise SystemExit("--level needs --save: the player's own install is never changed")
+    renderer = renderer_file(args)
     if SESSION_FILE.exists():
         # The player's game takes the machine from a probe session.
         try:
             request(SESSION_FILE, "/stop", {})
         except urllib.error.URLError:
             SESSION_FILE.unlink(missing_ok=True)
-    config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
-    if renderer is not None:
-        if not renderer.is_file():
-            raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
-        config = overlay_libraries(config, PLAY_LIBS, {"kyty_gpu.so": renderer})
+    config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
+                              frame_generation=args.frame_generation and renderer is not None)
+    if renderer is not None and not renderer.is_file():
+        raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
+    if args.save:
+        overlays = {"libs/kyty_gpu.so": renderer} if renderer is not None else {}
+        if args.level:
+            overlays["app0/args.txt"] = level_arguments(config, out, args.level)
+        config = build_run_root(config, out / "root", SAVES / args.save, overlays)
+    elif renderer is not None:
+        config = overlay_libraries(config, PLAY_LIBS, {"kyty_gpu.so": renderer})
     game = GameRun(config, None, out / "game.log")
     session = Session(game, StepRunner(game, None, out), out)
     watchdog = FreezeWatchdog(game, out)
@@ -129,6 +148,9 @@ def run_play(renderer: Path | None) -> int:
     finally:
         session.stop()
         watchdog.stop()
+        if args.save:
+            # The executable, renderer and save copies serve only the running game.
+            shutil.rmtree(out / "root")
     return 0
 
 
@@ -174,6 +196,14 @@ def add_ctl(sub) -> None:
     measure.add_argument("label")
     measure.add_argument("frames", type=int)
     cmd.add_parser("stop", help="stop the game and the session")
+
+
+def level_arguments(config: game_config.GameConfig, out: Path, level: str) -> Path:
+    """A copy of the game's boot arguments that starts `level`, for a session's app0/args.txt."""
+    boot_args = config.run_folder / "app0" / "args.txt"
+    session_args = out / "args.txt"
+    session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {level}\n", encoding="utf-8")
+    return session_args
 
 
 def renderer_file(args) -> Path | None:
@@ -223,11 +253,7 @@ def run_serve_locked(args) -> int:
     if renderer := renderer_file(args):
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
-        boot_args = config.run_folder / "app0" / "args.txt"
-        session_args = out / "args.txt"
-        session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {args.level}\n",
-                                encoding="utf-8")
-        overlays["app0/args.txt"] = session_args
+        overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
     mods = (args.render_scale, args.shadow_map_size, args.shadow_cascades, args.shadow_cull_pixels)
     if lod or args.no_grass_shadow or any(mod is not None for mod in mods):
@@ -355,7 +381,7 @@ def main(argv: list[str]) -> int:
     add_ctl(sub)
     args = parser.parse_args(argv)
     if args.command == "play":
-        return run_play(None if args.renderer == "installed" else RENDERERS[args.renderer])
+        return run_play(args)
     return run_serve(args) if args.command == "serve" else run_ctl(args)
 
 
