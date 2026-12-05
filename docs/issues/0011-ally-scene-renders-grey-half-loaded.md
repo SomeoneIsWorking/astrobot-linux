@@ -22,3 +22,14 @@
   18:17 were normal. So it follows the Ally's state at that time, not the renderer build.
 - It shows with the renderer built on the Ally (`kyty_build.py --on ally`) too; that build's
   dependencies and exports match the PC build of the same revision.
+
+## Cause
+
+The Ally's kernel log shows two GPU hangs with graphics ring resets (`ring gfx_0.0.0 timeout`,
+`Ring gfx_0.0.0 reset succeeded`) at 17:57 and 18:15; the grey runs start at 18:17. A ring reset
+recovers the queue but not all GPU state, so every later run on that boot renders wrong. The hangs
+themselves are issue 0009. The user, 2026-12-05: "I think Ally needs a restart". Rebooting over ssh
+needs interactive authentication, so the restart is done at the Ally.
+
+Rule from this: a measurement on a machine whose kernel log shows a GPU ring reset since boot is
+invalid; check `journalctl -k -b | grep "ring .* reset"` before trusting a batch.
