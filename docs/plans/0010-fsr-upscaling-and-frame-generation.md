@@ -81,3 +81,18 @@ see. Every generated frame must move world-anchored UI with the world: either th
 interpolated too (its own pass with optical flow, since it has no motion vectors) or the whole
 composited frame is interpolated, whichever leaves static HUD text clean. Checked by looking at
 generated frames where world-anchored UI moves (prompts over objects, the bot's own markers).
+
+## State (2026-12-05, before the PC reboot)
+
+Working: FSR 3.1 frame generation built from our SDK fork (`astrobot` c0321ab on v2.4.0 7539ae8, DXC
+1.9.2609 under ~/dev), linked into kyty_gpu.so without AMD's swapchain proxy, presented by a pacer
+thread in `swapchain.cpp`. Fork branch `feat/fsr-linux` f50e28b6 in `build/wt-fsr` (local, not
+pushed). The HUD-less mode is removed: the whole composited frame is interpolated, so world-anchored
+UI moves with the world. Generated frames look right (`scratch/fsr/shots/`); no GPU reset.
+
+Measured on the PC while its GPU was already damaged (issue 0011), so to be repeated after the reboot:
+off 28.6 fps; on 36-38 presented, 18 rendered, GPU 99 %, present intervals 27 ms +- 16 ms.
+
+Next: interpolate at the swapchain size, not the game's 3840x2160 output (about a quarter of the
+pixels; the likely cause of the rendered-rate drop); even pacing; prove the HUD on a screen where a
+counter or on-object prompt shows while the camera pans.
