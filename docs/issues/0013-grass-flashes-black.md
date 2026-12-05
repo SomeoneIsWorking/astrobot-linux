@@ -1,5 +1,5 @@
 ---
-title: Black flicker every 3-4 seconds with our renderer
+title: Grass flashes black every couple of seconds with our renderer
 status: open
 ---
 
@@ -9,5 +9,38 @@ high-DPI window, play log `env-assets/play-logs/20261205-214632`):
 > Out renderer has some black flickers like once every 3-4 seconds, no big deal, I don't know how
 > it performs with the previous renderer, should we switch back?
 
-Not yet reproduced or traced. In-level performance of the installed renderer and ours was equal at
-the last comparison (issue 0005: 31.0 vs 31.0-31.9 fps with the preset).
+The user, same day, on whether it is pipeline compilation:
+
+> I don't think it's compilation because it doesn't stop, like the grass flashes black every couple
+> of seconds
+
+In-level performance of the installed renderer and ours was equal at the last comparison (issue
+0005: 31.0 vs 31.0-31.9 fps with the preset).
+
+## Reproduced (2026-12-05, Fedora, before the 22:31:47 GPU ring reset)
+
+Aerial Garden from `level-20261205` (`serve --level underwater_aerial_garden`, windowed 1920x1080),
+landing, then Astro walked into the grass beside the first tree by the path; the game window was
+recorded at 60 Hz with `ffmpeg -f x11grab` (our renderer with `--env SDL_VIDEO_DRIVER x11`, since it
+opens a Wayland window by default) and scanned for blocks that go near black against the frames
+8 before and after.
+
+- What flashes: one grass clump, the one Astro is walking into, drawn in its own shape but pitch
+  black for one to a few game frames, then normal again; it repeats while Astro moves through the
+  grass. Standing still at the landing spot for 15 s showed none (either renderer). Nothing else on
+  screen goes black.
+- Ours (fork 033ca0fa, `build/kyty`): three events in about 2 s by the tree (recording frames
+  1101-1102, 1113, about 1149-1165 of 1800; game frames near 3690-3740 of the session).
+- The installed renderer (AstroHybrid's `kyty_gpu.so`, u59 int21-101-g74683b82): the same clump
+  black at recording frames 1129-1133 (two to three game frames). So it is not a regression of the
+  fork's recent commits; the shared code has it, and the fork's upstream lists "grass/moss clumps
+  can flicker between two looks" as a known issue.
+- Frames walked through the grass with the camera turning: no other black frames in 30 s per
+  renderer.
+
+Candidate owner, not yet proven: the foliage-interaction stamps. Astro's movement stamps a
+1024x1024 surface through MRT0 (RG, blended) and MRT1 (BA) of one image, which both renderers run as
+two passes (`KYTY_MRT_SPLIT`, `RenderExecutor::DrawIndex`/`DrawAuto` in `renderDraw.cpp`), and the
+grass vertex shader samples the simulated field; only the clump being stamped goes black. A live
+A/B of `KYTY_MRT_SPLIT` and the draw-run and write-tracking switches (`KYTY_LIVE_FILE`) ran after the
+ring reset and is not evidence.
