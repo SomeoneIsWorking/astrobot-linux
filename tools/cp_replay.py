@@ -10,14 +10,15 @@ capture.json, done, the session's CpCapture/CpGaps lines (game-lines.txt) and, w
 fails, the game log's last 400 lines (game-tail.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
-under the game lock (no game runs beside a replay), each into <capture>/replay-<feed>-<n>/ (frames.csv,
+under the game lock: a replay holds the capture's whole guest memory (7.3 GiB for aerial-1) as the
+game does, so it cannot run beside a game on this PC's 16 GB; each into <capture>/replay-<feed>-<n>/ (frames.csv,
 replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
 capture compiles its pipelines; later ones start warm).
 
 compare: one table of per-frame command-processor cost, game against replays: draws per frame,
 commit and busy time per draw, user-space instructions per draw (GPU thread), DrawPrep head waits
 per frame (count and ms), each as the median over frames with its interquartile range; the
-replays' stream digests and whether they agree.
+replays' op digests and whether each feed's agree.
 
   uv run --frozen python tools/cp_replay.py capture aerial-1 --renderer-file build/wt-replay-build/kyty_gpu.so \\
       [-- more serve arguments]
@@ -191,18 +192,18 @@ def compare(args) -> int:
         columns.append((out.name, metrics(rows[args.warmup:])))
         if (out / "replay.json").exists():
             info = json.loads((out / "replay.json").read_text())
-            digests.append((out.name, info["digest"], info["digest_buffers"], info["digest_packets"], info["ok"]))
+            digests.append((out.name, info["digest"], info["digest_ops"], info["ok"]))
     names = next(iter(columns))[1].keys() if columns else []
     lines = [f"capture {args.name}: median [interquartile range] per frame; replays skip {args.warmup} warm-up frames",
              "metric".ljust(16) + "".join(name.ljust(30) for name, _ in columns)]
     for name in names:
         lines.append(name.ljust(16) + "".join(cell(data[name]).ljust(30) for _, data in columns))
     lines.append("")
-    for name, digest, buffers, packets, ok in digests:
-        lines.append(f"{name}: ok {ok}, digest {digest} over {buffers} command buffers, {packets} packets")
-    if digests:
-        lines.append("digests agree" if len({d[1:4] for d in digests if d[0].startswith('replay-free')}) <= 1
-                     else "digests DIFFER")
+    for name, digest, ops, ok in digests:
+        lines.append(f"{name}: ok {ok}, digest {digest} over {ops} ops")
+    for feed in sorted({name.split("-")[1] for name, *_ in digests}):
+        same = {(d, o) for name, d, o, _ in digests if name.split("-")[1] == feed}
+        lines.append(f"{feed} feed: digests {'agree' if len(same) == 1 else 'DIFFER'}")
     text = "\n".join(lines)
     print(text)
     (directory / "compare.txt").write_text(text + "\n")
@@ -226,7 +227,8 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--build", type=Path, default=Path("build/wt-replay-build"),
                      help="the build directory holding kyty_cp_replay and kyty_gpu.so")
     rep.add_argument("--times", type=int, default=3)
-    rep.add_argument("--feed", choices=("free", "capture"), default="free")
+    rep.add_argument("--feed", choices=("capture", "free"), default="capture",
+                     help="capture (default): deltas paced by the game's progress; free: as fast as admitted")
     cmp = commands.add_parser("compare", help="game against replays, one table")
     cmp.add_argument("name")
     cmp.add_argument("--warmup", type=int, default=8, help="replay frames left out at the start")

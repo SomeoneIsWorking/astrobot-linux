@@ -258,9 +258,15 @@ through `ctl`. The capture (`env-assets/cp-captures/NAME/`, never in git): `stat
 the window: wall, commit time and count, DrawPrep head waits, GPU-thread instructions:u),
 `capture.json`/`done` (sizes, counts, snapshot time).
 
-`replay NAME --times N` runs `build/wt-replay-build/kyty_cp_replay` N times under the game lock
-(hidden window, the capture's environment); each run writes `replay-<feed>-<n>/frames.csv` and
-`replay.json` (stream digest). `compare NAME --warmup W` prints the table of game against replays.
+`replay NAME --times N [--feed capture|free]` runs `build/wt-replay-build/kyty_cp_replay` N times
+under the game lock (a replay holds the capture's whole guest memory, 7.3 GiB for `aerial-1`, so it
+cannot run beside a game on this PC), with a hidden window and the capture's environment. The
+`capture` feed (default) writes each delta of guest writes when the command processor has
+completed what it had in the game, or earlier when a queue waits on an address the delta writes;
+`free` feeds as fast as the driver admits. Each run writes `replay-<feed>-<n>/frames.csv` and
+`replay.json` (the op digest: every op the command processors executed, with each draw's register
+state). `compare NAME --warmup W` prints the table of game against replays and whether each feed's
+digests agree.
 
 ## Where time goes (`profile`)
 
