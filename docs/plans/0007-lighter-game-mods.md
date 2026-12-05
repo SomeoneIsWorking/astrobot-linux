@@ -85,3 +85,13 @@ none 132.4 / 132.4 M at 12.0 / 12.0 fps; `--shadow-cascades 2` 135.9 / 136.0 M (
 in a later run. So the cascade cap does not remove shadow draws as the decomp note expected: CP
 work rises and fps does not move. What the three mods together win is GPU time on the Ally, not
 draws; the PC's CP bound is untouched by them.
+
+## Foliage: density before distance (2026-12-05)
+
+The user (Fedora): "I think foliage density is an issue on this level, so prefer cutting back on
+density instead of reducing distance too much but I wanna leave it up to you rather then put you
+in a wrong direction, let's just measure first"
+
+- Measure first: the foliage share of the frame comes from the whole-frame ranking (issue 0005).
+- If foliage is a top cost, the preferred lever is fewer instances (density), with draw distance
+  cut only a little; the choice stays with the measurements.
