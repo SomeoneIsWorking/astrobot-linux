@@ -166,3 +166,14 @@ GPU frame with a stamp after every operation (`KYTY_GPU_OP_PROFILE`, ops mode): 
 draws spread over many pipelines (the largest 2 ms), and 9.5 ms of GPU idle between guest command
 buffers, waiting for the command processor (about 20 ms of recording per frame, 4 us per draw).
 RADV shader statistics: 108 of 1,359 shaders spill registers, 64 use all 256 VGPRs.
+
+A second level, `hoover_beach` (`serve --level hoover_beach`, same route shape: 900 pad reads after
+`StartLevel`, 600 presents; the turtle ride to the island), our renderer:
+
+| | CP instructions per present (p50) | fps (wall clock) | GPU busy (p50) |
+|---|---|---|---|
+| launch environment before the preset (`823852e`) | 132.5 M | 32.5 | 66% |
+| preset and the Windows launcher's settings | 61.3 M | 52.8 | 93% |
+
+Both levels are now bound by the GPU. With the release settings the first launch builds the shader
+and pipeline caches (80 s to the level once); later launches reach it in 15-17 s.
