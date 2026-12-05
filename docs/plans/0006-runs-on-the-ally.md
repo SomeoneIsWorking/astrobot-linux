@@ -78,3 +78,10 @@ Asked whether test runs may raise the Ally's power limit while it is plugged in 
 after: "Yes, 25-30 W for runs". Asked whether to add an Ally option rendering below the game's
 1920x1080 dynamic-resolution minimum (softer picture): "Up to you, you can mod the game to be less
 demanding too".
+
+## Sharing the Ally (2026-12-05)
+
+The zelda3d-revamp agent (z3d-mods) asked for short slots after the user told the agents to share
+the Ally between themselves. Agreed: the Ally is this project's by default; every heavy job on it,
+ours or theirs, holds `~/agents/.heavy.lock` (flock) for its whole run, so neither starts while the
+other's is going.
