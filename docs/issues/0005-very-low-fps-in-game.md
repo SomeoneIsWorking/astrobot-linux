@@ -185,3 +185,11 @@ and pipeline caches (80 s to the level once); later launches reach it in 15-17 s
 buffers grow (0.7 to 8.5 ms in one captured frame): the frame is then bound by the command-processor
 thread (140 M instructions per present at 35 fps, about one core). Next here: the per-draw cost of
 the command processor (`DrawPrep::Engine::Commit`, above).
+
+## Shader select chains on the Ally (2026-12-05)
+
+At 30 W, `KYTY_MOVREL_SWITCH=0 KYTY_MOVREL_KNOWN_ZEROS=0` drops Aerial Garden from 11.0 to 10.0
+fps: the V_MOVRELS/V_MOVRELD lowering is a real cost. The foliage vertex shader
+(`vs:a93d2973527d02e9`) translates to 256 VGPRs with 121-159 spilled SGPRs and up to 12,900
+instructions per variant (2,192 `v_cndmask_b32`), from guest code that indexes registers by M0
+inside a loop and a waterfall loop.
