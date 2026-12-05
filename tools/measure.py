@@ -14,7 +14,7 @@ Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for th
 what it found. The window is shown unless --hidden.
 
 Outputs, under scratch/measure/<batch>/: each run's route output (<label>.json) and its first
-picture (<label>.png); the table goes to stdout and table.txt. Spread is (max - min) / mean over the
+picture (<label>.png) and removes the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
 repeats; a difference between arms inside the larger spread is not a result.
 
   uv run --frozen python tools/measure.py --batch mods --repeat 2 \\
@@ -31,6 +31,7 @@ import hashlib
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -45,7 +46,6 @@ from astrobot_probe.executable import SYMBOLS  # noqa: E402
 
 HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
-REMOTE_RENDERERS = f"{REMOTE_ROOT}/renderers"
 # The probe's code and every input it reads from the checkout, named by the probe's own constants.
 SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock",
         *(str(path.relative_to(REPO)) for path in (RELEASE_PRESET, SYMBOLS, RENDERERS["ours"], FORK_PAD, SAVES))]
@@ -107,6 +107,7 @@ case "$ended" in *"game exit 0)"*|"") ;; *)
   grep -m1 -A2 "^ASSERT" "$run/game.log" 2>/dev/null | grep -v '^$' | tr '\n' ' ' | sed 's/^/game assert: /'; echo ;;
 esac
 echo "ring timeouts $(journalctl -k --since "@$start" --no-pager | grep -c 'ring .* timeout')"
+run=${ended#session ended: }; echo "run folder ${run% (*}"
 """
 
 
@@ -190,11 +191,11 @@ def sync_ally(checkout: str, arms: list[Arm]) -> None:
         if not local.is_file():
             raise SystemExit(f"arm {arm.label}: no such renderer {local}")
         digest = hashlib.sha256(local.read_bytes()).hexdigest()[:16]
-        ssh("mkdir", "-p", REMOTE_RENDERERS, check=True)
-        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{REMOTE_RENDERERS}/{digest}.so"],
+        ssh("mkdir", "-p", f"{checkout}/renderers", check=True)
+        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{checkout}/renderers/{digest}.so"],
                        check=True)
         # Relative to the batch checkout the remote serve runs in.
-        arm.args[index] = f"../renderers/{digest}.so"
+        arm.args[index] = f"renderers/{digest}.so"
 
 
 def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
@@ -210,6 +211,8 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     result = summarize(route.read_text(encoding="utf-8", errors="replace"))
     if result["picture"]:
         subprocess.run(["scp", "-q", f"{HOST}:{result['picture']}", str(out / f"{label}.png")])
+    if run := re.search(r"^run folder (/\S+-session)$", remote, re.M):
+        ssh("rm", "-rf", "--", run[1], check=True)
     result["ring_timeouts"] = int(hangs[1]) if hangs else None
     if game:
         result["error"] = "; ".join(game) + (f"; {result['error']}" if result["error"] else "")
@@ -249,6 +252,8 @@ def run_pc_locked(label: str, args, serve_args: list[str], out: Path) -> dict:
     result = summarize(route.read_text(encoding="utf-8", errors="replace") if route.exists() else "")
     if result["picture"]:
         (out / f"{label}.png").write_bytes(Path(result["picture"]).read_bytes())
+    if run := re.search(r"^session ended: (/\S+-session) ", serve_log.read_text(), re.M):
+        shutil.rmtree(run[1])
     if serve.returncode and not result["error"] and result["fps"] is None:
         result["error"] = f"serve exited {serve.returncode}: see {serve_log}"
     return result
@@ -302,6 +307,7 @@ def main(argv: list[str]) -> int:
         raise SystemExit("arm labels must differ")
     out = REPO / "scratch" / "measure" / args.batch
     out.mkdir(parents=True, exist_ok=True)
+    (out / "batch.txt").write_text(shlex.join(["measure.py", *argv]) + "\n", encoding="utf-8")
     check_gpu(args.on)
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
@@ -317,6 +323,9 @@ def main(argv: list[str]) -> int:
     (out / "table.txt").write_text(text + "\n", encoding="utf-8")
     print(text)
     print(f"route outputs and pictures: {out}")
+    if args.on == "ally":
+        # Its outputs are here now; the checkout only served this batch.
+        ssh("rm", "-rf", "--", f"{REMOTE_ROOT}/{args.batch}", check=True)
     return 0
 
 

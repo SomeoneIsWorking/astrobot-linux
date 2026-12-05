@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import signal
 import sys
 import time
@@ -242,6 +243,8 @@ def run_serve(args) -> int:
         serve(session, SESSION_FILE)
     finally:
         session.stop()
+        # The executable, renderer and save copies serve only the running game.
+        shutil.rmtree(out / "root")
     print(f"session ended: {out} (game exit {session.exit_code})")
     return 0
 

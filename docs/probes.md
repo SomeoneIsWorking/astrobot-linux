@@ -79,11 +79,14 @@ plays intro videos this install cannot decode, and the game exits on the assert
 
 It syncs the probe, routes, symbol map, renderer, fork pad library and saves into the batch's own
 checkout on the Ally (`~/agents/astrobot/measure/<batch>`, so concurrent batches stay apart; an
-arm's `--renderer-file` goes up once under its content hash), runs the arms interleaved, each in its own session (window shown on the
+arm's `--renderer-file` goes up under its content hash into that checkout), runs the arms interleaved, each in its own session (window shown on the
 Ally's desktop, Steam closed, PowerStation at 30 W for the run and restored, the shared heavy-job
 lock held), and prints one table: fps p50 and CP-thread instructions per present per run, each
 with its run-to-run spread, and GPU busy. Route outputs and each run's picture land in
-`scratch/measure/<batch>/`; look at the pictures. `--on pc` runs the same on this PC.
+`scratch/measure/<batch>/` with `batch.txt` (the command); look at the pictures. Once they are
+copied, each run's session folder and, on the Ally, the batch checkout are removed. Before a batch
+it refuses a machine whose GPU had a ring reset since boot (issue 0011). `--on pc` runs the same on
+this PC.
 `routes/level-quick.json` is the default route.
 
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
@@ -113,7 +116,8 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout, a ca
 
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
 so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad.sock`, `args.txt` (with `--level`)
-and `root/`.
+and, while the game runs, `root/` (the copies of the executable, renderer and save), removed when
+the session ends.
 
 ## The player's own launches (`play`, `watchdog`)
 
