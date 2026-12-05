@@ -214,3 +214,12 @@ The user, 2026-12-05 (Fedora), on the gains so far (Ally 11 -> 12-14 fps): "Good
 little, can't you identify the biggest performance impacts and tune them?" Next pass: a fresh
 whole-frame breakdown on the Ally (GPU op profile) and the PC (CP), ranked by measured share, and
 one tuning branch per top cost, each measured on the Ally with `tools/measure.py`.
+
+Whole-frame ranking (2026-12-05, Ally 30 W, Aerial Garden on foot in grass, renderer 3aa06b16,
+`tools/measure.py --batch frame-breakdown` with the GPU op profiler; 79 ms frame, 92 % GPU work):
+foliage vertex shaders (vs_a93d, vs_3a12) 16.3 ms (21 %); guest compute 12.4 ms (16 %);
+renderer tile/detile round trips and other emulator segments 9.5 ms (12 %); shadows 7.2 ms (9 %,
+1,616 of ~5,000 draws); GPU idle gaps 6.5 ms (8 %, mostly before G-buffer command buffers);
+full-screen RGBA16F 4.3 ms; depth prepass 3.6 ms. ~15 M primitives, ~170-180 render passes,
+~800 barrier calls, 61-82 queue submits per frame. PC: serial CP commit 69 % of the CP thread.
+Tuning branches per top cost are in progress; a foliage density mod is being traced (plan 0007).
