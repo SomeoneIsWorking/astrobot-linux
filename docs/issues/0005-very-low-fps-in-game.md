@@ -193,3 +193,12 @@ fps: the V_MOVRELS/V_MOVRELD lowering is a real cost. The foliage vertex shader
 (`vs:a93d2973527d02e9`) translates to 256 VGPRs with 121-159 spilled SGPRs and up to 12,900
 instructions per variant (2,192 `v_cndmask_b32`), from guest code that indexes registers by M0
 inside a loop and a waterfall loop.
+
+Ultracode pass 1 (KytyPS5 `opt/shader-vgpr`: value-set compares retried after the
+constant-propagation sweep, V_MOVRELS chains as a DontFlatten branch tree) on the Ally at 30 W,
+`routes/level-quick.json`, two runs each: baseline 11.4 / 11.6 fps, pass 1 12.8 / 12.3, pass 1 with
+`KYTY_MOVREL_BRANCH_TREE=0` 12.0 / 12.0. Frames checked: foliage, vines and trees unchanged.
+The same pass's two command-processor cuts (certificate sums skipped without a profiler, a
+draw-run continuation reads its rendering state in place) are exact but under 1 % of the CP
+thread by estimate; on this PC the quick route's spread (112-158 M instructions per present over
+two intervals) is far wider, so no change is claimed for them.
