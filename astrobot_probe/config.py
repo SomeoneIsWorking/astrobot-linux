@@ -11,6 +11,24 @@ LAUNCHER_SETTINGS = Path.home() / ".config" / "astrohybrid" / "settings.json"
 INSTALL_FOLDER = "AstroHybrid-Linux"
 # The renderer's release settings (AstroHybrid's Windows launcher applies them; the Linux helper does not).
 RELEASE_PRESET = Path(__file__).resolve().parent.parent / "external" / "KytyPS5" / "tools" / "u59-preset.json"
+# Renderer settings AstroHybrid's Windows launcher (Run-AstroHybrid.bat) sets over the preset.
+RELEASE_LAUNCHER = {
+    # Read-only commit-epoch memo and buffer-range fixes: without them cloth, blankets and bubbles
+    # corrupt into stray polygons (AstroHybrid issues #30, #35).
+    "ASTROHYBRID_COMMIT_EPOCH_FASTPATH": "read",
+    "KYTY_BUFFER_RANGE_FIXES": "1",
+    "ASTROHYBRID_OPT_1": "1",
+    "ASTROHYBRID_OPT_2": "1",
+    "KYTY_SUBMIT_MIN_INTERVAL_US": "500",
+    "KYTY_GFX_SLICE_DRAWS": "512",
+    "KYTY_HANG_WATCHDOG": "0",
+    # Unordered consecutive dispatches can stall a PC GPU until the driver resets it.
+    "KYTY_DISPATCH_OVERLAP": "0",
+    "KYTY_CP_PRIORITY": "2",
+    "KYTY_DRAW_PREP_PRIORITY": "2",
+    "KYTY_DRAW_PREP_SPIN_US": "10",
+    "KYTY_DRAW_PREP_COLD_SPIN_US": "5",
+}
 
 
 @dataclass(frozen=True)
@@ -42,9 +60,9 @@ class GameConfig:
         return command
 
     def environment(self) -> dict[str, str]:
-        """The renderer's release preset, then the variables the AstroHybrid launcher passes for its
-        default settings, then the extra ones."""
-        env = release_preset()
+        """The renderer's release preset, the Windows launcher's settings over it, then the variables
+        the AstroHybrid launcher passes for its default settings, then the extra ones."""
+        env = release_preset() | RELEASE_LAUNCHER
         env |= {
             "APS5_HOST_IMPORT_MIB": "11264",
             "KYTY_GPU_WIDTH": str(self.width),

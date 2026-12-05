@@ -145,3 +145,24 @@ captured frames in the measure window, 36-39 ms each with the stamps):
 
 The game already renders the scene at 1920x1080; its upscale to the 3840x2160 output costs under
 1 ms, which is why `fixed_1080p` changes nothing. The frame is the G-buffer geometry work itself.
+
+## The Windows launcher's settings over the preset (2026-12-05, Fedora)
+
+`Run-AstroHybrid.bat` sets renderer variables before the preset, and they win over it; the Linux
+helper sets none of them. Two are correctness fixes (`ASTROHYBRID_COMMIT_EPOCH_FASTPATH=read`,
+`KYTY_BUFFER_RANGE_FIXES=1`: cloth, blankets and bubbles corrupt without them), one a stability fix
+(`KYTY_DISPATCH_OVERLAP=0`: unordered dispatches can stall a PC GPU into a reset; our runs had it
+on), the rest tuning (`ASTROHYBRID_OPT_1/2`, submit interval, slice size 512, no hang watchdog,
+command-processor and draw-prep priorities and spins). `config.RELEASE_LAUNCHER` now applies them.
+Measured: 141.1 M and 140.1 M CP instructions per present with them (144.6 M, 143.7 M without),
+34.1 and 34.7 fps; through the default path 139.0 M, 35.0 fps. `APS5_PAD_TRIGGER_STATE` and
+`APS5_SAVEDATA_TRANSFER_FALLBACK` are left out: neither the Linux runtime nor our AnyPS5 fork has them.
+
+Ruled out under the preset (no change past the spread): `KYTY_UFFD_WP=1` (write faults 98 us
+instead of 250 us, game-thread fault time 24.6 instead of 39 ms per frame, same fps: the GPU bounds),
+`RADV_PERFTEST=pswave32`, `KYTY_GFX_SLICE_DRAWS=1024`.
+
+GPU frame with a stamp after every operation (`KYTY_GPU_OP_PROFILE`, ops mode): 35 ms, of it 19 ms
+draws spread over many pipelines (the largest 2 ms), and 9.5 ms of GPU idle between guest command
+buffers, waiting for the command processor (about 20 ms of recording per frame, 4 us per draw).
+RADV shader statistics: 108 of 1,359 shaders spill registers, 64 use all 256 VGPRs.
