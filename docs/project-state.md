@@ -21,8 +21,23 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 
 ## Current focus
 
-G002, a well optimized port: issue 0005, the CPU side of Aerial Garden at about 10 fps (renderer
-write-tracking faults, spinning renderer threads, memory pressure), measured through `--level`.
+G002, a well optimized port (issue 0005). Aerial Garden runs about 29-31 fps on the PC with our PGO
+renderer (resolver thread the critical path, GPU close behind); the player's `play` runs our
+renderer at the screen's 4K. Work in flight, each on its own unpushed branch, in this order once the
+GPU is healthy (after a ring reset, reboot first):
+
+1. Grass density with tree canopies kept by a material-variant list (plan 0007; astrobot-linux
+   `opt/grass-density`, decomp `opt/grass-density-2`): one batch base / 2/3 / 1/2, route that waits
+   for the grass path; explain why 1/2 cost the same as 2/3.
+2. FSR 3.1 frame generation (plan 0010; fork `feat/fsr-linux`, review fixes in): the GPU hang of
+   22:31 (issue 0009) with fault breadcrumbs on, the HUD burst proof, one present per vblank. Then
+   it lands on by default in `play`; the upscaler (stash `upscaler-wip`) follows.
+3. Grass black flash (issue 0013, both renderers; fork `fix/grass-flash`): `scratch/grass-flash/live_ab.py`.
+4. DrawPrep head waits (fork `fix/draw-prep-idle`, records `records/draw-prep-idle`): one batch
+   off / wake-scale / wake-scale + Linux slice; land the placement fixes and counters, drop switches
+   without a gain.
+5. CP capture and replay (plan 0011; fork `feat/cp-replay`, astrobot-linux `feat/cp-capture`): the
+   first capture and the game-vs-replay comparison.
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 
