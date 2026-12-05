@@ -16,6 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("dxc", Path(__file__).resolve().parent.parent / "tools" / "dxc.py")
+SCRATCH = Path(__file__).resolve().parent.parent / "scratch" / "tests"
 dxc = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(dxc)
 
@@ -33,7 +34,8 @@ def archive(folder: Path) -> Path:
 
 class Dxc(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        self.temp = tempfile.TemporaryDirectory(dir=SCRATCH)
         root = Path(self.temp.name)
         self.archive = archive(root)
         patches = [mock.patch.object(dxc, "INSTALLS", root / "dev"),
