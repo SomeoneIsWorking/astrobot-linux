@@ -8,13 +8,17 @@
 - `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
-- `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level scaled in a session copy of the executable.
+- `astrobot_probe/executable.py`: the session copy of the game executable, read and patched at guest addresses from the decomp's symbol map.
+- `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
+- `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
+- `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, the game's sun shadow settings capped in a session copy of the executable.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
 - `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
 - `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
 - `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
+- `tests/`: focused tests (`uv run --frozen python -m unittest tests.<module>`); `test_executable_mods` patches a copy of the installed executable.
 - `routes/`: step lists that reach a scene inside a session.
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.

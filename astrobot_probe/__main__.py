@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, memory, render_scale
+from . import capture, lod_bias, memory, render_scale, shadows
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
@@ -59,7 +59,26 @@ def add_serve(sub) -> None:
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
     run.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
                      help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
-                     "1280x720) in a session copy of the executable; the output stays 3840x2160")
+                     "1280x720), with its tiled-lighting grid and width ratio, in a session copy of the "
+                     "executable; the output stays 3840x2160")
+    run.add_argument("--lod-ratio-bias", type=lod_bias.parse_ratio_bias, metavar="NEGATIVE",
+                     help="turn on the game's LOD ratio bias with this value in a session copy of the "
+                     "executable: added to each model's whole-model screen ratio before its LOD thresholds "
+                     "(not to per-part LODs), e.g. -0.05; also lowers the running maximum ratio other code reads")
+    run.add_argument("--lod-level-bias", type=lod_bias.parse_level_bias, metavar="N",
+                     help="turn on the game's LOD level bias: N (1..3) coarser LOD levels, clamped to the "
+                     "coarsest, for the whole-model and per-part levels of one of the game's two model "
+                     "draw-list jobs")
+    run.add_argument("--shadow-map-size", type=shadows.parse_map_size, metavar="SIZE",
+                     help="cap the sun shadow map at SIZE (1024 or 1536, the game's own smaller textures) "
+                     "wherever the renderer reads the area's DirShadowMapSize, in a session copy of the executable")
+    run.add_argument("--shadow-cascades", type=shadows.parse_cascades, metavar="N",
+                     help="cap the sun shadow cascades at N (1 or 2, from the game's 3) where the renderer "
+                     "clamps the area's DirShadowCascadeCap; drops the farthest cascades' caster draws")
+    run.add_argument("--shadow-cull-pixels", type=shadows.parse_cull_pixels, metavar="N",
+                     help=f"set the game's ShadowRatioCullingPixelCount to N (1..{shadows.CULL_PIXELS_MAX}), "
+                     "replacing the area's value (0, off, by default): shadow casters smaller than about N "
+                     "shadow-map texels are culled")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -175,12 +194,28 @@ def run_serve(args) -> int:
         session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {args.level}\n",
                                 encoding="utf-8")
         overlays["app0/args.txt"] = session_args
-    if args.render_scale is not None:
+    lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
+    mods = (args.render_scale, args.shadow_map_size, args.shadow_cascades, args.shadow_cull_pixels)
+    if lod or any(mod is not None for mod in mods):
         overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
+    executable = config.run_folder / config.variant
     if args.render_scale is not None:
-        sizes = render_scale.scale_executable(config.run_folder / config.variant, args.render_scale)
-        print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}", flush=True)
+        sizes = render_scale.scale_executable(executable, args.render_scale)
+        print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}, "
+              f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
+    if lod:
+        print(f"LOD bias: {lod_bias.bias_executable(executable, args.lod_ratio_bias, args.lod_level_bias)}",
+              flush=True)
+    if args.shadow_map_size is not None:
+        print(f"sun shadow texture per DirShadowMapSize: {shadows.cap_map_size(executable, args.shadow_map_size)}",
+              flush=True)
+    if args.shadow_cascades is not None:
+        old = shadows.cap_cascades(executable, args.shadow_cascades)
+        print(f"sun shadow cascade cap: {old} -> {args.shadow_cascades}", flush=True)
+    if args.shadow_cull_pixels is not None:
+        shadows.set_cull_pixels(executable, args.shadow_cull_pixels)
+        print(f"ShadowRatioCullingPixelCount: {args.shadow_cull_pixels}", flush=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     session = Session(game, StepRunner(game, pad, out), out)
