@@ -90,7 +90,8 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   which writes `<session>/kyty-<pid>.profraw` every 20 s; `routes/pgo-train.json` is the recording
   route, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next
   `tools/kyty_build.py` builds `build/kyty` with (PGO and ThinLTO).
-- The game starts through that `astrohybrid.py run --hybrid` with what the player's launcher
+- The game starts through that `astrohybrid.py run --hybrid` with the renderer's release preset
+  (`external/KytyPS5/tools/u59-preset.json`, which the Linux helper leaves out), then what the player's launcher
   settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `PadMotion`, `ExtraEnv`; command-line options
   override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
   `APS5_PAD_CONTROL`. The frame counter counts rendered frames; frames a frame generator adds

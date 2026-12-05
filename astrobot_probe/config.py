@@ -9,6 +9,8 @@ from pathlib import Path
 
 LAUNCHER_SETTINGS = Path.home() / ".config" / "astrohybrid" / "settings.json"
 INSTALL_FOLDER = "AstroHybrid-Linux"
+# The renderer's release settings (AstroHybrid's Windows launcher applies them; the Linux helper does not).
+RELEASE_PRESET = Path(__file__).resolve().parent.parent / "external" / "KytyPS5" / "tools" / "u59-preset.json"
 
 
 @dataclass(frozen=True)
@@ -40,8 +42,10 @@ class GameConfig:
         return command
 
     def environment(self) -> dict[str, str]:
-        """The variables the AstroHybrid launcher passes for its default settings."""
-        env = {
+        """The renderer's release preset, then the variables the AstroHybrid launcher passes for its
+        default settings, then the extra ones."""
+        env = release_preset()
+        env |= {
             "APS5_HOST_IMPORT_MIB": "11264",
             "KYTY_GPU_WIDTH": str(self.width),
             "KYTY_GPU_HEIGHT": str(self.height),
@@ -56,6 +60,12 @@ class GameConfig:
             env["ASTROHYBRID_PAD_MOTION"] = "1"
         env.update(self.extra_env)
         return env
+
+
+def release_preset() -> dict[str, str]:
+    if not RELEASE_PRESET.is_file():
+        raise SystemExit(f"{RELEASE_PRESET} is missing: git submodule update --init external/KytyPS5")
+    return json.loads(RELEASE_PRESET.read_text(encoding="utf-8"))
 
 
 def launcher_settings() -> dict:

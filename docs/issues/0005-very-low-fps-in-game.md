@@ -95,3 +95,26 @@ Garden, `serve --renderer instrumented`), ThinLTO and x86-64-v3, measured with `
 | fps (wall clock) | 11.0 | - | 13.0 |
 
 The level renders the same (`pgo-level` shot). One run each so far; the spread is not yet measured.
+
+## The release preset was never applied (2026-12-05, Fedora)
+
+AstroHybrid's Windows launcher applies `u59-preset.json` (106 renderer settings: the command-processor
+recorder and sequencer, draw runs, pipeline skip and journal, deferred protects, and more); the
+renderer's own message says games are slower without it. The Linux helper (`astrohybrid.py run`)
+neither ships nor reads it, so every Linux launch ran on the built-in defaults. The launch
+environment (`config.GameConfig.environment`) now starts from the fork's
+`external/KytyPS5/tools/u59-preset.json` (identical to the Windows install's).
+
+`level-measure.json`, the same game frames (intro flight to landing on the path; `measure-start`
+and `measure-end` shots), two runs each:
+
+| | CP thread, instructions per present (p50) | fps (wall clock) |
+|---|---|---|
+| ours, no preset | 322.5 M, 319.6 M | 13.0, 13.0 |
+| ours, preset | 164.2 M, 164.2 M | 31.0, 31.9 |
+| installed, preset | 163.7 M | 31.0 |
+| ours, preset through the default launch path | 164.9 M | 30.4 |
+
+Spread under 1% on both sides. With the preset the PGO build no longer beats the installed module:
+its profile was recorded without the preset. GPU busy is now 87% (p50). Write-tracking faults are
+the largest remaining CPU item: 51 per frame at 465 us in the handler, 24 ms per frame.
