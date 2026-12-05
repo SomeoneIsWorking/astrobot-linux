@@ -183,5 +183,15 @@ path, and in d23-2, d12-1 and d12-2 the big tree right of the path), leaving gre
 the base runs kept them all. At 2/3 the exempt counter read 0 while crowns went. `tools/grass_materials.py`
 at the path spot without thinning (same route) lists no crown-sized grass material:
 `AA_AA_JsA_Grass1` is two flat models (half-extents 4.74 x 0.01 x 3.33 m and 6.22 x 0.63 x 6.03 m at
-ground height, 13 and 35 parts), and every other material is under 1.45 m. Which parts the crowns
-are, and why a whole crown goes with one hash, is not traced; until it is, the thinning is not usable.
+ground height, 13 and 35 parts), and every other material is under 1.45 m.
+
+Capture at 2/3 (2026-12-06, this PC, every part of every bucket at `display_list_build_part_binding`
+over six G-buffer grass builds, with the hook's own keep decision): a crown is not one model. The big
+tree right of the path (bulb at 5.3, 6.6, -2.5) wears ten `grass_type_e`/`JsA_Grass_e` models
+(consecutive instances, each with a G-buffer part 1 `grass_type_e`, part 3 `JsA_Grass_e`, and prepass
+and shadow parts); the hook dropped 4 and kept 6, and the picture shows the whole crown gone. Kept
+items that do not show point downstream of the part decision: the build's second loop (0x709a760)
+appends the staged parts and steps the item's per-item array pointers (`[rbx+0x58]`, `+0x60`,
+`+0x68`, `+0x148`) by 0x40 per appended item, so the next check is whether a kept item's matrix in the
+built list is its own instance's. Not traced; until it is, the thinning is not usable and the exempt
+list is moot.
