@@ -124,11 +124,12 @@ differs from the design above:
 - `kyty_cp_replay` links `kyty_gpu.so` instead of loading it: a dlopen fails ("cannot allocate
   memory in static TLS block"). It passes no `donate_guest_range`, so Kyty reserves the guest
   address space itself, as kyty_emulator does, and the captured addresses are mapped there.
-- The digest: each packet's verify hash with Vulkan handles and host pointers zeroed
-  (`CommandStream::StreamDigest`), folded in order per command buffer; the command buffers'
-  folds are summed (order-free, since async compute interleaves by timing). Begin, Submit and
-  DrainMarker are left out. It is read when the replay returns (every submission completed),
-  before the renderer shuts down.
+- The digest is over what the command processors decode, not the host recording: every op the
+  resolver executes (`CommandProcessor::FoldOpDigest`: kind, payload, inline data and, for a
+  draw, its register snapshot), folded in order per queue and summed over queues (they
+  interleave by timing). Transport ops and the failed evaluations of a wait are left out. Read
+  at idle when the feed ends. A first digest over the recorder's Vulkan packets changed from run
+  to run (command-buffer splits and timing-driven packets) and was removed.
 - Per-frame numbers come from a `CpGaps` frame observer (`FrameMeter`: the GPU thread's ledger per
   frame and its instructions:u from perf_event), written as `frames.csv` by both the game (frames
   before, during and after the window) and the replay, so both sides use the same code.
@@ -205,8 +206,50 @@ not faithful in cost yet:
   GPU-modified ranges still pending at renderer shutdown. The bridge's shutdown does not read
   them back; no game session reaches that path (sessions are killed).
 
-Remaining:
-- Trace the 1.72x instructions per draw to its cause, then a feed that paces submissions like
-  the game, so head waits can be compared.
-- The digest over the CP's decoded draws, and the capture feed's wait-driven deltas.
-- The renderer's shutdown with pending GPU-modified ranges.
+Follow-up (2026-12-06), in the order the coordinator set:
+1. The 1.72x instructions per draw was not the delta writes. Reading the path showed deltas
+   reach the renderer exactly as the game's writes do (through the guest view, the same fault
+   handler), and a perf profile of the replay's GPU thread showed ordinary draw work, no
+   re-uploads. The cause: `kyty_cp_replay` links kyty_gpu.so, so switches the module reads when
+   it loads (before `main`) missed the capture's environment: the replay ran with
+   `KYTY_DEFER_PROTECTS=0` and `KYTY_DRAW_RUN_RECALL/TARGETS/PIPESWAP=0` against the game's
+   `all`/`1` ("Kyty stability switches" line). The replay now runs itself again (`execv`) with
+   the capture's environment in place.
+2. The capture feed writes a delta early when a queue is suspended on a WAIT_REG_MEM whose
+   address the delta writes (`GuestGpu::GuestWaits`, `Replayer::AwaitDelta`); 50 of 241 deltas
+   are released that way, the stall is gone, and it is the default feed. A feed with no
+   completion and no answerable wait for 10 s fails with the waiting address.
+3. The op digest above.
+4. Renderer shutdown: the GPU thread reads every GPU-modified range back before it stops
+   (`BufferCache::ReadBackAllGpuModified`), and the page tracker gives watched pages their full
+   host access back when it is destroyed instead of stopping (`PageManager` ~Impl); the guest
+   memory outlives the renderer. Replays exit 0.
+
+Capture feed, three replays after the fixes, 8 warm-up frames skipped:
+
+| metric | game before | game window | replay 0 | replay 1 | replay 2 |
+|---|---|---|---|---|---|
+| draws/f | 5792 | 5140 [5113-5151] | 5142 | 5142 | 5142 |
+| commit us/draw | 4.60 [4.47-4.80] | 5.92 [5.02-6.19] | 4.73 [4.35-4.90] | 5.51 [4.88-6.78] | 4.39 [4.28-4.70] |
+| busy us/draw | 6.33 [6.10-6.66] | 14.1 [12.7-15.9] | 5.85 [5.44-6.32] | 6.97 [6.15-8.31] | 5.56 [5.41-5.81] |
+| instr/draw | 33.5k [33.0-33.8k] | 33.5k [33.4-33.7k] | 34.1k [33.8-34.8k] | 34.0k [33.8-34.8k] | 34.0k [33.8-34.9k] |
+| headwaits/f | 110 [73-164] | 32 [19-56] | 5 [4-6] | 4 [3-6] | 5 [4-6] |
+| headwait ms/f | 2.63 | 0.81 | 0.18 | 0.16 | 0.16 |
+
+- Instructions per draw: within 2% of the game's window (34.0-34.1k against 33.5k; the
+  interquartile ranges overlap). Commit time per draw is within the game's own spread.
+- Digest `779d2685aa5d2e88` over 221873 ops in all three runs and in a fourth after the
+  shutdown fix.
+- Head waits are still 6x fewer than the game window's and 20x fewer than before it. The feed
+  cannot deliver the game's pace: one thread decompresses and writes 280 MiB of deltas per frame
+  (feed 250 ms/frame; 85% of its instructions are zstd), so the command processor idles between
+  submissions and DrawPrep is never behind. An offline pass over `aerial-1`
+  (`delta_stats.py`, a throwaway) found 58% of the delta bytes (4.8 GiB) rewrite a page with
+  the bytes it already held; 3.5 GiB (119 MiB/frame) change.
+
+Remaining (head waits): a delta format that carries changed pages' bytes and only the
+addresses of rewritten-but-unchanged pages (the replay still writes one byte per such page, so
+the renderer's tracking sees the same writes), each delta its own zstd frame with an index so
+several threads decode ahead of the feed, then a new capture and the head-wait comparison. The
+capture's own cost falls with it (52 ms per delta), which also brings the game's window closer
+to its frames before it.
