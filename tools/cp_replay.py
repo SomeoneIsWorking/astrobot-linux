@@ -1,11 +1,12 @@
 """Captures the game's command-processor input and replays it offline (plan 0011).
 
-capture: one game session on this PC (serve holds the game lock, astrobot_probe.game_lock): boots Aerial Garden from the
-save, runs routes/cp-capture.json (a 300-frame `measure` window as the game's own baseline), then
-starts the fork's KYTY_CP_CAPTURE window and waits for it to end. The capture goes to
+capture: one game session on this PC (serve holds the game lock, astrobot_probe.game_lock): boots Aerial
+Garden from the save, waits --settle-s seconds in the level (the game's own frames before the
+window), starts the fork's KYTY_CP_CAPTURE window, and ends the session as soon as the renderer
+reports the end (done, success or failure) or a timeout passes. The capture goes to
 env-assets/cp-captures/<name>/ (gitignored; game data never enters git): state.zst, memory.zst,
 events.zst, env.txt, frames.csv (the game's CP frames before, during and after the window),
-capture.json, done, and the session's route output (route.json).
+capture.json, done, and the session's CpCapture/CpGaps lines (game-lines.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
 under the game lock (no game runs beside a replay), each into <capture>/replay-<feed>-<n>/ (frames.csv, replay.json, log.txt).
@@ -43,12 +44,16 @@ from astrobot_probe import game_lock  # noqa: E402
 MAIN = Path(subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                            capture_output=True, text=True, check=True).stdout.strip()).parent
 CAPTURES = MAIN / "env-assets" / "cp-captures"
-PROBE = ["uv", "run", "--frozen", "python", "-m", "astrobot_probe"]
 
 
-def ctl(*command: str, timeout: float | None = None) -> str:
-    return subprocess.run([*PROBE, "ctl", *command], cwd=MAIN, capture_output=True, text=True,
-                          timeout=timeout).stdout
+def wait_for(condition, timeout_s: float, serve: subprocess.Popen) -> bool:
+    """Polls `condition` every second until it holds, serve exits or the timeout passes."""
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline and serve.poll() is None:
+        if condition():
+            return True
+        time.sleep(1)
+    return condition()
 
 
 def capture(args) -> int:
@@ -58,34 +63,48 @@ def capture(args) -> int:
     directory.mkdir(parents=True)
     width, _, height = args.size.partition("x")
     serve_log = directory / "serve.log"
+    # The probe's own interpreter, not `uv run`: terminating it ends the session and the game.
     with serve_log.open("w") as log:
         serve = subprocess.Popen(
-            [*PROBE, "serve", "--renderer-file", str(args.renderer_file), "--windowed", "--level", args.level,
+            [str(MAIN / ".venv" / "bin" / "python"), "-m", "astrobot_probe", "serve",
+             "--renderer-file", str(args.renderer_file), "--windowed", "--level", args.level,
              "--save", args.save, "--width", width, "--height", height,
              "--env", "KYTY_CP_CAPTURE", str(directory), "--env", "KYTY_CP_CAPTURE_FRAMES", str(args.frames),
              "--env", "KYTY_CP_GAP_STATS", "1", *args.serve_args],
             cwd=MAIN, stdout=log, stderr=subprocess.STDOUT, text=True)
+    done = directory / "done"
     try:
-        while serve.poll() is None and not re.search(r"^serving|session ended", serve_log.read_text(), re.M):
-            time.sleep(1)
-        if serve.poll() is not None:
-            sys.exit(f"serve exited {serve.returncode}: see {serve_log}")
-        (directory / "route.json").write_text(ctl("route", str(REPO / "routes" / "cp-capture.json")))
+        # Waits for the game lock first, then boots.
+        wait_for(lambda: re.search(r"^serving (/\S+)", serve_log.read_text(), re.M), 3600, serve)
+        run = re.search(r"^serving (/\S+)", serve_log.read_text(), re.M)
+        if run is None:
+            sys.exit(f"serve exited {serve.poll()}: see {serve_log}")
+        game_log = Path(run[1]) / "game.log"
+
+        def logged(pattern: str):
+            return lambda: game_log.exists() and re.search(pattern, game_log.read_text(errors="replace"), re.M)
+
+        if not wait_for(logged(r"StartLevel aerial_garden"), 300, serve):
+            print("the level did not start within 300 s")
+            return 1
+        # The game's CP frames before the window (frames.csv "before") come from these seconds.
+        wait_for(lambda: False, args.settle_s, serve)
         (directory / "start").touch()
-        (directory / "wait.json").write_text(
-            ctl("wait_log", r"CpCapture: (frames\.csv written|failed)", "--timeout-s", "900"))
+        # done is written at the window's end (or a failure); frames.csv a few frames later.
+        wait_for(done.exists, 600, serve)
+        wait_for(logged(r"^CpCapture: frames\.csv written"), 30, serve)
     finally:
-        ctl("stop")
+        if serve.poll() is None:
+            serve.terminate()
         serve.wait()
-    text = serve_log.read_text()
-    if run := re.search(r"^session ended: (/\S+-session) ", text, re.M):
-        session = Path(run[1])
-        if (session / "game.log").exists():
-            lines = [line for line in (session / "game.log").read_text(errors="replace").splitlines()
+    session = re.search(r"^serving (/\S+)", serve_log.read_text(), re.M)
+    if session and Path(session[1]).exists():
+        game_log = Path(session[1]) / "game.log"
+        if game_log.exists():
+            lines = [line for line in game_log.read_text(errors="replace").splitlines()
                      if line.startswith(("CpCapture", "CpGaps", "Kyty"))]
             (directory / "game-lines.txt").write_text("\n".join(lines) + "\n")
-        shutil.rmtree(session)
-    done = directory / "done"
+        shutil.rmtree(session[1])
     print(done.read_text().strip() if done.exists() else f"no capture: see {serve_log}")
     return 0 if done.exists() and done.read_text().startswith("ok") else 1
 
@@ -186,6 +205,8 @@ def main(argv: list[str]) -> int:
     cap.add_argument("--level", default="underwater_aerial_garden", help="level to boot")
     cap.add_argument("--save", default="level-20261205", help="save snapshot (env-assets/saves)")
     cap.add_argument("--size", default="1536x864", help="window size WxH (default 1536x864)")
+    cap.add_argument("--settle-s", type=float, default=40,
+                     help="seconds in the level before the window (the game's own frames before it)")
     rep = commands.add_parser("replay", help="replay a capture --times times")
     rep.add_argument("name")
     rep.add_argument("--build", type=Path, default=Path("build/wt-replay-build"),

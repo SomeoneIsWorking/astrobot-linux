@@ -250,9 +250,10 @@ uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs
 ## Command-processor capture and replay (`tools/cp_replay.py`, plan 0011)
 
 `capture NAME --renderer-file SO` runs one session (Aerial Garden from `level-20261205`, 1536x864)
-with the fork's `KYTY_CP_CAPTURE` armed, `routes/cp-capture.json` up to a 300-frame `measure`
-window, then creates `<capture>/start` and waits for the renderer's `CpCapture: frames.csv
-written` line. The capture (`env-assets/cp-captures/NAME/`, never in git): `state.zst`,
+with the fork's `KYTY_CP_CAPTURE` armed, waits `--settle-s` seconds after `StartLevel`, creates
+`<capture>/start`, and ends the session itself as soon as the renderer writes `done` (success or
+failure) and `frames.csv`, or a timeout passes. It reads the session's `game.log` directly, not
+through `ctl`. The capture (`env-assets/cp-captures/NAME/`, never in git): `state.zst`,
 `memory.zst`, `events.zst`, `env.txt`, `frames.csv` (the game's CP frames before, during and after
 the window: wall, commit time and count, DrawPrep head waits, GPU-thread instructions:u),
 `capture.json`/`done` (sizes, counts, snapshot time).
