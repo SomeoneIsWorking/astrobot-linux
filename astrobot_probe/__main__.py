@@ -17,7 +17,7 @@ from . import capture, lod_bias, memory, render_scale, shadows
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
-from .run_root import build_run_root
+from .run_root import build_run_root, overlay_libraries
 from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
 from .session import Session, serve
 from .watchdog import FreezeWatchdog
@@ -30,6 +30,8 @@ RENDERERS = {"ours": REPO / "build" / "kyty" / "kyty_gpu.so",
 SESSION_FILE = REPO / "scratch" / "session.json"
 PLAY_LOGS = REPO / "env-assets" / "play-logs"
 PLAY_SESSION_FILE = PLAY_LOGS / "session.json"
+# The libraries `play` puts in front of the install's.
+PLAY_LIBS = REPO / "build" / "play-libs"
 HTTP_TIMEOUT_S = 3600
 STOP_WAIT_S = 30
 
@@ -91,13 +93,16 @@ def add_serve(sub) -> None:
 
 
 def add_play(sub) -> None:
-    sub.add_parser("play", help="start the game for the player as the AstroHybrid launcher's Play does, "
+    play = sub.add_parser("play", help="start the game for the player as the AstroHybrid launcher's Play does, "
                    "from its settings (~/.config/astrohybrid/settings.json), on the player's own save; "
                    f"logs to {PLAY_LOGS.relative_to(REPO)}/<time>/ with a freeze report when presents "
                    "stop, and serves the control channel (`ctl --play ...`); ends with the game")
+    play.add_argument("--renderer", choices=("installed", "ours"), default="ours",
+                      help="ours (default): build/kyty/kyty_gpu.so, the fork's PGO build; installed: the "
+                      "renderer the install ships")
 
 
-def run_play() -> int:
+def run_play(renderer: Path | None) -> int:
     if SESSION_FILE.exists():
         # The player's game takes the machine from a probe session.
         try:
@@ -105,6 +110,10 @@ def run_play() -> int:
         except urllib.error.URLError:
             SESSION_FILE.unlink(missing_ok=True)
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None)
+    if renderer is not None:
+        if not renderer.is_file():
+            raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
+        config = overlay_libraries(config, PLAY_LIBS, {"kyty_gpu.so": renderer})
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     game = GameRun(config, None, out / "game.log")
@@ -337,7 +346,7 @@ def main(argv: list[str]) -> int:
     add_ctl(sub)
     args = parser.parse_args(argv)
     if args.command == "play":
-        return run_play()
+        return run_play(None if args.renderer == "installed" else RENDERERS[args.renderer])
     return run_serve(args) if args.command == "serve" else run_ctl(args)
 
 

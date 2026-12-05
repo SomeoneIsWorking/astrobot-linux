@@ -122,7 +122,10 @@ the session ends.
 ## The player's own launches (`play`, `watchdog`)
 
 Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) start the game with
-`astrobot_probe play`: the player's install and save, the launcher's settings, no private root.
+`astrobot_probe play`: the player's install and save, the launcher's settings, no private root,
+and our renderer (`build/kyty`, the fork's PGO build) in front of the install's: its link and its
+alias go in `build/play-libs/`, first on `LD_LIBRARY_PATH`, then the install's `libs/`. `--renderer
+installed` runs the renderer the install ships.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
