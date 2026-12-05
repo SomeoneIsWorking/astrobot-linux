@@ -1,7 +1,7 @@
 """Measures arms of a change in the game and prints one table: fps, CP instructions per present, spread.
 
 Runs on the second machine (`--on ally`, the default: it is reserved for these runs, plan 0006) or on
-this PC (`--on pc`, one game at a time through ~/.cache/astrobot-game.lock). Each arm is a label and serve arguments ("casc2: --shadow-cascades 2"; a bare
+this PC (`--on pc`, holding the game lock (`astrobot_probe.game_lock`) for the whole batch). Each arm is a label and serve arguments ("casc2: --shadow-cascades 2"; a bare
 label runs the common arguments only). Arms run interleaved, `--repeat` times, each in its own
 session: boot to the level, the route, stop.
 
@@ -26,7 +26,7 @@ repeats; a difference between arms inside the larger spread is not a result.
 from __future__ import annotations
 
 import argparse
-import fcntl
+import functools
 import hashlib
 import json
 import re
@@ -43,6 +43,7 @@ sys.path.insert(0, str(REPO))
 from astrobot_probe.__main__ import FORK_PAD, RENDERERS, SAVES  # noqa: E402
 from astrobot_probe.config import RELEASE_PRESET  # noqa: E402
 from astrobot_probe.executable import SYMBOLS  # noqa: E402
+from astrobot_probe import game_lock  # noqa: E402
 
 HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
@@ -221,23 +222,13 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     return result
 
 
-# One game on this PC at a time, whichever checkout or agent starts it.
-PC_GAME_LOCK = Path.home() / ".cache" / "astrobot-game.lock"
-
-
-def run_pc(label: str, args, serve_args: list[str], out: Path) -> dict:
-    PC_GAME_LOCK.parent.mkdir(parents=True, exist_ok=True)
-    with PC_GAME_LOCK.open("w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        return run_pc_locked(label, args, serve_args, out)
-
-
-def run_pc_locked(label: str, args, serve_args: list[str], out: Path) -> dict:
+def run_pc(lock_fd: int, label: str, args, serve_args: list[str], out: Path) -> dict:
     probe = ["uv", "run", "--frozen", "python", "-m", "astrobot_probe"]
     log = (out / f"{label}-serve.log").open("w")
     serve = subprocess.Popen([*probe, "serve", "--renderer", "ours", "--windowed", "--level", args.level,
                               *(["--hidden"] if args.hidden else []), *serve_args],
-                             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, text=True)
+                             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, text=True,
+                             env=game_lock.child_env(lock_fd), pass_fds=(lock_fd,))
     serve_log = out / f"{label}-serve.log"
     while serve.poll() is None and not re.search(r"^serving|session ended", serve_log.read_text(), re.M):
         time.sleep(1)
@@ -279,6 +270,16 @@ def table(arms: list[Arm]) -> str:
     return "\n".join(rows)
 
 
+def run_batch(args, common: list[str], out: Path, run) -> None:
+    for repeat in range(args.repeat):
+        for arm in args.arm:
+            label = f"{args.batch}-{arm.label}-{repeat + 1}"
+            result = run(label, args, [*common, *arm.args], out)
+            arm.runs.append(result)
+            print(f"{label}: fps {result['fps']} cp {result['cp']} gpu busy {result['gpu_busy']}"
+                  f"{' error ' + result['error'] if result['error'] else ''}", flush=True)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--on", choices=("ally", "pc"), default="ally", help="where the game runs (default: ally)")
@@ -311,14 +312,11 @@ def main(argv: list[str]) -> int:
     check_gpu(args.on)
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
-    for repeat in range(args.repeat):
-        for arm in args.arm:
-            label = f"{args.batch}-{arm.label}-{repeat + 1}"
-            run = run_ally if args.on == "ally" else run_pc
-            result = run(label, args, [*common, *arm.args], out)
-            arm.runs.append(result)
-            print(f"{label}: fps {result['fps']} cp {result['cp']} gpu busy {result['gpu_busy']}"
-                  f"{' error ' + result['error'] if result['error'] else ''}", flush=True)
+        run_batch(args, common, out, run_ally)
+    else:
+        # The whole batch holds the game lock, so no other session runs between its arms.
+        with game_lock.held() as lock_fd:
+            run_batch(args, common, out, functools.partial(run_pc, lock_fd))
     text = table(args.arm)
     (out / "table.txt").write_text(text + "\n", encoding="utf-8")
     print(text)

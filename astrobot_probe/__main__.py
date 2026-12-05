@@ -15,6 +15,7 @@ from urllib.parse import urlencode
 
 from . import capture, lod_bias, memory, render_scale, shadows
 from . import config as game_config
+from . import game_lock
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root, overlay_libraries
@@ -198,6 +199,11 @@ def renderer_env(args, out: Path) -> dict[str, str]:
 
 
 def run_serve(args) -> int:
+    with game_lock.held():
+        return run_serve_locked(args)
+
+
+def run_serve_locked(args) -> int:
     if SESSION_FILE.exists():
         raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
     if running := running_games():

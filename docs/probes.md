@@ -132,7 +132,10 @@ SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also ge
 `play` dies. The session file goes before the game is stopped, since Painted Wall kills the scope a
 few seconds after its close. `play` first stops a running probe session (`serve`), and `serve` refuses to start
 while any Astro Bot runs: two instances exhaust RAM and VRAM, and the GPU reset under both on
-2026-12-04.
+2026-12-04. Every `serve` holds the game lock (`astrobot_probe.game_lock`,
+`~/.cache/astrobot-game.lock`) for its whole session and waits for it; `tools/measure.py --on pc`
+takes it once for a whole batch and hands it to each `serve` it starts, so no other session runs
+between its arms.
 
 When presents stop for 10 s while the game runs, the watchdog writes `freeze-<frame>/` there:
 `summary.txt`, `threads.txt` (name, state, wait channel per thread), `stacks.txt` (`eu-stack`),
