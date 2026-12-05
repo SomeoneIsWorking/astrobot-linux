@@ -33,3 +33,13 @@ Non-goals: redistributing the game or the AstroHybrid build.
 Outcome: Astro Bot runs as a well optimized port on the user's machines. It replaces the earlier
 "optimize the game", which tied the work to fixing AstroHybrid. The route is open: tuning
 AstroHybrid, or a port of our own (plan 0003).
+
+> Also Fedora is actually the target machine for the game, we are just testing on Ally
+
+(the user, 2026-12-05, Fedora)
+
+Target: this Fedora PC (Ryzen 7 5700X, RX 6700 XT, 16 GB) is where the game is played; the Ally is
+a test machine for measurements. The PC's bound comes first: the command-processor thread
+(~35 fps in Aerial Garden), then its GPU. Ally runs measure what does not depend on the machine
+(CP instructions per present, draw and pass counts) and GPU costs on a weaker GPU; each change is
+also checked on the PC with `tools/measure.py --on pc` on a quiet machine.
