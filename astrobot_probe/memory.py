@@ -66,6 +66,54 @@ def zero_filled(pid: int, name: str) -> tuple[int, int]:
     return resident, zeros
 
 
+GUEST_MAP = "guest-memory.tsv"
+
+
+def guest_ranges(path: Path) -> list[dict[str, str]]:
+    """The renderer's guest virtual range table (KYTY_GUEST_MEMORY_MAP), committed ranges only."""
+    lines = path.read_text().splitlines()
+    header = lines[0].split("\t")
+    rows = [dict(zip(header, line.split("\t"))) for line in lines[1:]]
+    return [row for row in rows if row["type"] not in ("reserved", "pool-reserved")]
+
+
+def by_guest_range(pid: int, path: Path, out: Path) -> list[tuple[str, int, int, int]]:
+    """(name, mapped, resident, zero-filled) bytes per guest range name, largest resident first.
+    Pages are read through the game's own guest addresses; direct memory mapped at two addresses
+    counts once, under the first name that holds it. Writes every range to `out`."""
+    zero = bytes(PAGE)
+    seen: set[int] = set()
+    totals: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0])
+    with open(f"/proc/{pid}/pagemap", "rb") as pagemap, open(f"/proc/{pid}/mem", "rb") as mem, \
+            out.open("w", encoding="utf-8") as table:
+        table.write("start\tsize\ttype\tname\tresident\tzero\n")
+        for row in guest_ranges(path):
+            start, size, offset = int(row["start"], 16), int(row["size"], 16), int(row["offset"], 16)
+            direct = row["type"] == "direct"
+            name = f"{row['name'] or '(unnamed)'} [{row['type']}]"
+            resident = zeros = 0
+            for base in range(start, start + size, CHUNK_PAGES * PAGE):
+                count = min(CHUNK_PAGES, (start + size - base) // PAGE)
+                pagemap.seek(base // PAGE * 8)
+                entries = struct.unpack(f"<{count}Q", pagemap.read(count * 8))
+                for index, entry in enumerate(entries):
+                    if not entry >> 63:
+                        continue
+                    if direct:
+                        key = offset + base - start + index * PAGE
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                    mem.seek(base + index * PAGE)
+                    resident += PAGE
+                    zeros += PAGE if mem.read(PAGE) == zero else 0
+            totals[name][0] += size
+            totals[name][1] += resident
+            totals[name][2] += zeros
+            table.write(f"{start:x}\t{size:x}\t{row['type']}\t{row['name']}\t{resident}\t{zeros}\n")
+    return sorted(((name, *values) for name, values in totals.items()), key=lambda item: -item[2])
+
+
 def report(pid: int, label: str, out: Path, top: int = 12, zero_scan: str | None = None) -> list[str]:
     """Writes every mapping to `out` and returns the largest by resident plus swapped size."""
     totals = snapshot(pid)
@@ -85,4 +133,14 @@ def report(pid: int, label: str, out: Path, top: int = 12, zero_scan: str | None
         resident, zeros = zero_filled(pid, zero_scan)
         lines.append(f"[mem] {label}: {zero_scan}: {resident / 2**30:.2f} GiB resident file pages, "
                      f"{zeros / 2**30:.2f} GiB zero-filled ({100 * zeros / max(resident, 1):.1f} %)")
+    guest_map = out.parent / GUEST_MAP
+    if guest_map.is_file():
+        named = by_guest_range(pid, guest_map, out.parent / f"{label}-ranges.tsv")
+        resident = sum(item[2] for item in named)
+        zeros = sum(item[3] for item in named)
+        lines.append(f"[mem] {label}: guest ranges: {resident / 2**30:.2f} GiB resident, "
+                     f"{zeros / 2**30:.2f} GiB of it zero-filled")
+        for name, mapped, resident, zeros in named[:top]:
+            lines.append(f"[mem] {label}: guest {name}: resident {resident / 2**20:.0f} MiB "
+                         f"({zeros / 2**20:.0f} MiB zero) of {mapped / 2**20:.0f} MiB mapped")
     return lines

@@ -84,3 +84,29 @@ gamescope; check from a Painted Wall launch that motion and the rest of the cont
 
 The AstroHybrid Linux launcher has no start-the-game option, so Painted Wall gets our own play
 command: it reads the launcher's settings and starts the game the way the launcher does.
+
+## Memory census, Aerial Garden (2026-12-05, Fedora, RX 6700 XT)
+
+Guest memory per range name (`ctl memory`, unique resident pages): 6.76 GiB, 0.93 GiB of it
+zero-filled.
+
+| range | resident | zero-filled | mapped |
+|---|---|---|---|
+| TextureMemory | 3738 MiB | 172 MiB | 4608 MiB |
+| ResourceMemoryAllocator | 1486 MiB | 127 MiB | 3232 MiB |
+| orbis_user_malloc | 1108 MiB | 179 MiB | 2015 MiB |
+| GpuGarlicMemory | 527 MiB | 436 MiB | 2428 MiB |
+| GpuOnionMemory | 56 MiB | 31 MiB | 184 MiB |
+
+Renderer memory (`KYTY_VRAM_STATS=1`) was 7.78 GB: images 4.85 GB (textures 3.46 GB, of which
+1.31 GB in mip levels no view samples), guest buffers 1.03 GB. The sparse path for those textures
+(`KYTY_TEXTURE_SPARSE_RESIDENCY=auto`) bound nothing: every partially resident texture is BC with
+storage usage through EXTENDED_USAGE, which the sparse format query cannot see, so
+`GraphicContext::SparseImageSupported` reported no support. Fixed in the fork (`43df7ffe`):
+VRAM 7.78 -> 6.13 GB in Aerial Garden (34.8 fps, 140 M CP instructions per present, unchanged),
+6.04 GB in Hoover Beach (54.7 fps), textures identical in the frames.
+
+On the Ally (UMA) guest memory and the renderer's copies share 16 GB, so both count. Left:
+the guest copy of uploaded textures (3.7 GB beside 3.5 GB on the GPU), zero-filled guest pages
+(GpuGarlicMemory mostly: GPU-side memory made resident by host access), render targets unused for
+400+ frames (about 0.6 GB).

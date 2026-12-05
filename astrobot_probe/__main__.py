@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture
+from . import capture, memory
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
@@ -128,9 +128,9 @@ def add_ctl(sub) -> None:
     prof.add_argument("--seconds", type=int, default=5)
     prof.add_argument("--threads", type=int, default=3, help="how many of the busiest threads to report")
     prof.add_argument("--focus", help="part of a function name: split its samples over its callees")
-    memory = cmd.add_parser("memory", help="resident and swapped memory per mapping")
-    memory.add_argument("label")
-    memory.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
+    usage = cmd.add_parser("memory", help="resident and swapped memory per mapping")
+    usage.add_argument("label")
+    usage.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
     measure = cmd.add_parser("measure", help="cost lines for N presents")
     measure.add_argument("label")
     measure.add_argument("frames", type=int)
@@ -139,7 +139,8 @@ def add_ctl(sub) -> None:
 
 def renderer_env(args, out: Path) -> dict[str, str]:
     """The game's extra variables: our renderer takes `ctl shot` requests on the session's socket."""
-    env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out))} if args.renderer in RENDERERS else {}
+    env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out)),
+           "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if args.renderer in RENDERERS else {}
     if args.hidden:
         if args.renderer not in RENDERERS:
             raise SystemExit("--hidden needs our renderer (--renderer ours)")
