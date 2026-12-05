@@ -82,6 +82,9 @@ def add_serve(sub) -> None:
                      help=f"set the game's ShadowRatioCullingPixelCount to N (1..{shadows.CULL_PIXELS_MAX}), "
                      "replacing the area's value (0, off, by default): shadow casters smaller than about N "
                      "shadow-map texels are culled")
+    run.add_argument("--no-grass-shadow", action="store_true",
+                     help="leave out the grass caster passes of every sun shadow cascade (OpaqueGrassShadow, "
+                     "TransparentGrassShadow) in a session copy of the executable: grass casts no sun shadow")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -208,7 +211,7 @@ def run_serve(args) -> int:
         overlays["app0/args.txt"] = session_args
     lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
     mods = (args.render_scale, args.shadow_map_size, args.shadow_cascades, args.shadow_cull_pixels)
-    if lod or any(mod is not None for mod in mods):
+    if lod or args.no_grass_shadow or any(mod is not None for mod in mods):
         overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
     executable = config.run_folder / config.variant
@@ -228,6 +231,8 @@ def run_serve(args) -> int:
     if args.shadow_cull_pixels is not None:
         shadows.set_cull_pixels(executable, args.shadow_cull_pixels)
         print(f"ShadowRatioCullingPixelCount: {args.shadow_cull_pixels}", flush=True)
+    if args.no_grass_shadow:
+        print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     session = Session(game, StepRunner(game, pad, out), out)

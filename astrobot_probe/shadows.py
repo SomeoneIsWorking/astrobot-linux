@@ -11,6 +11,9 @@ These mods change what those readers compute, so every consumer sees the same va
   caster culling and draw job, so this removes the farthest cascades' draws.
 - caster culling: `ShadowRatioCullingPixelCount` set to `n`, replacing the area's value (0, off,
   by default): casters covering fewer than about `n` texels of a shadow map are culled.
+- no grass shadow: each cascade's three grass caster passes (DirShadow OpaqueGrassShadow and
+  TransparentGrassShadow, DirShadowDither OpaqueGrassShadow) are jumped over where the renderer
+  makes its pass jobs (decomp `docs/notes/foliage.md`), so grass casts no sun shadow.
 """
 
 from __future__ import annotations
@@ -30,6 +33,17 @@ CASCADES_RETAIL_MAX = 4
 CASCADES = (1, 2)
 CULL_LOAD = "shadow_ratio_culling_load"
 CULL_PIXELS_MAX = 256
+# Each grass shadow pass job block, the bucket it draws and where the next block starts.
+GRASS_SHADOW_JOBS = (
+    ("grass_shadow_job_dir", "OpaqueGrassShadow", "grass_shadow_job_dir_transparent"),
+    ("grass_shadow_job_dir_transparent", "TransparentGrassShadow", "dir_shadow_dither_jobs"),
+    ("grass_shadow_job_dither", "OpaqueGrassShadow", "shadow_cascade_next"),
+)
+JOB_BLOCK_START = bytes.fromhex("488b85a8fbffff")  # mov rax, [rbp-0x458]
+CASCADE_NEXT = bytes.fromhex("488b8d68fbffff")  # mov rcx, [rbp-0x498]
+LEA_RCX_RIP = bytes.fromhex("488d0d")
+BUCKET_LEA_WITHIN = 0x20
+JMP_REL32 = 0xE9
 
 # The retail size constant code (59 bytes): fixed bytes, then the name of each disp32 that follows.
 SIZE_CONSTANT_RETAIL = (
@@ -153,3 +167,31 @@ def set_cull_pixels(executable: Path, pixels: int) -> int:
         field = image.displacement(load, 3)
         image.write(load, b"\xba" + pixels.to_bytes(4, "little") + b"\x66\x90")  # mov edx, pixels; 2-byte nop
         return field
+
+
+def bucket_name(image: Executable, block: int) -> str:
+    """The bucket name the pass job block at `block` loads into rcx (`lea rcx,[rip+name]`)."""
+    code = image.read(block, BUCKET_LEA_WITHIN)
+    at = code.find(LEA_RCX_RIP)
+    if at < 0:
+        raise SystemExit(f"guest 0x{block:x}: no bucket name load in the pass job block")
+    name = image.read(image.rip_target(block + at, 3, 7), 64)
+    return name[:name.index(0)].decode("ascii")
+
+
+def skip_grass_shadows(executable: Path) -> dict[str, int]:
+    """Jumps over the grass sun shadow pass jobs in `executable` in place; returns each block's resume address."""
+    with Executable(executable) as image:
+        resumes = {}
+        for start_name, bucket, resume_name in GRASS_SHADOW_JOBS:
+            start, resume = symbol(start_name), symbol(resume_name)
+            image.expect(start, JOB_BLOCK_START, "`mov rax,[rbp-0x458]`, a pass job block start")
+            image.expect(resume, CASCADE_NEXT if resume_name == "shadow_cascade_next" else JOB_BLOCK_START,
+                         f"the start of {resume_name}")
+            if (found := bucket_name(image, start)) != bucket:
+                raise SystemExit(f"guest 0x{start:x}: pass job block draws {found}, not {bucket}")
+            resumes[start_name] = resume
+        for start_name, resume in resumes.items():
+            start = symbol(start_name)
+            image.write(start, bytes((JMP_REL32,)) + disp32(resume - start - 5) + b"\x66\x90")  # jmp resume; 2-byte nop
+        return resumes

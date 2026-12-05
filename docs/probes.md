@@ -56,10 +56,14 @@ patched code is not the retail code:
 - `--shadow-cull-pixels 4` (1..256) sets the game's `ShadowRatioCullingPixelCount`, which the areas
   leave at 0 by default: shadow casters smaller than about that many shadow-map texels are culled,
   in sun and spot shadows. It replaces an area's own value.
+- `--no-grass-shadow` leaves the three grass caster passes out of every sun shadow cascade
+  (DirShadow `OpaqueGrassShadow` and `TransparentGrassShadow`, DirShadowDither `OpaqueGrassShadow`):
+  each is one pass job block where the renderer makes its shadow jobs, and the patch jumps over it
+  (decomp `docs/notes/foliage.md`). Grass casts no sun shadow; its G-buffer draws are unchanged.
 
 How the lighting shaders use the shadow size and cascade count is not read, so judge each shadow
 mod by the shadows in the frames. The session prints what it stored (`LOD bias: {...}`,
-`sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`).
+`sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`, `grass sun shadow passes skipped: [...]`).
 
 Measurements run on the Ally, which is reserved for them (plan 0006): `tools/ally_deploy.py --game
 <dump>` puts the install and game files there once, and `tools/measure.py` measures arms of a change:

@@ -223,5 +223,30 @@ class ExecutableModsTest(unittest.TestCase):
                 parse(text)
 
 
+    def test_no_grass_shadow_jumps_over_only_the_grass_pass_jobs(self) -> None:
+        with executable.Executable(self.copy) as image:
+            buckets = {start: shadows.bucket_name(image, executable.symbol(start))
+                       for start, _, _ in shadows.GRASS_SHADOW_JOBS}
+        self.assertEqual(buckets, {"grass_shadow_job_dir": "OpaqueGrassShadow",
+                                   "grass_shadow_job_dir_transparent": "TransparentGrassShadow",
+                                   "grass_shadow_job_dither": "OpaqueGrassShadow"})
+        resumes = shadows.skip_grass_shadows(self.copy)
+        allowed = set()
+        with executable.Executable(self.copy) as image:
+            for start_name, resume in resumes.items():
+                start = executable.symbol(start_name)
+                code = image.read(start, 7)
+                self.assertEqual(code[0], shadows.JMP_REL32)
+                self.assertEqual(start + 5 + int.from_bytes(code[1:5], "little", signed=True), resume)
+                allowed |= set(range(image.offset(start), image.offset(start) + 7))
+            # The dither block is the cascade's last: its own end jumps to the same place.
+            tail = image.read(executable.symbol("shadow_cascade_next"), 7)
+            self.assertEqual(tail, shadows.CASCADE_NEXT)
+        self.assertEqual(resumes["grass_shadow_job_dither"], executable.symbol("shadow_cascade_next"))
+        self.assertOnlyChanged(allowed)
+        with self.assertRaises(SystemExit):
+            shadows.skip_grass_shadows(self.copy)
+
+
 if __name__ == "__main__":
     unittest.main()
