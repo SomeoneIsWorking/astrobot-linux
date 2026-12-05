@@ -41,6 +41,8 @@ class GameConfig:
     fps_limit: int = 60
     fullscreen: bool = False
     pad_motion: bool = False
+    # AMD FSR 3.1 frame generation in our renderer (ASTROHYBRID_FSRFG; it presents through FIFO then).
+    frame_generation: bool = False
     extra_env: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -76,6 +78,8 @@ class GameConfig:
             env["KYTY_GPU_FULLSCREEN"] = "1"
         if self.pad_motion:
             env["ASTROHYBRID_PAD_MOTION"] = "1"
+        if self.frame_generation:
+            env["ASTROHYBRID_FSRFG"] = "1"
         env.update(self.extra_env)
         return env
 
