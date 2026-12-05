@@ -206,7 +206,9 @@ def run_serve(args) -> int:
 def run_serve_locked(args) -> int:
     gpu_health.warn(gpu_health.local_resets())
     if SESSION_FILE.exists():
-        raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
+        # Every serving session holds the game lock, so this one's session ended without removing it.
+        print(f"removing the stale {SESSION_FILE}: {SESSION_FILE.read_text(encoding='utf-8').strip()}", file=sys.stderr)
+        SESSION_FILE.unlink()
     if running := running_games():
         # Two instances exhaust RAM and VRAM; the GPU then resets under both.
         raise SystemExit(f"Astro Bot is already running (pid {', '.join(map(str, running))}); one game at a time")
