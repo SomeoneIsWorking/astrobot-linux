@@ -95,3 +95,19 @@ in a wrong direction, let's just measure first"
 - Measure first: the foliage share of the frame comes from the whole-frame ranking (issue 0005).
 - If foliage is a top cost, the preferred lever is fewer instances (density), with draw distance
   cut only a little; the choice stays with the measurements.
+
+Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
+
+- Foliage is not scattered from level properties: the `TallGrassInterval`/`ShortGrassInterval`
+  strings belong to a footstep sound component. Grass materials draw into buckets of their own
+  (`OpaqueGrass`, `AlphaToCoverageGrass`, `GrassZPrepass`, `TransparentGrass`, and in each sun
+  shadow cascade `OpaqueGrassShadow` twice and `TransparentGrassShadow`), one render pass job each.
+- `serve --no-grass-shadow` leaves the three grass caster passes out of every sun cascade.
+  Not yet measured: both Ally batches failed on issue 0010 item 8.
+- Density: every instanced draw reads its instance through an index list (`vs_a93d` loads
+  `indices[instance_id]` first). Thinning grass needs new code where a grass bucket's instanced draw
+  is issued (draw `ceil(n/k)` instances with a stride-k index list); that executor is reached through
+  virtual calls and is not yet traced, so there is no density option yet.
+- Distance: the grass G-buffer jobs carry their own cull ratio (0.001, shared constant), but what it is
+  compared with is not traced, so there is no distance option either.
+
