@@ -40,3 +40,12 @@ Restarted 2026-12-05 20:23 (over ssh through KDE's `org.kde.Shutdown.logoutAndRe
 desktop was unresponsive); the next run renders the normal scene (`ally-built-2`). `tools/measure.py`
 now refuses an Ally batch after a GPU ring reset since boot and warns on the PC, whose resets have
 not shown this damage.
+
+## The PC too (2026-12-05)
+
+> This PC also showing GPU issues same as Ally did
+> I'll try to reboot the GPU
+
+(the user, Fedora). The PC's kernel log shows GPU ring resets since boot (first at 16:21), so the
+PC degrades after a reset as the Ally does; `measure.py` must refuse there too, and PC runs after
+the first visibly wrong picture are invalid.

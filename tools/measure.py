@@ -164,13 +164,11 @@ def gpu_resets(on: str) -> list[str]:
 
 
 def check_gpu(on: str) -> None:
-    """After a ring reset the Ally renders a grey, half-loaded scene until it restarts (issue 0011)."""
+    """After a GPU ring reset both machines render wrong until they restart (issue 0011)."""
     resets = gpu_resets(on)
-    if resets and on == "ally":
-        raise SystemExit(f"the Ally's GPU was reset since boot ({resets[-1]}); its runs render wrong until it "
-                         "restarts (issue 0011)")
     if resets:
-        print(f"warning: GPU ring resets on this PC since boot ({len(resets)}, last: {resets[-1]})", flush=True)
+        raise SystemExit(f"the GPU was reset since boot ({resets[-1]}); runs render wrong until the machine "
+                         "restarts (issue 0011)")
 
 
 def sync_ally(checkout: str, arms: list[Arm]) -> None:
