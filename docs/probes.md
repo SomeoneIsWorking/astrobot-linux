@@ -34,8 +34,9 @@ executable, from the decomp's `drs_size_*` symbols (`render_scale`). The output 
 
 On the Ally, `tools/ally_deploy.py --game <dump>` copies what a session needs and
 `tools/ally_run.py --label L --level LEVEL --route ROUTE -- <serve args>` runs one measured session
-there (hidden, our renderer) under the shared heavy-job lock, printing its `[perf]` and `[host]`
-lines; `--profile performance` raises the power for the run and restores it (plan 0006, issue 0009).
+there (window shown on its desktop, Steam closed, our renderer) under the shared heavy-job lock,
+printing its `[perf]` and `[host]` lines; `--profile performance --tdp 30` raises the power for the
+run and restores it (plan 0006, issue 0009).
 
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
 session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,
