@@ -25,6 +25,12 @@ def _end_with_parent() -> None:
     ctypes.CDLL(None, use_errno=True).prctl(PR_SET_PDEATHSIG, signal.SIGTERM)
 
 
+def _end_with_parent_first_out_of_memory() -> None:
+    """Also the kernel's first victim when memory runs out, so a test run never costs the desktop."""
+    _end_with_parent()
+    Path("/proc/self/oom_score_adj").write_text("1000")
+
+
 FRAME_LINE = re.compile(r"\[fps\] frame=(\d+) fps=([0-9.]+)")
 STOP_GRACE_S = 10
 
@@ -47,8 +53,10 @@ def running_games() -> list[int]:
 class GameRun:
     """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
 
-    def __init__(self, config: GameConfig, pad_socket: Path | None, log_path: Path) -> None:
-        """`pad_socket`: where our libScePad serves its pad control (APS5_PAD_CONTROL)."""
+    def __init__(self, config: GameConfig, pad_socket: Path | None, log_path: Path,
+                 first_out_of_memory: bool = False) -> None:
+        """`pad_socket`: where our libScePad serves its pad control (APS5_PAD_CONTROL);
+        `first_out_of_memory`: the kernel kills this game before anything else when memory runs out."""
         env = os.environ.copy()
         env["ASTROHYBRID_FPS_LOG"] = "1"
         if pad_socket is not None:
@@ -65,7 +73,9 @@ class GameRun:
         tty.setraw(game_side)
         # The helper execs the game, so this PID is the game's.
         self.process = subprocess.Popen(command, env=env, stdin=subprocess.DEVNULL, stdout=game_side,
-                                        stderr=game_side, preexec_fn=_end_with_parent)
+                                        stderr=game_side,
+                                        preexec_fn=_end_with_parent_first_out_of_memory if first_out_of_memory
+                                        else _end_with_parent)
         os.close(game_side)
         self._output = os.fdopen(terminal, "r", encoding="utf-8", errors="replace", newline="")
         self._reader = threading.Thread(target=self._read, name="game-log", daemon=True)

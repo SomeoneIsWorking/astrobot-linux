@@ -1,7 +1,7 @@
 ---
 id: 0006
 title: Game runs on the Ally with nothing else running
-status: blocked
+status: in-progress
 created: 2026-12-05
 ---
 
@@ -40,3 +40,12 @@ server`). The game's direct memory was 4.5 GB of shmem at that point, on 11.6 GB
 
 Blocked on RAM (plan 0002, item 2): no more Ally runs until the game's resident memory fits beside
 the desktop session with margin; a run must never cost the user's session there.
+
+## Second run (2026-12-05)
+
+With the sparse texture fix (fork `43df7ffe`) and the session game first to go when memory runs
+out (`oom_score_adj` 1000), Aerial Garden ran through the measured window in Steam game mode
+(gamescope, hidden window): no out-of-memory kill, game shmem 2.5 GB, anonymous 0.4 GB, 2.9 GB in
+zram swap. The frame is correct (`measure-end`), but the Ally runs it at 8 fps with the GPU 95-97 %
+busy; the command processor thread costs 132 M instructions per present, as on this PC. The 780M
+is the bound: GPU work per frame is next, not the CPU.

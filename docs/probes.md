@@ -21,6 +21,9 @@ uv run --frozen python -m astrobot_probe ctl stop
 `ctl stop` or the game exits. One session at a time. Work happens inside it: send a command, look at
 its reply and a picture, decide the next one. Restart only to load a changed library.
 
+A session's game has `oom_score_adj` 1000: when memory runs out the kernel kills it before
+anything else, so a test run never costs the desktop session (the player's `play` keeps the default).
+
 `--hidden` (our renderer) never shows the window: the fork's `KYTY_GPU_HIDDEN` keeps the SDL window
 unmapped and skips the swapchain present, so frames are rendered and `ctl shot` still captures them,
 with nothing on the screen and no compositor pacing.

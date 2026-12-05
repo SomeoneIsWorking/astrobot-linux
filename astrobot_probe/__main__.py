@@ -174,7 +174,7 @@ def run_serve(args) -> int:
         overlays["app0/args.txt"] = session_args
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
     pad = PadControl(out / "pad.sock")
-    game = GameRun(config, pad.path, out / "game.log")
+    game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     session = Session(game, StepRunner(game, pad, out), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
