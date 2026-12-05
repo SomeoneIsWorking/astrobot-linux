@@ -96,3 +96,18 @@ off 28.6 fps; on 36-38 presented, 18 rendered, GPU 99 %, present intervals 27 ms
 Next: interpolate at the swapchain size, not the game's 3840x2160 output (about a quarter of the
 pixels; the likely cause of the rendered-rate drop); even pacing; prove the HUD on a screen where a
 counter or on-object prompt shows while the camera pans.
+
+## Clean PC result and the display (2026-12-05, after the reboot)
+
+Fork branch `feat/fsr-linux` 3d6f17ee (worktree `build/wt-fsr`, local): FG interpolates at the
+presented picture size. PC, same binary, level-quick: FG off 29.0 fps; on, fullscreen, 53 presented
+from 24 rendered, GPU 91 % -> 96 %, present intervals p50 17 ms, sd 13 ms, p99 51 ms; no GPU reset.
+
+The PC's monitor is 3840x2160 at 60 Hz over HDMI, no VRR, desktop scale 2.5. The game window is not
+high-DPI, so its swapchain is 1536x864 (windowed 1920x1080 is clamped to 1404x790) and KWin stretches
+it to 4K: every player on this screen sees an 864p picture, FG or not. On fixed 60 Hz, even pacing
+needs exactly 30 rendered -> 60 presented; 24 rendered gives a mix of 1- and 2-vblank holds.
+
+Plan: the window becomes high-DPI (the picture at the screen's 4K); the FSR 3.1 upscaler replaces
+TaaLite so the game renders below 4K; FG paces 30 rendered -> 60 presented. HUD proof still open
+(the coin counter shows for ~2 s after an enemy kill, `scratch/fsr/shots/hud/g4.jpg`).
