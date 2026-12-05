@@ -57,11 +57,14 @@ amdgpu context in the process, or a ring reset that marks no context guilty. It 
 Breadcrumbs and fault diagnostics were off (`KYTY_DEVICE_FAULT_DIAGNOSTICS=0`). The devcoredump is
 root-only and was not saved. A static read of the FG path found no write to an image the GPU may
 still use: input copies are never freed, the presenter's FG records under `present_mutex`, and the
-scale pipeline waits for both output pairs. After the hang, rendering on this PC stays wrong until a
-reboot (issue 0011).
+scale pipeline waits for both output pairs. After the ring reset, later sessions on this PC rendered
+correctly without a reboot.
 
-Next: the next FG session on this PC runs with `KYTY_DEVICE_FAULT_DIAGNOSTICS=1` and
-`KYTY_GPU_BREADCRUMBS`, so a hang names the packet and command buffer the ring stopped on.
+The next FG session (23:06, the same binary, `KYTY_DEVICE_FAULT_DIAGNOSTICS=1`,
+`KYTY_GPU_BREADCRUMBS=1`, `scratch/runs/20261205-230628-session`) ran its whole route without a
+hang. In that session the FG context was created four times, and the presented size switched between
+3840x2160 and 1920x1080. Every FG session keeps these two switches on, so a hang names the packet and
+command buffer the ring stopped on.
 
 ## The PC, with the foliage stamp drawn unsplit (2026-12-05)
 
