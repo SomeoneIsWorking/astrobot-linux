@@ -231,3 +231,18 @@ is the bound (~80 % busy, commit 74.5 %); the recorder waits 38 % of the time an
 77 %. Parallel Vulkan recording cannot help until the resolver's per-draw cost drops below the
 recorder's. Levers: per-draw cuts in the resolver (pass 3), its cache decisions made
 speculatively on the DrawPrep workers and checked at commit, and fewer draws (mods).
+
+PC baseline (2026-12-05, Fedora 5700X + RX 6700 XT, quiet machine, renderer 3aa06b16,
+`tools/measure.py --on pc --batch pc-mods`, 2 runs each, Aerial Garden on foot in grass):
+
+| arm | fps | CP instr/present (M) | GPU busy % |
+|---|---|---|---|
+| base | 31.6, 31.0 | 144.9, 142.8 | 87, 83 |
+| `--no-grass-shadow` | 32.7, 33.2 | 148.0, 147.3 | 80, 86 |
+| cascades 2, shadow map 1024, LOD bias 1 | 31.0, 33.2 | 148.9, 147.0 | 74, 81 |
+| the three plus no grass shadow | 33.8, 32.5 | 146.4, 141.3 | 82, 78 |
+
+The PC sits at ~31 fps with the GPU 83-87 % busy, so it is near both limits: the CP thread and the
+GPU. Only `--no-grass-shadow` moves fps outside the spread (+5 %). CP instructions per present on
+the PC include the CP thread's waits (spinning while the GPU is behind), so they rise when a mod
+frees the GPU; on this machine fps is the comparison and the CP count is read with that in mind.
