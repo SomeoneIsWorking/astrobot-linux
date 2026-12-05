@@ -66,12 +66,16 @@ Measurements run on the Ally, which is reserved for them (plan 0006): `tools/all
 
 ```text
 uv run --frozen python tools/measure.py --batch NAME --repeat 2 --arm base \
-    --arm "casc2: --shadow-cascades 2" --arm "mine: --renderer-file build/wt-x-build/kyty_gpu.so" \
-    -- --width 1920 --height 1080 --save level-20261205
+    --arm "casc2: --shadow-cascades 2" --arm "mine: --renderer-file build/wt-x-build/kyty_gpu.so"
 ```
 
-It syncs the probe, routes, symbol map and renderer first (an arm's `--renderer-file` goes up once
-under its content hash), runs the arms interleaved, each in its own session (window shown on the
+Every run starts from the save `level-20261205` at 1920x1080 (`--save`, `--size`); a fresh profile
+plays intro videos this install cannot decode, and the game exits on the assert
+(`VideoPlayer: mp4 initialization faild`).
+
+It syncs the probe, routes, symbol map, renderer, fork pad library and saves into the batch's own
+checkout on the Ally (`~/agents/astrobot/measure/<batch>`, so concurrent batches stay apart; an
+arm's `--renderer-file` goes up once under its content hash), runs the arms interleaved, each in its own session (window shown on the
 Ally's desktop, Steam closed, PowerStation at 30 W for the run and restored, the shared heavy-job
 lock held), and prints one table: fps p50 and CP-thread instructions per present per run, each
 with its run-to-run spread, and GPU busy. Route outputs and each run's picture land in

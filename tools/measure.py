@@ -20,7 +20,7 @@ repeats; a difference between arms inside the larger spread is not a result.
   uv run --frozen python tools/measure.py --batch mods --repeat 2 \\
       --arm base --arm "casc2: --shadow-cascades 2" \\
       --arm "pass3: --renderer-file build/wt-cp-build/kyty_gpu.so" \\
-      -- --width 1920 --height 1080 --save level-20261205
+      -- --env KYTY_SOME_SWITCH 1
 """
 
 from __future__ import annotations
@@ -243,9 +243,15 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--tdp", type=int, default=30, choices=[0, *range(5, 31)], metavar="WATTS",
                         help="Ally only: TDP for each run, 5-30 W, 0 to leave it (default: 30, the user's choice)")
     parser.add_argument("--hidden", action="store_true", help="keep the game's window unmapped")
+    parser.add_argument("--save", default="level-20261205",
+                        help="save snapshot to start from (env-assets/saves; default: level-20261205, a profile past "
+                        "the intro videos, which a fresh profile plays and this install cannot decode)")
+    parser.add_argument("--size", default="1920x1080", help="window size WxH (default: 1920x1080)")
     parser.add_argument("serve_args", nargs=argparse.REMAINDER, help="after --: serve arguments every arm shares")
     args = parser.parse_args(argv)
     common = args.serve_args[1:] if args.serve_args[:1] == ["--"] else args.serve_args
+    width, _, height = args.size.partition("x")
+    common = ["--save", args.save, "--width", width, "--height", height, *common]
     labels = [arm.label for arm in args.arm]
     if len(set(labels)) != len(labels):
         raise SystemExit("arm labels must differ")
