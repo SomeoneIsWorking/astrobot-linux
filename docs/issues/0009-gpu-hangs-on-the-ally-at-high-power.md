@@ -73,3 +73,14 @@ On the Fedora PC (RX 6700 XT), a session of our renderer in Aerial Garden hung t
 gfx_0.0.0 reset at 23:00:01 naming the game's process, then `ErrorDeviceLost` in the renderer
 (issue 0013). That switch binds one 1024x1024 surface as two colour attachments of the foliage
 stamp draws; with the split (the default) the PC sessions of the day did not hang.
+
+## Three resets on the PC, 2026-12-05 evening
+
+| Time | Ring | Kernel names | Session then | Outcome |
+|---|---|---|---|---|
+| 22:31:47 | gfx_0.0.0 | the game | FSR frame generation (fork c62978b6), ~40 frames after the FG context | ring reset succeeded; rendering stayed correct |
+| 23:00:01 | gfx_0.0.0 | the game | `KYTY_MRT_SPLIT` off (foliage stamp unsplit, issue 0013) | ring reset succeeded |
+| 23:08:49 | gfx_0.1.0 | kwin_wayland | CP capture build (fork `feat/cp-replay`) waiting in Aerial Garden, capture not started; game exited with device lost | ring reset failed, MODE1 GPU reset (VRAM lost); plasmashell page faults after |
+
+The user: "There was a GPU reset". A failed ring reset with a MODE1 reset is the damaging kind; the
+PC is rebooted after it.
