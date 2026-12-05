@@ -294,3 +294,30 @@ Three tracks closed without a gain (2026-12-05, after the PC reboot):
   no longer reproduces the game's 5.8 us/draw or its ReadyHead waits (2-2.6 ms/frame). In-game
   diagnostics show ~25 of ~30 window slots unclaimed for ~155 us at a deep wait while six workers
   exist: workers not running (parked or preempted), not too slow. Cause not yet traced to a function.
+
+Idle DrawPrep workers traced (2026-12-05, fork branch fix/draw-prep-idle d7054dfc, not landed):
+`drawPrep/workerGate.h:WorkerGate::MaybeWakeCold` keeps one cold wake in flight and the next is
+requested only by a worker that already ran and claimed, so a burst brings the four cold workers up
+one wake latency after another; while the CP waits for a held head the window is full, the
+sequencer publishes nothing and `AwaitHead` (stealing off) wakes no one. The launcher's 10/5 us
+spins park workers between every burst. On Linux `RaiseDrawPrepThreadPriority` and
+`RaiseCurrentThreadPriority` are no-ops (Windows: HIGHEST), so wakes also queue behind guest threads.
+`KYTY_DRAW_PREP_WAKE_SCALE=1` (default off) wakes one cold worker per `WAKE_BACKLOG` unclaimed slots
+at once and lets the waiting CP wake them; the `DrawPrep 10s` line now reports heads self-prepared,
+waited (all, deep) and cold wake requests. Threads the CP creates (sequencer, cold, guest) now leave
+its reserved core at start on Linux.
+
+PC batch (`tools/measure.py --on pc --batch headwait2`, same worktree build, Aerial Garden; no
+compiles, packagekitd or swap during any run; load 7-11 from the game itself; head counters from the
+last full 10 s line in the level):
+
+| arm | fps | CP instr/present (M) | GPU busy % | heads waited / 10 s | wait ms / 10 s (deep) | self / 10 s |
+|---|---|---|---|---|---|---|
+| off | 28.5, 29.8 | 187.2, 185.4 | 74, 77 | 36.1k, 33.1k | 646, 614 (629, 598) | 3.7k, 3.1k |
+| on | 31.0, 29.0 | 184.9, 184.0 | 73, 76 | 22.7k, 18.3k | 540, 470 (520, 453) | 2.4k, 2.5k |
+
+The switch cuts held heads ~40 % and head-wait time ~20 % (2.1 -> 1.7 ms/frame), but fps (spread
+4.5-6.7 %) and CP instructions do not move outside the spread. Most of the wait remains: woken
+workers still reach the head late, which points at scheduling of the woken threads (no priority on
+Linux) rather than the wake protocol. The first batch (`headwait`) was invalid: another session ran
+and the PC swapped.
