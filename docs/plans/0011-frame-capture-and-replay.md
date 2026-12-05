@@ -135,10 +135,25 @@ differs from the design above:
   (`SynchronizeGpuBackingForRead` only runs on the GPU thread): known limit, covered by warm-up.
 - The `capture` feed waits on a new `GuestGpu::CompletedSubmissions` counter.
 
-Checked: the fork builds with Clang (kyty_gpu, kyty_cp_replay); `kyty_cp_replay` starts the
-renderer hidden, reports a missing capture and shuts down cleanly. The first capture was stopped
-before the game started: the PC's GPU ring was reset at 22:31 by another agent's build (issue
-0011), so nothing rendered on this PC is faithful until the reboot.
+- Shaders the game's executable embeds lie outside every Kyty view (1664 shaders were registered
+  in Aerial Garden; 0x9288d00 was the first outside). The capture records the readable host
+  mapping holding each such address as a `Foreign` record (whole 16 KiB guest pages) with its
+  bytes in `memory.zst`; the replay maps those pages as flexible memory before restoring
+  (format version 2).
+- `cp_replay.py capture` reads the session's `game.log` itself and ends the session as soon as
+  `done` appears (success or failure), or when the level does not start, the session ends early
+  or a timeout passes, so no session holds the game lock after its capture. A failed capture
+  keeps the game log's last 400 lines (`game-tail.txt`).
 
-Remaining: the capture run (one game session), replays x3 in both feeds, `compare` against the
-game's own frames, and the size and faithfulness numbers here.
+Checked: the fork builds with Clang (kyty_gpu, kyty_cp_replay); `kyty_cp_replay` starts the
+renderer hidden, reports a missing capture and shuts down cleanly.
+
+Capture attempts on the PC, 2026-12-05:
+- 22:52: failed at the window's start on the embedded-shader check above (0 frames). Fixed.
+- 23:08: the session died with device lost (game exit 65) during the 40 s settle, before the
+  window started (`start` was never consumed). The kernel logged a kwin_wayland gfx_0.1.0 ring
+  timeout at 23:08:49, a failed ring reset and a full MODE1 reset (VRAM lost); earlier ring
+  resets that evening were at 22:31 and 23:00 (issue 0011). The capture code had not run.
+
+Remaining: one capture on a stable GPU, replays x3 in both feeds, `compare` against the game's
+own frames, and the size and faithfulness numbers here.
