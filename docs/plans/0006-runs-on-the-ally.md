@@ -49,3 +49,25 @@ out (`oom_score_adj` 1000), Aerial Garden ran through the measured window in Ste
 zram swap. The frame is correct (`measure-end`), but the Ally runs it at 8 fps with the GPU 95-97 %
 busy; the command processor thread costs 132 M instructions per present, as on this PC. The 780M
 is the bound: GPU work per frame is next, not the CPU.
+
+## Why 8 fps (2026-12-05)
+
+- Power: the Ally runs at its 15 W package limit (`power1_average` 15.1 W through the level) with
+  the GPU at 1.0-1.3 GHz of its 2.7 GHz (`pp_dpm_sclk` sampled every 2 s), GPU busy 94-98 %.
+- Not the CPU spin waits: with every helper spin set to 0 (`KYTY_CP_SEQ_SPIN_US`,
+  `KYTY_CP_SEQ_RESOLVER_SPIN_US`, `KYTY_CP_RECORDER_SPIN_US`, `KYTY_CP_RECORDER_DRAIN_SPIN_US`,
+  `KYTY_DRAW_PREP_SPIN_US`, `KYTY_DRAW_PREP_COLD_SPIN_US`, `KYTY_STAGE_PREP_SPIN_US`,
+  `KYTY_CP_BLOCKED_SPIN_US`) the fps (8.0) and GPU clocks are unchanged.
+- Not render-target bandwidth: every colour image is created MUTABLE_FORMAT without a format list,
+  which costs it DCC on RADV (checked with `RADV_DEBUG=img`); listing the image's own format and
+  its sRGB/unorm sibling (DCC kept) changed nothing, here (34.8 fps) or on the Ally (8.0 fps). Such
+  a list is also unsound as is: the renderer views render targets as uint formats for storage
+  (`R16G16B16A16Sfloat` as `R32G32Uint`, `R32Sfloat` as `R32Uint`, ...).
+- Not the output size: the game allocates 3840x2160 output buffers whatever is reported
+  (`APS5_OUTPUT_RESOLUTION=1920x1080`, or the renderer reporting 1080p output: same 4K buffers),
+  and the 4K passes cost under 1 ms here.
+- Not one pipeline: the costliest takes 9 % of a frame; the work is spread over thousands of draws.
+
+What is left: more power (the Ally's TDP setting), or less GPU work per frame: a lower internal
+resolution than the DRS controller's minimum (its level-to-size table, astrobot-decomp AB-02), or
+cheaper translated shaders (register use and spills per pipeline, not yet measurable).
