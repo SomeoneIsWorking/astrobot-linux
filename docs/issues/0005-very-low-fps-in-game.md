@@ -124,3 +124,9 @@ runs: 144.6 M and 143.7 M instructions per present on the CP thread (12% below t
 spread under 1%), 34 and 33 fps. `tools/kyty_build.py` now names the profile copy it builds with
 after the profile's contents, so a new profile rebuilds every object; before, only changed objects
 took it and ThinLTO refused to link the mixed profile summaries.
+
+GPU-bound now (busy 87-95% p50 in the measure window). The `fixed_1080p` variant measured again
+under it (overlaid over `AstroBot-NonRT-SoftAssert`, the patched bytes checked in the run root):
+144.8 M and 143.7 M, 34.0 and 32.6 fps, GPU busy 92% and 87%; no change. Pinning the applied DRS
+level does not cut the GPU's work here. The game presents 3840x2160 frames (the renderer's capture)
+to a 1920x1080 window. Next: what the GPU time is spent on, per pass (`KYTY_GPU_TIMING`).
