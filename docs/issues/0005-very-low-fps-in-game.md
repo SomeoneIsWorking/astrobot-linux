@@ -177,3 +177,11 @@ A second level, `hoover_beach` (`serve --level hoover_beach`, same route shape: 
 
 Both levels are now bound by the GPU. With the release settings the first launch builds the shader
 and pipeline caches (80 s to the level once); later launches reach it in 15-17 s.
+
+## A lower render size (2026-12-05, Fedora)
+
+`serve --render-scale 2/3` (plan 0006) moves the G-buffer to 1280x720: 35.0 and 34.8 fps, against
+34.8 at 1920x1080. GPU busy falls from 89-96 % to 83-88 % and the gaps between guest command
+buffers grow (0.7 to 8.5 ms in one captured frame): the frame is then bound by the command-processor
+thread (140 M instructions per present at 35 fps, about one core). Next here: the per-draw cost of
+the command processor (`DrawPrep::Engine::Commit`, above).

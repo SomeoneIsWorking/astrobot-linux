@@ -69,8 +69,8 @@ is the bound: GPU work per frame is next, not the CPU.
 - Not one pipeline: the costliest takes 9 % of a frame; the work is spread over thousands of draws.
 
 What is left: more power (the Ally's TDP setting), or less GPU work per frame: a lower internal
-resolution than the DRS controller's minimum (its level-to-size table, astrobot-decomp AB-02), or
-cheaper translated shaders (register use and spills per pipeline, not yet measurable).
+resolution than the DRS controller's minimum (below), or cheaper translated shaders (register use
+and spills per pipeline, not yet measurable).
 
 ## Decisions (2026-12-05, Fedora)
 
@@ -85,3 +85,35 @@ The zelda3d-revamp agent (z3d-mods) asked for short slots after the user told th
 the Ally between themselves. Agreed: the Ally is this project's by default; every heavy job on it,
 ours or theirs, holds `~/agents/.heavy.lock` (flock) for its whole run, so neither starts while the
 other's is going.
+
+## A lower render size (2026-12-05)
+
+The game's render size per DRS level is an inlined lookup with eleven constant arrays
+(astrobot-decomp AB-02, `docs/notes/drs.md`). `serve --render-scale FRACTION` rewrites all of them
+in a session copy of the executable (`astrobot_probe/render_scale.py`, addresses from the decomp's
+symbol map); level 0 then renders at 1280x720 for 2/3 and 960x536 for 1/2 (renderer pass log),
+and the frame stays complete, a little softer.
+
+Aerial Garden, `level-measure.json`, two runs each (`tools/ally_run.py`, 15 W):
+
+| render scale | fps (Ally) | GPU clock p50 | fps (this PC) |
+|---|---|---|---|
+| 1 (1920x1080) | 8.0, 8.0 | 1.18-1.21 GHz | 34.8 |
+| 2/3 (1280x720) | 9.4, 9.5 | 1.29-1.30 GHz | 35.0, 34.8 |
+| 1/2 (960x536) | 10.0, 9.7 | 1.25-1.29 GHz | - |
+
+Most of the Ally's frame does not scale with pixels: half the width and height gives +22 %. On
+this PC the fps does not move at all: GPU busy drops (89-96 % to 83-88 %) and the frame is then
+held by the command-processor thread (140 M instructions per present, about 4.9 G per second).
+
+## Power control (2026-12-05)
+
+- `ppt_pl1_spl` (asus-armoury) already reads 30 W, its maximum, while the package holds 15 W.
+- The steamos-manager performance profile (user bus, `PerformanceProfile1`) once raised the
+  package to 37-45 W and the GPU to 2.2-2.7 GHz (9.5 fps at 1920x1080, 12.0-12.7 at 2/3); after
+  the Ally rebooted for an OS update, the same switch left it at 15.1 W in six runs.
+- PowerStation (`org.shadowblip.PowerStation`, system bus, writable as the user) owns the TDP:
+  `GPU/card1` `TDP` 30, `Boost` -25, `PowerProfile`. Its performance profile with TDP 30 gave the
+  higher power again, and the session hung the GPU (issue 0009).
+- Above 15 W two of five sessions hung the GPU (issue 0009). `tools/ally_run.py` therefore runs at
+  the balanced profile unless `--profile performance` is given, and restores the profile it found.

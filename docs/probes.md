@@ -28,6 +28,15 @@ anything else, so a test run never costs the desktop session (the player's `play
 unmapped and skips the swapchain present, so frames are rendered and `ctl shot` still captures them,
 with nothing on the screen and no compositor pacing.
 
+`--render-scale 2/3` renders the game smaller: the render size of each of the game's five
+dynamic-resolution levels is scaled (1920x1080 becomes 1280x720) in the session's copy of the
+executable, from the decomp's `drs_size_*` symbols (`render_scale`). The output stays 3840x2160.
+
+On the Ally, `tools/ally_deploy.py --game <dump>` copies what a session needs and
+`tools/ally_run.py --label L --level LEVEL --route ROUTE -- <serve args>` runs one measured session
+there (hidden, our renderer) under the shared heavy-job lock, printing its `[perf]` and `[host]`
+lines; `--profile performance` raises the power for the run and restores it (plan 0006, issue 0009).
+
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
 session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,
 decomp `astrobot-decomp`), so a measurement reaches its scene without menus.
@@ -140,7 +149,7 @@ Game facts the routes rely on:
 - Nearly every game thread is named after the executable, so threads sharing a name are reported
   by cost rank (`AstroBot-NonRT-#1` … `#6`, `#rest`); compare ranks run to run, not thread ids.
 - `[host]` lines move with host load: fps, RSS (anon and shmem), swap in/out during the window,
-  GPU busy from `gpu_busy_percent`.
+  GPU busy from `gpu_busy_percent`, amdgpu power (package on an APU) and shader clock from hwmon.
 - `[kyty]` lines are the renderer's own periodic stats logged during the window: fault cost
   (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap.
 - Overhead: perf counts in the kernel (counting mode, no sampling), so the game's own

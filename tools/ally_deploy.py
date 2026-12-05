@@ -27,7 +27,7 @@ HOST = "ally"
 REMOTE = "agents/astrobot"
 REMOTE_GAME = "ROM/PS5/Astro Bot/astrobot"
 PROBE_FILES = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock", "external/KytyPS5/tools/u59-preset.json",
-               "build/kyty/kyty_gpu.so", "build/anyps5/core/libs/libs/libScePad.prx", "env-assets/saves"]
+               "build/kyty/kyty_gpu.so", "external/astrobot-decomp/symbols/eboot.csv", "build/anyps5/core/libs/libs/libScePad.prx", "env-assets/saves"]
 # Run on the Ally: the install's absolute links name this PC's folders.
 RELINK = """
 import os, sys

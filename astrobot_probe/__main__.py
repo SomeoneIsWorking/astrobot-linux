@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, memory
+from . import capture, memory, render_scale
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
@@ -57,6 +57,9 @@ def add_serve(sub) -> None:
                      "instrumented: its PGO build, writing <session>/kyty-<pid>.profraw every 20 s")
     run.add_argument("--level", help="start this level through the game's own boot argument "
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
+    run.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
+                     help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
+                     "1280x720) in a session copy of the executable; the output stays 3840x2160")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -172,7 +175,12 @@ def run_serve(args) -> int:
         session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {args.level}\n",
                                 encoding="utf-8")
         overlays["app0/args.txt"] = session_args
+    if args.render_scale is not None:
+        overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
+    if args.render_scale is not None:
+        sizes = render_scale.scale_executable(config.run_folder / config.variant, args.render_scale)
+        print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}", flush=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     session = Session(game, StepRunner(game, pad, out), out)

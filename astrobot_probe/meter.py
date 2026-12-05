@@ -28,6 +28,9 @@ ATTACH_TIMEOUT_S = 60
 THREAD_FIELD = re.compile(r"^(.*)-(\d+)$")
 RANKED_THREADS = 6
 GPU_BUSY = "/sys/class/drm/card*/device/gpu_busy_percent"
+# amdgpu's sensors: package power on an APU, board power on a discrete card; the shader clock.
+GPU_POWER = ("power1_average", "power1_input")
+GPU_CLOCK = "freq1_input"
 
 
 def percentile(values: list[float], fraction: float) -> float:
@@ -46,8 +49,23 @@ class HostSamples:
     rss_anon_kib: list[int] = field(default_factory=list)
     rss_shmem_kib: list[int] = field(default_factory=list)
     gpu_busy: list[int] = field(default_factory=list)
+    gpu_watts: list[float] = field(default_factory=list)
+    gpu_mhz: list[float] = field(default_factory=list)
     swap_in_pages: int = 0
     swap_out_pages: int = 0
+
+
+def gpu_sensors() -> tuple[list[Path], list[Path]]:
+    """amdgpu's power and shader-clock files, one power file per card."""
+    power, clock = [], []
+    for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
+        folder = Path(name).parent
+        if Path(name).read_text().strip() != "amdgpu":
+            continue
+        power += [folder / sensor for sensor in GPU_POWER if (folder / sensor).is_file()][:1]
+        if (folder / GPU_CLOCK).is_file():
+            clock.append(folder / GPU_CLOCK)
+    return power, clock
 
 
 def read_vmstat() -> dict[str, int]:
@@ -154,6 +172,7 @@ class WindowMeter:
 
     def _sample(self) -> None:
         busy_files = glob.glob(GPU_BUSY)
+        power_files, clock_files = gpu_sensors()
         while not self._stop.wait(1.0):
             try:
                 status = read_status(self.game.pid)
@@ -163,6 +182,10 @@ class WindowMeter:
             self._host.rss_shmem_kib.append(status.get("RssShmem", 0))
             for path in busy_files:
                 self._host.gpu_busy.append(int(Path(path).read_text().strip()))
+            for path in power_files:
+                self._host.gpu_watts.append(int(path.read_text()) / 1e6)
+            for path in clock_files:
+                self._host.gpu_mhz.append(int(path.read_text()) / 1e6)
 
     def _report(self) -> list[str]:
         points = self.game.rates()
@@ -203,4 +226,10 @@ class WindowMeter:
         if host.gpu_busy:
             lines.append(f"[host] {self.label}: gpu busy p50 {percentile(host.gpu_busy, 0.5)}% "
                          f"max {max(host.gpu_busy)}%")
+        if host.gpu_watts:
+            lines.append(f"[host] {self.label}: gpu power p50 {percentile(host.gpu_watts, 0.5):.1f} W "
+                         f"max {max(host.gpu_watts):.1f} W")
+        if host.gpu_mhz:
+            lines.append(f"[host] {self.label}: gpu clock p50 {percentile(host.gpu_mhz, 0.5):.0f} MHz "
+                         f"min {min(host.gpu_mhz):.0f} MHz")
         return lines

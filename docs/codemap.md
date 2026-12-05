@@ -8,6 +8,7 @@
 - `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
+- `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level scaled in a session copy of the executable.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
@@ -18,5 +19,6 @@
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
 - `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
+- `tools/ally_run.py`: one measured session on `ssh ally` under the shared heavy-job lock, power profile set for the run and restored.
 - `tools/kyty_build.py`: builds `kyty_gpu.so` from the KytyPS5 fork with Clang.
 - `docs/probes.md`: how it all works.
