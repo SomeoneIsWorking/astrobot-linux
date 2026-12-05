@@ -17,3 +17,7 @@ stretches that to the screen: the game's 3840x2160 output is shrunk to 864p and 
 In progress on fork branch `feat/fsr-linux` (`build/wt-fsr`): the window and swapchain at the screen's
 real pixel size (plan 0010, "Clean PC result and the display"). Checked by a fullscreen picture at
 3840x2160 on the PC.
+
+> Now looks shaper
+
+(the user, 2026-12-05, Fedora, watching the agent's run of the high-DPI build)
