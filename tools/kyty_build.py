@@ -8,7 +8,9 @@ Profile-guided optimization:
   1. --instrumented builds build/kyty-instrumented/kyty_gpu.so (KYTY_PGO_GENERATE);
      `serve --renderer instrumented` runs it and writes <session>/kyty-<pid>.profraw.
   2. --merge FILE... merges .profraw files into env-assets/pgo/kyty_gpu.profdata.
-  3. A plain run rebuilds build/kyty with it.
+  3. A plain run rebuilds build/kyty with it. The build reads a copy named after the profile's
+     contents (build/kyty/pgo-<hash>.profdata): the compile flags then change with the profile, so
+     every object is rebuilt with it (the fork's rule: a new profile, a new file name).
 
 Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development files
 (Fedora: sudo dnf install clang lld llvm ninja-build cmake ffmpeg-free-devel).
@@ -17,6 +19,7 @@ Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import shutil
 import subprocess
@@ -74,6 +77,18 @@ def merge(raw: list[Path]) -> Path:
     return PROFILE
 
 
+def profile_copy() -> Path:
+    """The profile under a name that changes with its contents."""
+    data = PROFILE.read_bytes()
+    copy = BUILD / f"pgo-{hashlib.sha256(data).hexdigest()[:16]}.profdata"
+    if not copy.is_file():
+        BUILD.mkdir(parents=True, exist_ok=True)
+        for old in BUILD.glob("pgo-*.profdata"):
+            old.unlink()
+        copy.write_bytes(data)
+    return copy
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -93,7 +108,7 @@ def main(argv: list[str]) -> int:
         print(build(INSTRUMENTED, ["-DKYTY_PGO_GENERATE=ON", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"], args.jobs))
     elif PROFILE.is_file():
         check_tools("ld.lld")
-        print(build(BUILD, ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={PROFILE}", "-DKYTY_EMULATOR_IPO=ON",
+        print(build(BUILD, ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={profile_copy()}", "-DKYTY_EMULATOR_IPO=ON",
                             "-DCMAKE_LINKER_TYPE=LLD"], args.jobs))
     else:
         print(build(BUILD, ["-DKYTY_PGO_GENERATE=OFF", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"], args.jobs))

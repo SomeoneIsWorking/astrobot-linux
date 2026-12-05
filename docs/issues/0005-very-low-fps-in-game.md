@@ -118,3 +118,9 @@ and `measure-end` shots), two runs each:
 Spread under 1% on both sides. With the preset the PGO build no longer beats the installed module:
 its profile was recorded without the preset. GPU busy is now 87% (p50). Write-tracking faults are
 the largest remaining CPU item: 51 per frame at 465 us in the handler, 24 ms per frame.
+
+PGO retrained with the preset on (`pgo-train.json` on `--renderer instrumented`), same measure, two
+runs: 144.6 M and 143.7 M instructions per present on the CP thread (12% below the preset's 164 M,
+spread under 1%), 34 and 33 fps. `tools/kyty_build.py` now names the profile copy it builds with
+after the profile's contents, so a new profile rebuilds every object; before, only changed objects
+took it and ThinLTO refused to link the mixed profile summaries.
