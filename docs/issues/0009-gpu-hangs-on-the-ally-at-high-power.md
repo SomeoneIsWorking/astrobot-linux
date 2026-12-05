@@ -17,5 +17,9 @@ No session at 15 W (12 runs) hung. `KYTY_DISPATCH_OVERLAP=0` was set in all of t
 Each hang leaves an amdgpu device coredump (`/sys/class/drm/card1/device/devcoredump/data`) that
 names the waiting packet; none was saved yet.
 
+On the desktop session with Steam closed, seven sessions at a steady 30 W (PowerStation TDP 30,
+Boost 0) ran without a hang. The two hangs came with Steam's game mode running and its limits
+being switched under it (37-45 W bursts).
+
 Next: keep the coredump of the next hang and read which command buffer and packet the gfx ring
 stopped on.

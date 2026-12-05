@@ -118,6 +118,25 @@ held by the command-processor thread (140 M instructions per present, about 4.9 
 - Above 15 W two of five sessions hung the GPU (issue 0009). `tools/ally_run.py` therefore runs at
   the balanced profile unless `--profile performance` is given, and restores the profile it found.
 
+What holds the power, found on the desktop session with Steam closed (2026-12-05):
+
+- Game mode keeps the package at 15 W whatever the profiles say.
+- On the desktop, PowerStation's performance profile alone gives 20 W (GPU 1.5 GHz, 9.0 fps).
+- PowerStation's `Boost` (-25 here) offsets its short-term limits from the TDP: TDP 30 with Boost
+  -25 ran at 10 W and 800 MHz (4 fps). TDP 30 with Boost 0 holds 30.0 W, GPU 2.0-2.1 GHz.
+- `tools/ally_run.py --profile performance --tdp 30` sets profile, TDP and Boost 0 for the run and
+  restores all three afterwards (busctl needs `--` before a negative value).
+
+Aerial Garden at 30 W, `level-measure.json`, two runs each (the last 1/2 run with the window shown):
+
+| render scale | fps | GPU clock p50 |
+|---|---|---|
+| 1 (1920x1080) | 11.0, 11.0 | 2.04-2.06 GHz |
+| 2/3 (1280x720) | 12.1, 12.0 | 2.10-2.11 GHz |
+| 1/2 (960x536) | 13.0, 13.0 | 2.01-2.10 GHz |
+
+No GPU hang in these seven 30 W runs (issue 0009).
+
 ## Desktop mode for runs (2026-12-05, Fedora)
 
 The user, after putting the Ally in desktop mode:
@@ -139,3 +158,6 @@ The user:
 - Ally runs may show the window (no `--hidden` needed); the game's sound already plays there.
 - Secondary: check that the Ally's own gyro steers in the game (issue 0006 on this PC is about
   Painted Wall's virtual pads), and that its microphone works for the game's blow prompts.
+
+Later the same day: "Your runs are still windowless btw". Ally runs now show the window by
+default (`tools/ally_run.py --hidden` keeps it unmapped).
