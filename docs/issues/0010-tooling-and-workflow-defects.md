@@ -63,3 +63,7 @@ need, also I can't control the game on Ally, maybe not an issue"
   showed only `pad command ... cancelled`. `tools/measure.py` now syncs the paths the probe's own
   constants name, starts every run from `level-20261205` at 1920x1080, and puts the game's exit
   code and first assert in the table.
+
+The user, 2026-12-05 (Fedora): "Too much time going into measurement". Work iterates on the CP
+bench (`shader_recompiler_compute_tests --cp-recorder-bench`, seconds, exact instructions per draw)
+and code reading; the game is run once to confirm a finished change, not per step.
