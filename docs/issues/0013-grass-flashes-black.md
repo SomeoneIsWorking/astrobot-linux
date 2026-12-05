@@ -104,3 +104,33 @@ on, full-stick zig-zag runs for 162 s (`scratch/grass-flash/diag2`, `route-zig.j
   matching submission order, which this log does not show.
 - A second stamp target (0x5307f0000, CMASK 0x57b5a8000) is read by the simulation on some frames;
   its CMASK clear was materialized each time (1872 cleared, 10 already expanded).
+
+## Third diagnostic run: two flashes, field sync and cache events unchanged on them (2026-12-06, Fedora)
+
+Static: parallel commit (KytyPS5 `docs/CP-PARALLEL-COMMIT.md`) takes every cache decision, the
+transitions recorded from tracked image state included, on one resolver thread in guest order; each
+tick is its own `VkCommandBuffer`, replayed by one recorder and submitted in tick order. The
+simulation's store, the reader's barrier and the grass draws therefore cannot reach the queue out
+of guest order, nor get a barrier computed before the store is known. The stock renderer has the
+same pipeline (`KYTY_CP_SEQ`, `KYTY_CP_RECORDER` in its strings). The third field image 0x56d400000
+is not written by a copy: each frame its DCC fast clear is materialized
+(`TextureCache::MaterializeDccClear`, site `dcc-known-fill`) just before the stamp target's CMASK
+clear, and nothing else writes it.
+
+Run (fork `diag/grass-flash` 022d3345: guest tick per binding, image clears, watched field ranges),
+release settings, split on, the square walk in the grass by the tree for 211 s
+(`scratch/grass-flash/diag3`): two black clumps, recording frames 2234-2236 and 4797-4798
+(`diag3/f/s-2235.jpg`, `s-4797.jpg`), the same look as before.
+
+- Every one of the 6773 frames logged has the same field sequence: `dcc-known-fill` of 0x56d400000,
+  CMASK clear of the stamp target, the two split stamp passes, one simulation dispatch (barriers
+  colour attachment to shader read on the stamp target, shader write to General on the field it
+  stores), the reader `7c5921c7` (barriers on the stored field and 0x56d400000) one tick later or
+  in the same tick, then the grass draws with no further barrier. The frames around both flashes
+  match it exactly (`diag3/flash-windows.log`).
+- The simulation sometimes stores into the same field image three frames running instead of
+  alternating (249 times in 211 s, game-driven); not at the first flash.
+- None of the field images or the stamp target was uploaded, copied, recreated or freed.
+
+Both branches come out negative: the flash is not a texture-cache event on the field or the stamp
+target, and not an ordering or barrier fault between the simulation and the grass reads.
