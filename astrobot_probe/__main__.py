@@ -204,7 +204,7 @@ def run_serve(args) -> int:
 
 
 def run_serve_locked(args) -> int:
-    gpu_health.refuse_after(gpu_health.local_resets())
+    gpu_health.warn(gpu_health.local_resets())
     if SESSION_FILE.exists():
         raise SystemExit(f"a session is already serving ({SESSION_FILE}); `ctl stop` it first")
     if running := running_games():

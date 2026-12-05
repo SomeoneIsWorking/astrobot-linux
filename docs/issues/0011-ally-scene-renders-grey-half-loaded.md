@@ -49,3 +49,11 @@ not shown this damage.
 (the user, Fedora). The PC's kernel log shows GPU ring resets since boot (first at 16:21), so the
 PC degrades after a reset as the Ally does; `measure.py` must refuse there too, and PC runs after
 the first visibly wrong picture are invalid.
+
+## Not every reset damages (2026-12-05 22:31:47, PC)
+
+A ring reset during an FSR frame-generation session (issue 0009) left the PC intact: the desktop
+stayed fine, and the grass-density run captured at 22:32:43 shows the normal scene at 33.2 fps, GPU
+81% busy. The user: "It doesn't look affected by gpu reset" and "earlier when the game broke, the
+whole desktop was also broken ... The desktop is fine currently." So the tools warn after a reset
+instead of refusing, and a run after one is checked against a known-good run before it is trusted.

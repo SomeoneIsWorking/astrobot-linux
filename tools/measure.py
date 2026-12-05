@@ -295,10 +295,11 @@ def main(argv: list[str]) -> int:
     labels = [arm.label for arm in args.arm]
     if len(set(labels)) != len(labels):
         raise SystemExit("arm labels must differ")
-    gpu_health.refuse_after(gpu_resets(args.on))
+    reset_note = gpu_health.warn(gpu_resets(args.on))
     out = REPO / "scratch" / "measure" / args.batch
     out.mkdir(parents=True, exist_ok=True)
-    (out / "batch.txt").write_text(shlex.join(["measure.py", *argv]) + "\n", encoding="utf-8")
+    (out / "batch.txt").write_text(shlex.join(["measure.py", *argv]) + "\n" + (reset_note + "\n" if reset_note else ""),
+                                   encoding="utf-8")
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
         run_batch(args, common, out, run_ally)

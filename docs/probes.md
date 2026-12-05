@@ -85,7 +85,8 @@ lock held), and prints one table: fps p50 and CP-thread instructions per present
 with its run-to-run spread, and GPU busy. Route outputs and each run's picture land in
 `scratch/measure/<batch>/` with `batch.txt` (the command); look at the pictures. Once they are
 copied, each run's session folder and, on the Ally, the batch checkout are removed. Before a batch
-it refuses a machine whose GPU had a ring reset since boot (issue 0011), as `serve` itself does. `--on pc` runs the same on
+it warns, and notes in `batch.txt`, when the machine's GPU had a ring reset since boot (issue 0011), as
+`serve` itself warns; such a run is checked against a known-good one before it is trusted. `--on pc` runs the same on
 this PC.
 `routes/level-quick.json` is the default route.
 
