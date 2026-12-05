@@ -167,3 +167,9 @@ you are spending all the time running and not spending any time optimizing". All
 now use `routes/level-quick.json` (150 measured frames) and run only to answer a change's
 question; the time goes to the optimizations.
 The user then gave ultracode authorization (multi-agent workflows) for the optimization work.
+
+The user, 2026-12-05 (Fedora): "I told other agents to stop, you can use this machine too". The PC,
+the target machine, now takes measurement runs as well (`tools/measure.py --on pc`).
+
+The user, 2026-12-05 (Fedora): "I told other agents to stop, you can use this machine too". The PC,
+the target machine, now takes measurement runs as well (`tools/measure.py --on pc`).
