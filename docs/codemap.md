@@ -17,5 +17,6 @@
 - `routes/`: step lists that reach a scene inside a session.
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
+- `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
 - `tools/kyty_build.py`: builds `kyty_gpu.so` from the KytyPS5 fork with Clang.
 - `docs/probes.md`: how it all works.

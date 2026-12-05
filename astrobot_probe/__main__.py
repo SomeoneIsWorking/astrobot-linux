@@ -46,6 +46,8 @@ def add_serve(sub) -> None:
     run.add_argument("--height", type=int, help="default: the launcher's Height")
     run.add_argument("--fps-limit", type=int, help="0 runs unpaced; default: the launcher's FpsLimit")
     run.add_argument("--windowed", action="store_true", help="ignore the launcher's Fullscreen")
+    run.add_argument("--hidden", action="store_true", help="never show the window; frames are rendered, "
+                     "not presented, and `ctl shot` still works (our renderer only)")
     run.add_argument("--save", help="start from env-assets/saves/<name> (default: no save, as on "
                      "first launch); the session's own copy is kept in its folder")
     run.add_argument("--overlay", nargs=2, action="append", default=[], metavar=("NAME", "FILE"),
@@ -138,6 +140,10 @@ def add_ctl(sub) -> None:
 def renderer_env(args, out: Path) -> dict[str, str]:
     """The game's extra variables: our renderer takes `ctl shot` requests on the session's socket."""
     env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out))} if args.renderer in RENDERERS else {}
+    if args.hidden:
+        if args.renderer not in RENDERERS:
+            raise SystemExit("--hidden needs our renderer (--renderer ours)")
+        env["KYTY_GPU_HIDDEN"] = "1"
     if args.renderer == "instrumented":
         env["KYTY_PGO_FILE"] = str(out / "kyty-%p.profraw")
     return env | dict(args.env)

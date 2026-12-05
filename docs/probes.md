@@ -21,6 +21,10 @@ uv run --frozen python -m astrobot_probe ctl stop
 `ctl stop` or the game exits. One session at a time. Work happens inside it: send a command, look at
 its reply and a picture, decide the next one. Restart only to load a changed library.
 
+`--hidden` (our renderer) never shows the window: the fork's `KYTY_GPU_HIDDEN` keeps the SDL window
+unmapped and skips the swapchain present, so frames are rendered and `ctl shot` still captures them,
+with nothing on the screen and no compositor pacing.
+
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
 session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,
 decomp `astrobot-decomp`), so a measurement reaches its scene without menus.
