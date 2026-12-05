@@ -30,22 +30,36 @@ with nothing on the screen and no compositor pacing.
 
 `--render-scale 2/3` renders the game smaller: the render size of each of the game's five
 dynamic-resolution levels is scaled (1920x1080 becomes 1280x720) in the session's copy of the
-executable, from the decomp's `drs_size_*` symbols (`render_scale`). The output stays 3840x2160.
+executable, from the decomp's `drs_size_*` symbols (`render_scale`). The tiled-lighting grid
+(render size / 16 per level) shrinks with it, and the width ratio the game computes between two
+levels reads the scaled widths. The output stays 3840x2160.
 
-Two more mods patch the same copy, each from its decomp symbols, and each refuses an executable
-whose patched constants are not the retail ones:
+More mods patch the same copy, each from its decomp symbols, and each refuses an executable whose
+patched code is not the retail code:
 
 - `--lod-ratio-bias -0.05` and `--lod-level-bias 1` switch on the game's own LOD biases, which the
-  retail game leaves off (`lod_bias`, decomp `docs/notes/lod.md`). The ratio bias is added to every
-  model's screen ratio before its LOD thresholds are compared, floored just above 0; its unit is not
-  yet known, so values are found by measurement. The level bias makes the chosen LOD that many
-  levels coarser, clamped to the coarsest (3), but only in one of the game's two model draw-list jobs.
-- `--shadow-map-size 1024` (or 1536, the smaller sizes of the game's own `DirShadowMapSize`)
-  declares the sun shadow map smaller than 2048; its stage takes the viewport from the texture
-  (`shadow_map`, decomp `docs/notes/shadows.md`). How the lighting shaders address the map is not
-  yet read, so judge it by the shadows in the frames.
+  retail game leaves off (`lod_bias`, decomp `docs/notes/lod.md`). The ratio bias is added to each
+  model's whole-model screen ratio before its LOD thresholds are compared, floored just above 0, in
+  both model draw-list jobs; per-part LODs ignore it. Its unit is not yet known, so values are found
+  by measurement. It also lowers the running maximum ratio the game keeps per model resource, which
+  other code compares with 0.8 (purpose unknown). The level bias makes the chosen LOD that many
+  levels coarser, clamped to the coarsest (3), whole-model and per part, in one of the two jobs.
+- `--shadow-map-size 1024` (or 1536) caps the area's `DirShadowMapSize` wherever the renderer reads
+  it: the three places that bind one of the game's persistent 1024/1536/2048 sun shadow textures,
+  and the size constant the shaders and the caster cull ratio use (`shadows`, decomp
+  `docs/notes/shadows.md`). The stage's viewport follows the bound texture. Shadow draws stay the
+  same in number (raster work only).
+- `--shadow-cascades 2` (or 1) caps the area's `DirShadowCascadeCap` (3 by default). Each sun
+  cascade is one caster culling and draw job, so this removes the farthest cascades' draws, the
+  command-processor work too. How the splits and the lighting change with fewer cascades is not
+  yet read.
+- `--shadow-cull-pixels 4` (1..256) sets the game's `ShadowRatioCullingPixelCount`, which the areas
+  leave at 0 by default: shadow casters smaller than about that many shadow-map texels are culled,
+  in sun and spot shadows. It replaces an area's own value.
 
-The session prints what it stored (`LOD bias: {...}`, `sun shadow map: 2048x2048 -> 1024x1024`).
+How the lighting shaders use the shadow size and cascade count is not read, so judge each shadow
+mod by the shadows in the frames. The session prints what it stored (`LOD bias: {...}`,
+`sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`).
 
 On the Ally, `tools/ally_deploy.py --game <dump>` copies what a session needs and
 `tools/ally_run.py --label L --level LEVEL --route ROUTE -- <serve args>` runs one measured session

@@ -79,6 +79,27 @@ class Executable:
         self.file.seek(self.offset(guest))
         self.file.write(data)
 
+    def expect(self, guest: int, code: bytes, what: str) -> None:
+        """Refuses unless the bytes at `guest` are `code`, the instruction the symbol map describes."""
+        found = self.read(guest, len(code))
+        if found != code:
+            raise SystemExit(f"guest 0x{guest:x} is not {what} ({found.hex(' ')}); "
+                             "not the build the symbol map describes, or already patched")
+
+    def displacement(self, guest: int, at: int) -> int:
+        """The signed disp32 `at` bytes into the instruction at `guest`."""
+        return int.from_bytes(self.read(guest + at, 4), "little", signed=True)
+
+    def set_displacement(self, guest: int, at: int, value: int) -> None:
+        self.write(guest + at, value.to_bytes(4, "little", signed=True))
+
+    def rip_target(self, guest: int, at: int, length: int) -> int:
+        """Guest address a rip-relative operand points at: the disp32 `at` bytes into a `length`-byte instruction."""
+        return guest + length + self.displacement(guest, at)
+
+    def set_rip_target(self, guest: int, at: int, length: int, target: int) -> None:
+        self.set_displacement(guest, at, target - guest - length)
+
     def store_immediate(self, guest: int) -> tuple[int, int]:
         """(guest address, size) of the immediate of the `mov [reg+disp32], imm` at `guest`.
 

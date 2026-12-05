@@ -1,10 +1,17 @@
 """Coarser models: the game's own LOD bias settings, switched on in a copy of its executable.
 
-The render settings object has two LOD biases that the retail game leaves off: a ratio bias added
-to each model's screen ratio before its LOD thresholds are compared (every LOD choice), and a level
-bias added to the chosen LOD level, clamped to 3 (one of the two draw-list jobs). Its constructor
-zeroes them with constant stores; this sets those constants instead (decomp `docs/notes/lod.md`,
-symbols `lod_*_init`).
+The render settings object has two LOD biases that the retail game leaves off; its constructor
+zeroes them with constant stores, and this sets those constants instead (decomp `docs/notes/lod.md`,
+symbols `lod_*_init`). They reach different LOD choices:
+
+- the ratio bias is added to a model's screen ratio in `lod_select`, the whole-model choice of both
+  draw-list jobs, but not to the per-part LOD inlined in `model_lod_job_b`;
+- the level bias is added to the chosen level, clamped to 3, in `model_lod_job_b` only: its
+  whole-model level and each part's level.
+
+The biased ratio is also what both jobs keep as a per-resource running maximum, which other code
+compares with 0.8 (`lod_ratio_max_read`, purpose not yet known), so the ratio bias can change more
+than LOD.
 """
 
 from __future__ import annotations
@@ -23,7 +30,10 @@ MAX_LEVEL = 3
 
 
 def parse_ratio_bias(text: str) -> float:
-    value = f32(float(text))
+    try:
+        value = f32(float(text))
+    except OverflowError:
+        raise ValueError(f"LOD ratio bias {text} does not fit a 32-bit float") from None
     if not math.isfinite(value) or value >= 0:
         raise ValueError(f"LOD ratio bias {text} is not a negative number")
     return value

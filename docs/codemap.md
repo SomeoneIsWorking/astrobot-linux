@@ -9,9 +9,9 @@
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
 - `astrobot_probe/executable.py`: the session copy of the game executable, read and patched at guest addresses from the decomp's symbol map.
-- `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level scaled in a session copy of the executable.
+- `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
 - `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
-- `astrobot_probe/shadow_map.py`: `serve --shadow-map-size`, the sun shadow map declared smaller in a session copy of the executable.
+- `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, the game's sun shadow settings capped in a session copy of the executable.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.

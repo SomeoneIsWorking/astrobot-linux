@@ -38,16 +38,23 @@ game on both machines, and judged by its frames.
 - LOD: the render settings object (`g_gfx_settings`) carries the engine's own `EnableLodRatioBias`,
   `LodRatioBias`, `EnableLodLevelBias`, `LodLevelBias`, zeroed by its constructor and set again only
   by a debug command. `serve --lod-ratio-bias X` / `--lod-level-bias N` set the constructor's
-  constants (decomp `docs/notes/lod.md`). Not yet measured; the ratio's unit is unknown, so the first
-  runs try -0.02, -0.05 and -0.1 in Aerial Garden and look at what pops.
-- Shadows: the sun shadow map is declared 2048x2048x3 with two constants, and the stage's viewport
-  follows the texture. `serve --shadow-map-size 1024|1536` lowers it (decomp `docs/notes/shadows.md`).
-  Shadow draws stay the same in number (this cuts raster work, not command-processor work). Open: how
-  the lighting shaders sample it; the frames decide.
-- Per-area scene parameters (`SceneParameter`, from level data) hold `DirShadowFar`,
-  `DirShadowCascadeCap` (1..3), `DirShadowMapSize` and `ShadowRatioCullingPixelCount`; their readers
-  are not found yet, so they are not levers yet.
-- Foliage: no density or distance setting found. The grass strings (`TallGrassInterval`,
-  `GrassFrequency`) belong to reflected component properties from level data.
-- The render-scale mod rewrites only the size arrays; three switch-based size lookups and the tiled
-  lighting grid arrays keep the full sizes (decomp `docs/notes/drs.md`).
+  constants (decomp `docs/notes/lod.md`). The ratio bias reaches the whole-model LOD of both
+  draw-list jobs but not the per-part LOD of the second; the level bias reaches only the second job,
+  whole model and parts. The ratio bias also lowers a per-resource running maximum ratio that other
+  code compares with 0.8 (not yet known what for). Not yet measured; the ratio's unit is unknown, so
+  the first runs try -0.02, -0.05 and -0.1 in Aerial Garden and look at what pops.
+- Shadow map size: the game keeps 1024, 1536 and 2048 sun shadow textures and binds the one the
+  area's `DirShadowMapSize` picks; the same value is the size constant for the shaders and the
+  caster cull ratio. `serve --shadow-map-size 1024|1536` caps it at all four readers (decomp
+  `docs/notes/shadows.md`). Raster work only; shadow draws stay the same in number.
+- Shadow cascades: `DirShadowCascadeCap` (default 3) is the number of sun shadow caster jobs per
+  frame. `serve --shadow-cascades 2|1` caps it, removing the farthest cascades' draws on both machines.
+- Shadow caster culling: `ShadowRatioCullingPixelCount` (default 0, off) culls casters smaller than
+  that many shadow-map texels. `serve --shadow-cull-pixels N` sets it.
+- `DirShadowFar` and `DepthPrePassMaxDistance` are added into distances with no constant a patch
+  could scale; no lever without new code.
+- Foliage: no density or distance setting found (decomp `docs/notes/foliage.md`). The grass strings
+  (`TallGrassInterval`, `GrassFrequency`) belong to reflected component properties from level data.
+- Render scale: besides the size arrays, `--render-scale` now shrinks the tiled-lighting grid and
+  points the game's level-to-level width ratio at the scaled widths. The three switch-based size
+  lookups have no caller and need nothing (decomp `docs/notes/drs.md`).
