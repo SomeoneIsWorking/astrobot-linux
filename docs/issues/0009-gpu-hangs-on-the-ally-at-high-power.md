@@ -32,3 +32,33 @@ The same failure on this PC (2026-12-05, Fedora, RX 6700 XT): a session in Aeria
 with `ErrorDeviceLost` ("submit side readback failed", game exit 65) after black frames, renderer
 3aa06b16, while three other ports were using the GPU. So the hangs are not Ally-only nor tied to
 its power; the cause is still open.
+
+2026-12-05 22:31:47, this PC: a hang with FSR frame generation on (`ASTROHYBRID_FSRFG=1`), Aerial
+Garden, fullscreen 3840x2160 FIFO, session `scratch/runs/20261205-223117-session`. The renderer was
+built from the tree of KytyPS5 `feat/fsr-linux` c62978b6 (the FG review fixes; its version string reads
+`d808e8f-dirty` because they were committed after the build). The upscaler was not in it. The same
+binary ran two sessions clean just before this one (FG on, about 3 min each). The FG context was
+created at frame ~1326, the frame rate came back (38 fps at 1368), and the GPU stopped at frame 1370,
+about 40 frames into generation. No FSR descriptor failure or FSR error was logged. Kernel and game:
+
+    kernel: amdgpu: ring gfx_0.0.0 timeout, signaled seq=4985272, emitted seq=4985274
+    kernel: amdgpu:  Process AstroBot-NonRT- pid 153112 thread AstroBot-NonRT- pid 153178
+    kernel: amdgpu: Ring gfx_0.0.0 reset succeeded
+    kernel: amdgpu: [drm] device wedged, but no recovery needed
+    radv/amdgpu: The CS has been cancelled because the context is lost. This context is innocent.
+    vkQueueSubmit batch entry 1/3 failed: ErrorDeviceLost (-4), tick=21131 debug_op=2 debug_submit=9430 args=1792,1024,0,1,0x0
+    vkQueueSubmit batch entry 2/3 failed: ErrorDeviceLost (-4), tick=21132 debug_op=2 debug_submit=9430 args=1792,3,0,1,0x0
+    vkQueueSubmit batch entry 3/3 failed: ErrorDeviceLost (-4), tick=21133 debug_op=1 debug_submit=9430 args=256,411,0,1,0x0
+    Fatal Error: Not implemented (result != vk::Result::eSuccess) in queueSubmission.cpp:474
+
+The failed batch is the guest's next submit, the first to see the loss, not the work that hung.
+radv calls this process's context innocent while the kernel names this process. That fits a second
+amdgpu context in the process, or a ring reset that marks no context guilty. It was not settled.
+Breadcrumbs and fault diagnostics were off (`KYTY_DEVICE_FAULT_DIAGNOSTICS=0`). The devcoredump is
+root-only and was not saved. A static read of the FG path found no write to an image the GPU may
+still use: input copies are never freed, the presenter's FG records under `present_mutex`, and the
+scale pipeline waits for both output pairs. After the hang, rendering on this PC stays wrong until a
+reboot (issue 0011).
+
+Next: the next FG session on this PC runs with `KYTY_DEVICE_FAULT_DIAGNOSTICS=1` and
+`KYTY_GPU_BREADCRUMBS`, so a hang names the packet and command buffer the ring stopped on.
