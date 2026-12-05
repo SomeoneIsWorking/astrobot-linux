@@ -10,7 +10,9 @@ capture.json, done, the session's CpCapture/CpGaps lines (game-lines.txt) and, w
 fails, the game log's last 400 lines (game-tail.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
-under the game lock (no game runs beside a replay), each into <capture>/replay-<feed>-<n>/ (frames.csv, replay.json, log.txt).
+under the game lock (no game runs beside a replay), each into <capture>/replay-<feed>-<n>/ (frames.csv,
+replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
+capture compiles its pipelines; later ones start warm).
 
 compare: one table of per-frame command-processor cost, game against replays: draws per frame,
 commit and busy time per draw, user-space instructions per draw (GPU thread), DrawPrep head waits
@@ -127,11 +129,15 @@ def replay(args) -> int:
             shutil.rmtree(out)
         out.mkdir()
         command = [str(binary), str(directory), "--out", str(out), "--feed", args.feed]
+        # The renderer's pipeline and program caches (_PipelineCache/) live beside the capture, so
+        # every replay after the first starts warm.
+        cache = directory / "replay-cache"
+        cache.mkdir(exist_ok=True)
         with (out / "log.txt").open("w") as log, game_lock.held():
-            result = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=cache, stdout=log, stderr=subprocess.STDOUT)
         summary = [line for line in (out / "log.txt").read_text(errors="replace").splitlines()
                    if line.startswith("kyty_cp_replay:")]
-        print(f"{out.name}: exit {result.returncode}: {summary[-1] if summary else 'see log.txt'}")
+        print(f"{out.name}: exit {result.returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
         status |= result.returncode
     return status
 
