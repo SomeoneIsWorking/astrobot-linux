@@ -58,3 +58,22 @@ game on both machines, and judged by its frames.
 - Render scale: besides the size arrays, `--render-scale` now shrinks the tiled-lighting grid and
   points the game's level-to-level width ratio at the scaled widths. The three switch-based size
   lookups have no caller and need nothing (decomp `docs/notes/drs.md`).
+
+## Measured on the Ally (2026-12-05)
+
+Aerial Garden, 30 W, `routes/level-quick.json`, renderer at KytyPS5 3aa06b16, fps p50 (two runs where given):
+
+| mods | fps |
+|---|---|
+| none | 12.1, 12.1 |
+| `--shadow-cascades 2` | 13.0, 12.8 |
+| `--shadow-cascades 1` | 12.9 |
+| `--shadow-map-size 1024` | 12.9, 12.7 |
+| `--lod-level-bias 1` | 13.0, 13.0 |
+| `--render-scale 2/3` | 13.3 |
+| `--shadow-cascades 2 --shadow-map-size 1024 --lod-level-bias 1` | 13.4 |
+
+Each lever gives 5-7 %, together 11 %; frames look the same in this flying section (few
+shadows on screen). The Ally stays GPU-bound near 13 fps, so most of its frame is elsewhere
+(G-buffer and compute, issue 0005). On this PC the levers' effect on draws and CP instructions
+is still to be measured.

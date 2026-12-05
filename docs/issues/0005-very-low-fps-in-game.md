@@ -202,3 +202,10 @@ The same pass's two command-processor cuts (certificate sums skipped without a p
 draw-run continuation reads its rendering state in place) are exact but under 1 % of the CP
 thread by estimate; on this PC the quick route's spread (112-158 M instructions per present over
 two intervals) is far wider, so no change is claimed for them.
+
+Pass 2 (KytyPS5 3aa06b16): the retry has its own switch (`KYTY_MOVREL_RETRY`), V_MOVRELS chains on
+one M0 share one tree (`KYTY_MOVREL_SHARED_TREE`), `ASTROHYBRID_SHADER_DUMP=all` dumps every
+shader. Corpus of the 294 Aerial Garden shaders (fork `tools/shader-corpus`): 287 valid both
+ways, 2 fail both ways (`cs_402d969c39588a75`, `vs_0f31fd3fb496638f`, pre-existing), 79 change,
+none worse; three more foliage vertex shaders lose 22-51 spilled SGPRs (inverse throughput
+-17 to -22 %). On the Ally the shared tree measures 12.1 / 12.1 fps on, 12.0 / 12.4 off: no change.
