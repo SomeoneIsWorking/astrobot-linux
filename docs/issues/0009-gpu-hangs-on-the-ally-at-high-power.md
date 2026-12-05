@@ -27,3 +27,8 @@ are not tied to game mode. `tools/measure.py` now counts ring timeouts in every 
 
 Next: keep the coredump of the next hang and read which command buffer and packet the gfx ring
 stopped on.
+
+The same failure on this PC (2026-12-05, Fedora, RX 6700 XT): a session in Aerial Garden died
+with `ErrorDeviceLost` ("submit side readback failed", game exit 65) after black frames, renderer
+3aa06b16, while three other ports were using the GPU. So the hangs are not Ally-only nor tied to
+its power; the cause is still open.

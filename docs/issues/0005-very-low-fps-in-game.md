@@ -223,3 +223,11 @@ renderer tile/detile round trips and other emulator segments 9.5 ms (12 %); shad
 full-screen RGBA16F 4.3 ms; depth prepass 3.6 ms. ~15 M primitives, ~170-180 render passes,
 ~800 barrier calls, 61-82 queue submits per frame. PC: serial CP commit 69 % of the CP thread.
 Tuning branches per top cost are in progress; a foliage density mod is being traced (plan 0007).
+
+The PC's CP bound, profiled (2026-12-05, fork `docs/CP-PARALLEL-COMMIT.md`): the release preset
+already runs a sequencer (`KYTY_CP_SEQ`), DrawPrep workers, the resolver (every cache decision per
+draw, in guest order) and a recorder (`KYTY_CP_RECORDER`, Vulkan replay and submit). The resolver
+is the bound (~80 % busy, commit 74.5 %); the recorder waits 38 % of the time and the sequencer
+77 %. Parallel Vulkan recording cannot help until the resolver's per-draw cost drops below the
+recorder's. Levers: per-draw cuts in the resolver (pass 3), its cache decisions made
+speculatively on the DrawPrep workers and checked at commit, and fewer draws (mods).
