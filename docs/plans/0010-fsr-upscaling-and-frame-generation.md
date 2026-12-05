@@ -161,3 +161,7 @@ the same kind of artefacts.
 the rendered rate as HUD-less frame generation does in those games. Interpolating the whole
 composited frame (ours, and lsfg-vk) meets it; the ghosting it causes on the coin counter is a
 lesser artefact, and the HUD-layer work above is a quality improvement, not a requirement.
+
+> Yea I don't care about that coin-counter ghosting which I didn't notice
+
+(the user, same day). The HUD-layer work is dropped, not parked.
