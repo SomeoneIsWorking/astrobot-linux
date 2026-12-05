@@ -1,5 +1,6 @@
 [
  {"wait_log": "StartLevel aerial_garden", "timeout_s": 300},
+ {"wait_log": "Level has started: underwater_aerial_garden", "timeout_s": 300},
  {"wait_reads": 900},
  {"measure": "level", "frames": 300},
  {"screenshot": "quick-end"}

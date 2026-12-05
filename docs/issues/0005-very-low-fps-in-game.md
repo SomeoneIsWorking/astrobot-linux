@@ -279,13 +279,10 @@ Not landed, kept on the fork as branches (2026-12-05): `opt/foliage-vertex-trans
 compute as kyty_gpu does); the GPU-side shader passes showed no game gain.
 
 Three tracks closed without a gain (2026-12-05, after the PC reboot):
-- Grass density (`serve --grass-density`, branch opt/grass-density, not landed): thinning the grass
-  display lists by a position hash works and looks right (1/2 visibly sparser, canopies kept), but
-  CP instructions were not monotonic in the density (1/2 saved less than 2/3), so no gain was
-  resolved. Not exact yet: the thinning dereferences an item's mesh without the guest's null check,
-  tells grass from canopies by a chosen 16,384-index cap instead of what the game uses, and compacts
-  game-owned lists in place without proof that nothing keeps item indices. The run-time trace of the
-  grass call sites is in the decomp (`docs/notes/foliage.md`). Draw counts per arm were never taken.
+- Grass density (`serve --grass-density`, branch opt/grass-density, not landed): leaves grass parts
+  out where the game takes each part's material in every grass pass, keeps canopy materials by an
+  exempt list, and counts parts per pass per present (plan 0007). Thinning instances barely moves
+  CP-thread cost, which follows draws (plan 0007); the batch reads GPU busy and fps.
 - Exact tiler round trips (opt/tiler-exact): inside the spread (27-30 fps every arm).
 - Resolver offload (opt/resolver-offload): on Linux the DrawPrep workers inherited the CP's reserved
   core (a thread inherits its creator's mask); in the game the placement monitor re-pins them within

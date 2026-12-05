@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, lod_bias, memory, render_scale, shadows
+from . import capture, grass_density, lod_bias, memory, render_scale, shadows
 from . import config as game_config
 from . import game_lock, gpu_health
 from .game import GameRun, running_games
@@ -89,6 +89,10 @@ def add_serve(sub) -> None:
     run.add_argument("--no-grass-shadow", action="store_true",
                      help="leave out the grass caster passes of every sun shadow cascade (OpaqueGrassShadow, "
                      "TransparentGrassShadow) in a session copy of the executable: grass casts no sun shadow")
+    run.add_argument("--grass-density", type=grass_density.parse_density, metavar="FRACTION",
+                     help="draw this share of the grass objects, e.g. 1/2 or 2/3, in a session copy of the "
+                     "executable: every grass pass, shadows included, leaves out the same objects each frame; "
+                     "measure steps report grass items listed per present (1 counts without thinning)")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -255,7 +259,8 @@ def run_serve_locked(args) -> int:
     if args.level:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
-    mods = (args.render_scale, args.shadow_map_size, args.shadow_cascades, args.shadow_cull_pixels)
+    mods = (args.render_scale, args.shadow_map_size, args.shadow_cascades, args.shadow_cull_pixels,
+            args.grass_density)
     if lod or args.no_grass_shadow or any(mod is not None for mod in mods):
         overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
@@ -278,9 +283,14 @@ def run_serve_locked(args) -> int:
         print(f"ShadowRatioCullingPixelCount: {args.shadow_cull_pixels}", flush=True)
     if args.no_grass_shadow:
         print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
+    counters = None
+    if args.grass_density is not None:
+        counters = grass_density.thin_grass(executable, args.grass_density)
+        print(f"grass density {args.grass_density}: counters at guest 0x{counters:x}", flush=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
-    session = Session(game, StepRunner(game, pad, out), out)
+    grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
+    session = Session(game, StepRunner(game, pad, out, grass), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
         print(f"serving {out}", flush=True)

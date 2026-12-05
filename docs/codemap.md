@@ -12,6 +12,8 @@
 - `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
 - `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
 - `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, `--no-grass-shadow`, the game's sun shadow settings capped and its grass caster passes left out in a session copy of the executable.
+- `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.
+- `tools/grass_materials.py` (with `grass_materials_gdb.py`): a running level's grass-bucket materials, ids and object sizes, to classify canopies.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.

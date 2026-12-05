@@ -61,9 +61,28 @@ patched code is not the retail code:
   each is one pass job block where the renderer makes its shadow jobs, and the patch jumps over it
   (decomp `docs/notes/foliage.md`). Grass casts no sun shadow; its G-buffer draws are unchanged.
 
+- `--grass-density 1/2` (any share in (0, 1]) draws that share of the grass objects. Where the
+  game builds each pass's display list (`display_list_build`) it takes each part's material binding
+  from the model instance before listing it; code appended after the game's (`grass_density`,
+  `grass_density.s`; the code segment grows into the zero gap the relink leaves before the next
+  segment) leaves out a part of a grass pass (`OpaqueGrass`, `GrassZPrepass`,
+  `AlphaToCoverageGrass`, `TransparentGrass`, and the sun cascades' `OpaqueGrassShadow` and
+  `TransparentGrassShadow`) whose model instance hashes at or above the share, the way the game
+  leaves out a part its filter rejects (decomp `docs/notes/foliage.md`). The same objects are left
+  out of every pass and every frame of a run; which ones changes between runs. Tree canopies drawn
+  with grass materials are kept by material id (`grass_density.CANOPY_MATERIALS`; find a level's with
+  `tools/grass_materials.py`, below). The same code counts each item appended to a grass pass's list,
+  each part left out and each part kept as a canopy, in memory added after the last writable
+  segment; `measure` steps report them as `[grass] <label>: <pass> listed N dropped M exempt E per
+  present`. `--grass-density 1` only counts.
+- `tools/grass_materials.py` attaches gdb to the running game for a few frames and prints the grass
+  passes' materials: name, material id, passes, objects, parts and the largest object half-extent.
+  Run it without `--grass-density` where a level's trees are in view; canopy rows (tree names or
+  sizes of metres) go into `CANOPY_MATERIALS` when no grass name shares their id.
+
 How the lighting shaders use the shadow size and cascade count is not read, so judge each shadow
 mod by the shadows in the frames. The session prints what it stored (`LOD bias: {...}`,
-`sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`, `grass sun shadow passes skipped: [...]`).
+`sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`, `grass sun shadow passes skipped: [...]`, `grass density 1/2: counters at guest 0x...`).
 
 Measurements run on the Ally, which is reserved for them (plan 0006): `tools/ally_deploy.py --game
 <dump>` puts the install and game files there once, and `tools/measure.py` measures arms of a change:
@@ -88,7 +107,9 @@ copied, each run's session folder and, on the Ally, the batch checkout are remov
 it warns, and notes in `batch.txt`, when the machine's GPU had a ring reset since boot (issue 0011), as
 `serve` itself warns; such a run is checked against a known-good one before it is trusted. `--on pc` runs the same on
 this PC.
-`routes/level-quick.json` is the default route.
+`routes/level-quick.json` is the default route. It waits for the game's `Level has started:
+underwater_aerial_garden` line before the intro's 900 reads: on a slow run the intro flight was still
+showing 900 reads after `StartLevel`, so the window measured the intro, not the path.
 
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
 session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,

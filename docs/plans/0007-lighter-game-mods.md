@@ -104,10 +104,13 @@ Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
   shadow cascade `OpaqueGrassShadow` twice and `TransparentGrassShadow`), one render pass job each.
 - `serve --no-grass-shadow` leaves the three grass caster passes out of every sun cascade.
   Not yet measured: both Ally batches failed on issue 0010 item 8.
-- Density: every instanced draw reads its instance through an index list (`vs_a93d` loads
-  `indices[instance_id]` first). Thinning grass needs new code where a grass bucket's instanced draw
-  is issued (draw `ceil(n/k)` instances with a stride-k index list); that executor is reached through
-  virtual calls and is not yet traced, so there is no density option yet.
+- Density: `serve --grass-density 1/2` (any share) leaves grass objects out where the game builds
+  each grass pass's display list, shadows included, keyed by the model instance so every pass and
+  frame of a run agree, and counts the items each grass pass lists (`docs/probes.md`; decomp
+  `opt/grass-density-2`, `docs/notes/foliage.md`). The game files tree canopies drawn with a grass
+  material in the same buckets and nothing in its data tells them apart: in the first 2/3 run
+  (2026-12-05, PC) the canopies of the big tree right of the path and of a far-left tree were gone,
+  leaving bare trunks; canopy materials are now kept by an exempt list (below).
 - Distance: the grass G-buffer jobs carry their own cull ratio (0.001, shared constant), but what it is
   compared with is not traced, so there is no distance option either.
 
@@ -126,3 +129,33 @@ thinning removed them. The user chose an exempt list of the tree material varian
 > I don't like that idea, 3 sounds better
 
 Thinning skips instances whose material is on the list; each level's tree variants are checked.
+
+`--grass-density`, second batch (2026-12-05, this PC, `tools/measure.py --on pc --batch
+grass-density-2`, arms base, 2/3, 1/2, every arm with the counters): stopped after three runs by a GPU
+ring reset at 22:31:47 (issue 0011); not a result. Base run 1 swapped 2.6 GB and its fixed route
+ended on the level intro, not on the path, so there is no valid base. 2/3 run 1 (before the reset):
+33.4 fps, 136.6 M CP instructions per present, GPU busy 80 %, 1,270 G-buffer grass items listed per
+present (base run 1, on the intro view: 2,153). 1/2 run 1 spans the reset: 925 items. To rerun after
+the reboot, with a route that waits for the path.
+
+Built (2026-12-05, statically; decomp `opt/grass-density-2`, `docs/notes/foliage.md`): after its
+instance cull, `display_list_build` takes each part's material binding from the model instance
+(`display_list_build_part_binding`); the thinning moved there, so a part is left out the way the game
+leaves out a part whose binding its filter rejects, unless the binding's material id (`+0x10`) is in
+`grass_density.CANOPY_MATERIALS`. Aerial Garden's list holds `AA_AA_JsA_Grass1` (0x40163594b8e5442f,
+the big tree right of the first path, the one canopy in the capture's grass lists). The far-left tree
+whose canopy also went at 2/3 is not a large model in the capture; `tools/grass_materials.py`, run in
+a session where it is in view, names its material. A material id can be shared by several names
+(`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` share one), so an id goes on the list only when every
+name sharing it is a canopy. Other levels: run `tools/grass_materials.py` at each level's tree-heavy
+spot, classify its rows by name and size, and add the canopy ids. The counters add, per pass, the
+parts kept as exempt, so a run shows the list matching.
+
+Why 2/3 and 1/2 cost the same CP instructions (136.6 M and 137.1 M) though G-buffer grass items fell
+from 1,270 to 925 per present: items are not draws. Each item has its own binding, but the walk merges
+consecutive items of one mesh into an instanced draw, about 2.4 per draw at this spot, and the
+CP thread's cost goes with draws. The renderer's DrawPrep count, all draws of the frame, was 1.72 M
+and 1.64 M per 10 s, about 5,160 and 4,940 per present: 1/2 removed about 220 draws per present
+beyond 2/3, 4 % of the frame, inside one unrepeated run's noise (d12-1 also spans the GPU reset).
+Thinning saves CP time only where it empties whole draws; its saving is on the GPU side (fewer
+instances shaded), so the batch reads GPU busy and fps against a valid base.

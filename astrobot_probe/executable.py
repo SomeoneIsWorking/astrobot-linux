@@ -17,6 +17,10 @@ REPO = Path(__file__).resolve().parent.parent
 SYMBOLS = REPO / "external" / "astrobot-decomp" / "symbols" / "eboot.csv"
 RELINK_OFFSET = 0x400000
 PT_LOAD = 1
+PF_X = 1
+PF_W = 2
+DATA_ALIGN = 64
+CODE_ALIGN = 16
 
 
 def symbols(pattern: re.Pattern[str], path: Path = SYMBOLS) -> list[tuple[int, re.Match[str]]]:
@@ -33,8 +37,9 @@ def symbol(name: str, path: Path = SYMBOLS) -> int:
     return symbols(re.compile(re.escape(name)), path)[0][0]
 
 
-def load_segments(file: BinaryIO) -> list[tuple[int, int, int]]:
-    """(file offset, address, file size) of each PT_LOAD of a 64-bit little-endian ELF."""
+def program_headers(file: BinaryIO) -> list[tuple[int, tuple[int, ...]]]:
+    """(file offset of the entry, (type, flags, offset, address, physical address, file size, memory size))
+    of each program header of a 64-bit little-endian ELF."""
     file.seek(0)
     header = file.read(0x40)
     if header[:4] != b"\x7fELF" or header[4] != 2 or header[5] != 1:
@@ -43,12 +48,13 @@ def load_segments(file: BinaryIO) -> list[tuple[int, int, int]]:
     phentsize, phnum = struct.unpack_from("<HH", header, 0x36)
     file.seek(phoff)
     table = file.read(phentsize * phnum)
-    segments = []
-    for index in range(phnum):
-        kind, _, offset, address, _, size = struct.unpack_from("<IIQQQQ", table, index * phentsize)
-        if kind == PT_LOAD:
-            segments.append((offset, address, size))
-    return segments
+    return [(phoff + index * phentsize, struct.unpack_from("<IIQQQQQ", table, index * phentsize))
+            for index in range(phnum)]
+
+
+def load_segments(file: BinaryIO) -> list[tuple[int, int, int]]:
+    """(file offset, address, file size) of each PT_LOAD of a 64-bit little-endian ELF."""
+    return [(entry[2], entry[3], entry[5]) for _, entry in program_headers(file) if entry[0] == PT_LOAD]
 
 
 class Executable:
@@ -85,6 +91,57 @@ class Executable:
         if found != code:
             raise SystemExit(f"guest 0x{guest:x} is not {what} ({found.hex(' ')}); "
                              "not the build the symbol map describes, or already patched")
+
+    def append_code(self, code: bytes) -> int:
+        """Puts `code` right after the game's code segment, which grows over it; returns its guest address.
+
+        The space is the zero-filled gap the relink leaves between the code segment and the next
+        segment, in the file and in memory alike; refuses if it is not free.
+        """
+        headers = program_headers(self.file)
+        loads = sorted((entry for entry in headers if entry[1][0] == PT_LOAD), key=lambda entry: entry[1][3])
+        for index, (at, (kind, flags, offset, address, physical, size, memory)) in enumerate(loads):
+            if not flags & PF_X or address != RELINK_OFFSET:
+                continue
+            start = -(-(address + size) // CODE_ALIGN) * CODE_ALIGN
+            end = start + len(code)
+            following = loads[index + 1][1] if index + 1 < len(loads) else None
+            if memory != size or following is None or end > following[3] or offset + end - address > following[2]:
+                raise SystemExit(f"no room for {len(code)} bytes after the code segment")
+            self.file.seek(offset + size)
+            if self.file.read(end - address - size).strip(b"\0"):
+                raise SystemExit("the space after the code segment is not free; already patched?")
+            self.file.seek(offset + start - address)
+            self.file.write(code)
+            grown = end - address
+            self.file.seek(at)
+            self.file.write(struct.pack("<IIQQQQQ", kind, flags, offset, address, physical, grown, grown))
+            self.segments = load_segments(self.file)
+            return start - RELINK_OFFSET
+        raise SystemExit("no executable segment at the relink base")
+
+    def append_data(self, size: int) -> int:
+        """Zero-filled writable memory after the last writable segment, which grows over it; its guest address.
+
+        The memory comes from the segment's zero fill, inside the page gap before the next segment;
+        refuses if the gap is too small.
+        """
+        headers = program_headers(self.file)
+        loads = sorted((entry for entry in headers if entry[1][0] == PT_LOAD), key=lambda entry: entry[1][3])
+        writable = [index for index, (_, entry) in enumerate(loads) if entry[1] & PF_W]
+        if not writable:
+            raise SystemExit("no writable segment")
+        index = writable[-1]
+        at, (kind, flags, offset, address, physical, size_in_file, memory) = loads[index]
+        start = -(-(address + memory) // DATA_ALIGN) * DATA_ALIGN
+        limit = loads[index + 1][1][3] if index + 1 < len(loads) else None
+        if limit is None or start + size > limit:
+            raise SystemExit(f"no room for {size} bytes after the last writable segment")
+        self.file.seek(at)
+        self.file.write(struct.pack("<IIQQQQQ", kind, flags, offset, address, physical, size_in_file,
+                                    start + size - address))
+        self.segments = load_segments(self.file)
+        return start - RELINK_OFFSET
 
     def displacement(self, guest: int, at: int) -> int:
         """The signed disp32 `at` bytes into the instruction at `guest`."""
