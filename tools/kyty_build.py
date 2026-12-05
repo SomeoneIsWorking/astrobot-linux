@@ -23,7 +23,8 @@ localhost/kyty-build:f45), under the Ally's heavy-job lock (~/agents/.heavy.lock
 overlaps a measurement run; the built kyty_gpu.so (or each --target) is copied back into the local
 build directory. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
 
-A checkout with the FidelityFX SDK (FSR) builds its shaders with the DXC release the SDK pins, which
+A checkout with the FidelityFX SDK (FSR) gets that submodule checked out sparse (the folders the build
+uses) when it is missing, and builds its shaders with the DXC release the SDK pins, which
 tools/dxc.py installs under ~/dev on first use (official archive, checked sha256).
 
 Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development files
@@ -53,8 +54,10 @@ PROFILE = REPO / "env-assets" / "pgo" / "kyty_gpu.profdata"
 LOCK = REPO / "build" / ".build.lock"
 SUBMODULES = ["SDL3", "magic_enum", "xxHash", "Vulkan-Headers", "SPIRV-Tools", "SPIRV-Headers",
               "VulkanMemoryAllocator", "fmt", "tracy", "spdlog", "LibAtrac9", "nlohmann_json", "imgui"]
-# Checked only where the checkout's .gitmodules has them.
-OPTIONAL_SUBMODULES = ["FidelityFX-SDK"]
+# The FidelityFX SDK's folders the renderer builds from (its samples and media are left out).
+SDK = "3rdparty/FidelityFX-SDK"
+SDK_PATHS = ["Kits/FidelityFX/api", "Kits/FidelityFX/backend/vk", "Kits/FidelityFX/framegeneration",
+             "Kits/FidelityFX/linux", "Kits/FidelityFX/upscalers"]
 # Zen 2 and later (this PC's Zen 3, the Ally's Zen 4); upstream keeps it out of the codegen version.
 MARCH = "x86-64-v3"
 
@@ -81,14 +84,35 @@ def configure(source: Path, build: Path, options: list[str]) -> None:
     check_tools("clang", "clang++", "ninja", "cmake", "pkg-config")
     if subprocess.run(["pkg-config", "--exists", "libavcodec"]).returncode != 0:
         raise SystemExit("FFmpeg development files are missing (Fedora: sudo dnf install ffmpeg-free-devel)")
-    gitmodules = (source / ".gitmodules").read_text() if (source / ".gitmodules").is_file() else ""
-    wanted = SUBMODULES + [name for name in OPTIONAL_SUBMODULES if f"3rdparty/{name}" in gitmodules]
-    missing = [name for name in wanted
+    missing = [name for name in SUBMODULES
                if not (source / "3rdparty" / name).is_dir() or not any((source / "3rdparty" / name).iterdir())]
     if missing:
         raise SystemExit(f"KytyPS5 submodules are missing: git -C {source} submodule update --init "
                          "--depth 1 " + " ".join(f"3rdparty/{name}" for name in missing))
     subprocess.run(configure_command(source, build, options), check=True)
+
+
+def checkout_sdk(source: Path) -> None:
+    """Checks out the fork's FidelityFX SDK submodule at its pinned commit, sparse (SDK_PATHS), when the
+    fork has it and it is not checked out yet."""
+    folder = source / SDK
+    if f"path = {SDK}" not in ((source / ".gitmodules").read_text() if (source / ".gitmodules").is_file() else ""):
+        return
+    if folder.is_dir() and any(folder.iterdir()):
+        return
+    git = ["git", "-C", str(source)]
+    url = subprocess.run([*git, "config", "-f", ".gitmodules", f"submodule.{SDK}.url"], check=True,
+                         capture_output=True, text=True).stdout.strip()
+    commit = subprocess.run([*git, "ls-tree", "HEAD", SDK], check=True, capture_output=True,
+                            text=True).stdout.split()[2]
+    print(f"checking out {SDK} at {commit[:12]} (sparse)", flush=True)
+    if folder.is_dir():
+        folder.rmdir()
+    subprocess.run(["git", "clone", "--filter=blob:none", "--no-checkout", url, str(folder)], check=True)
+    subprocess.run(["git", "-C", str(folder), "sparse-checkout", "set", "--cone", *SDK_PATHS], check=True)
+    subprocess.run(["git", "-C", str(folder), "checkout", "--quiet", commit], check=True)
+    subprocess.run([*git, "submodule", "init", SDK], check=True)
+    subprocess.run([*git, "submodule", "absorbgitdirs", SDK], check=True)
 
 
 def configure_command(source: Path, build: Path, options: list[str]) -> list[str]:
@@ -104,6 +128,7 @@ def configure_command(source: Path, build: Path, options: list[str]) -> list[str
 
 def build(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
     with build_lock():
+        checkout_sdk(source)
         pin = dxc.pinned(source)
         if pin is not None:
             options = [*options, f"-DFFX_DXC={dxc.install(pin)}"]
@@ -131,6 +156,7 @@ def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, 
     """Syncs the source to the Ally, builds there in the toolchain container, copies the outputs back."""
     root = f"{ALLY_BUILDS}/{source.name}"
     subprocess.run(["ssh", ALLY, "mkdir", "-p", f"{root}/src"], check=True)
+    checkout_sdk(source)
     subprocess.run(["rsync", "-a", "--delete", "--exclude", ".git", f"{source}/", f"{ALLY}:{root}/src/"], check=True)
     pin = dxc.pinned(source)
     if pin is not None:
