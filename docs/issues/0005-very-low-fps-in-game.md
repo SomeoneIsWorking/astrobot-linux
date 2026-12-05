@@ -209,3 +209,8 @@ shader. Corpus of the 294 Aerial Garden shaders (fork `tools/shader-corpus`): 28
 ways, 2 fail both ways (`cs_402d969c39588a75`, `vs_0f31fd3fb496638f`, pre-existing), 79 change,
 none worse; three more foliage vertex shaders lose 22-51 spilled SGPRs (inverse throughput
 -17 to -22 %). On the Ally the shared tree measures 12.1 / 12.1 fps on, 12.0 / 12.4 off: no change.
+
+The user, 2026-12-05 (Fedora), on the gains so far (Ally 11 -> 12-14 fps): "Good work but too
+little, can't you identify the biggest performance impacts and tune them?" Next pass: a fresh
+whole-frame breakdown on the Ally (GPU op profile) and the PC (CP), ranked by measured share, and
+one tuning branch per top cost, each measured on the Ally with `tools/measure.py`.
