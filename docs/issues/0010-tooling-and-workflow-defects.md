@@ -1,0 +1,35 @@
+---
+id: 0010
+title: Tooling and workflow defects found during the optimization passes
+status: open
+created: 2026-12-05
+---
+
+The user (2026-12-05, Fedora), after measurements were postponed because Fedora was loaded:
+
+> "Machine was too loaded" dude I reserved the Ally for you just for this reason
+
+and then:
+
+> Fix your tooling and other workflow defects too
+
+Defects, each to be fixed in the tracked tools:
+
+1. Measurements waited on a loaded Fedora. Game measurements belong on the Ally; the tools must
+   make that the easy path.
+2. A/B batches were ad-hoc shell loops in the session (zsh did not split `$args`, so four runs never
+   started), renderer variants were swapped by copying `kyty_gpu.so` files by hand on the Ally, and
+   results were scraped from the route JSON with grep. `tools/ally_run.py` should take several arms
+   (serve arguments, renderer file) and repeats, run them in order, and print one table with the
+   fps, CP instructions per present and the run-to-run spread, plus where each run's picture is.
+3. Getting a new renderer or probe change to the Ally needed the full `tools/ally_deploy.py` or a
+   hand `scp`/`rsync`; a quick path for the probe, routes and renderer is missing.
+4. The PC measuring helper (`measure-pair.sh`) and `ctl` wrapper lived untracked in a session
+   folder, in shell.
+5. Parallel agents each mirrored `tools/kyty_build.py`'s configure by hand for their worktrees and
+   ran several large builds at once on 15 GB, until other sessions ran out of memory.
+   `tools/kyty_build.py` should build any worktree into its own build dir and hold a build lock so
+   one build runs at a time.
+6. The quick route measured a 60 fps (vsync-capped) stretch on the PC over two intervals; the route
+   for short checks has to land in the busy part of the level.
+7. A port worktree that holds submodules could not be removed with `git worktree remove`.
