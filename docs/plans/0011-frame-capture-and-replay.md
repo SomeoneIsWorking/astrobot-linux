@@ -1,7 +1,7 @@
 ---
 id: 0011
 title: Capture real frames and replay them through the renderer on demand
-status: planned
+status: in progress
 created: 2026-12-05
 ---
 
@@ -247,9 +247,55 @@ Capture feed, three replays after the fixes, 8 warm-up frames skipped:
   (`delta_stats.py`, a throwaway) found 58% of the delta bytes (4.8 GiB) rewrite a page with
   the bytes it already held; 3.5 GiB (119 MiB/frame) change.
 
-Remaining (head waits): a delta format that carries changed pages' bytes and only the
-addresses of rewritten-but-unchanged pages (the replay still writes one byte per such page, so
-the renderer's tracking sees the same writes), each delta its own zstd frame with an index so
-several threads decode ahead of the feed, then a new capture and the head-wait comparison. The
-capture's own cost falls with it (52 ms per delta), which also brings the game's window closer
-to its frames before it.
+Delta format change (2026-12-06, coordinator: "Go with the delta format change and one
+re-capture, then compare head waits"):
+- events.zst is one zstd frame per submission with events.idx of frame offsets; four threads
+  decode up to 16 frames ahead of the feed. A delta carries the bytes of pages whose XXH3 differs
+  from what the capture last recorded, and only the addresses of pages rewritten unchanged
+  (`Touch`; the replay writes one byte of each with its own value). Capture `aerial-4`: 3.6 GiB
+  changed and 1.28 M rewritten-unchanged pages over 241 deltas, events 600 MiB on disk (was
+  2.9 GiB for `aerial-1`), 32 ms per delta in the game (was 52).
+- The faster feed exposed a stall at delta 88 in every v3 capture: a queue waits for 1 at a label
+  the command processor writes; the game's CPU resets it to 0 in delta 86 and the command
+  processor writes 1 after that delta. The replay's command processor completed that write before
+  delta 86 was applied, and the delta's 0 overwrote it (shown from aerial-4's deltas: the CP writes
+  of value 1 at 0x400202d40 in intervals 88 and 89, the Data of 0 at 86, no CPU write of 1).
+  `Replayer::WriteRun` now leaves bytes covered by the next 8 intervals' command-processor writes
+  when they already hold that write's value (31.9 KB over the capture). Two earlier guesses
+  (wait answers, counting in-flight submissions) did not end the stall and were reverted.
+- A failed feed now ends the replay with its results written (it hung in renderer shutdown with
+  a queue suspended), and `cp_replay.py replay` kills a replay after `--timeout-s`.
+
+Capture feed, three replays of `aerial-4`, 8 warm-up frames skipped:
+
+| metric | game before | game window | replay 0 | replay 1 | replay 2 |
+|---|---|---|---|---|---|
+| draws/f | 5218 [5101-5745] | 4998 [4964-5010] | 4974 [4944-5001] | 4974 | 4974 |
+| wall ms/f | 33.3 [31.8-35.2] | 270 [268-274] | 79 [71-130] | 77 [70-111] | 86 [72-140] |
+| commit us/draw | 4.48 [4.35-4.63] | 5.59 [4.98-5.86] | 5.48 [5.03-5.89] | 7.54 [6.80-7.95] | 5.39 [5.21-5.80] |
+| instr/draw | 34.2k [33.1-34.6k] | 34.2k [34.1-34.3k] | 34.7k [34.3-35.4k] | 34.7k [34.4-35.3k] | 34.7k [34.4-35.2k] |
+| headwaits/f | 103 [66-151] | 34 [17-54] | 5 [4-6] | 4 [3-5] | 6 [4-6] |
+| headwait ms/f | 2.36 | 0.75 | 0.17 | 0.09 | 0.22 |
+
+- Instructions per draw within 1.5% of the game's window; digest `3f6b09863474f605` over 217446
+  ops in all three runs (and a fourth before them).
+- Head waits did not move: 4-6 per frame against the window's 34 and 103 before it. The feed
+  now runs 150 ms per frame (4.2-4.8 s for 30 frames, was about 250), still five times the game's
+  frame: one thread writes 120 MiB of changed bytes and 42 k rewritten pages per frame, each a
+  write the renderer's page tracking takes, where the game spreads them over its CPU threads. The
+  command processor idles between submissions, so DrawPrep never falls behind. Matching the
+  game's head waits needs the deltas applied as fast as the game wrote them (several feed threads,
+  or a feed that does not take the tracking fault per page); not built.
+- Draws per frame are 0.5% below the game window's (4974 against 4998) where `aerial-1` matched
+  to 0.05%; not traced.
+
+Off-path cost with no capture configured (from the disassembly of the shipped module): each hook
+is a load of the capture pointer and a branch, 5-14 instructions with the call: per submission
+about 20 (SubmitScope), per frame 10 (BeforeDone), per command-processor write 12 (about 790 per
+frame in aerial-4), and 2 per executed op for the op-digest switch (about 7250 ops per frame), so
+about 25 k of the 172 M instructions per frame (0.015%).
+
+Landing (fork, branch `land/cp-replay` on astrobot f3f4844f): the two renderer shutdown fixes as
+their own commits first (`BufferCache::ReadBackAllGpuModified` from the GPU thread's stop path;
+`PageManager` restoring host access in its destructor), then the capture and replay as one
+commit with `cp_capture_tests`.

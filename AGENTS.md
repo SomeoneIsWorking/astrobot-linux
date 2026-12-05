@@ -22,6 +22,9 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the DXC install (`tools/dxc.py`) and the game config's renderer switches:
   `uv run --frozen python -m unittest tests.test_dxc tests.test_config`; of the SDK's sparse checkout:
   `uv run --frozen python -m unittest tests.test_kyty_build`.
+- Command-processor capture and replay (`tools/cp_replay.py`, `docs/probes.md`): focused tests
+  `uv run --frozen python -m unittest tests.test_cp_replay` and the fork's `cp_capture_tests`
+  (`tools/kyty_build.py --target cp_capture_tests`, then run it from the build directory).
 - Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
   time on this 15 GB machine.

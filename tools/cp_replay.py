@@ -10,7 +10,7 @@ capture.json, done, the session's CpCapture/CpGaps lines (game-lines.txt) and, w
 fails, the game log's last 400 lines (game-tail.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
-under the game lock: a replay holds the capture's whole guest memory (7.3 GiB for aerial-1) as the
+under the game lock: a replay holds the capture's whole guest memory (7.6 GiB for aerial-4) as the
 game does, so it cannot run beside a game on this PC's 16 GB; each into <capture>/replay-<feed>-<n>/ (frames.csv,
 replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
 capture compiles its pipelines; later ones start warm).
@@ -135,11 +135,18 @@ def replay(args) -> int:
         cache = directory / "replay-cache"
         cache.mkdir(exist_ok=True)
         with (out / "log.txt").open("w") as log, game_lock.held():
-            result = subprocess.run(command, cwd=cache, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                # subprocess.run kills the replay (its own child) when the timeout passes.
+                returncode = subprocess.run(command, cwd=cache, stdout=log, stderr=subprocess.STDOUT,
+                                            timeout=args.timeout_s).returncode
+            except subprocess.TimeoutExpired:
+                returncode = 124
         summary = [line for line in (out / "log.txt").read_text(errors="replace").splitlines()
                    if line.startswith("kyty_cp_replay:")]
-        print(f"{out.name}: exit {result.returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
-        status |= result.returncode
+        if returncode == 124:
+            summary.append(f"killed after {args.timeout_s:.0f} s")
+        print(f"{out.name}: exit {returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
+        status |= returncode
     return status
 
 
@@ -227,6 +234,8 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--build", type=Path, default=Path("build/wt-replay-build"),
                      help="the build directory holding kyty_cp_replay and kyty_gpu.so")
     rep.add_argument("--times", type=int, default=3)
+    rep.add_argument("--timeout-s", type=float, default=300.0,
+                     help="kill a replay still running after this long (it holds the game lock)")
     rep.add_argument("--feed", choices=("capture", "free"), default="capture",
                      help="capture (default): deltas paced by the game's progress; free: as fast as admitted")
     cmp = commands.add_parser("compare", help="game against replays, one table")

@@ -254,16 +254,22 @@ with the fork's `KYTY_CP_CAPTURE` armed, waits `--settle-s` seconds after `Start
 `<capture>/start`, and ends the session itself as soon as the renderer writes `done` (success or
 failure) and `frames.csv`, or a timeout passes. It reads the session's `game.log` directly, not
 through `ctl`. The capture (`env-assets/cp-captures/NAME/`, never in git): `state.zst`,
-`memory.zst`, `events.zst`, `env.txt`, `frames.csv` (the game's CP frames before, during and after
+`memory.zst`, `events.zst` (one zstd frame per submission; each delta carries the bytes of pages
+whose contents changed and only the addresses of pages the game rewrote unchanged), `events.idx`
+(frame offsets), `env.txt`, `frames.csv` (the game's CP frames before, during and after
 the window: wall, commit time and count, DrawPrep head waits, GPU-thread instructions:u),
 `capture.json`/`done` (sizes, counts, snapshot time).
 
 `replay NAME --times N [--feed capture|free]` runs `build/wt-replay-build/kyty_cp_replay` N times
-under the game lock (a replay holds the capture's whole guest memory, 7.3 GiB for `aerial-1`, so it
+under the game lock (a replay holds the capture's whole guest memory, 7.6 GiB for `aerial-4`, so it
 cannot run beside a game on this PC), with a hidden window and the capture's environment. The
 `capture` feed (default) writes each delta of guest writes when the command processor has
 completed what it had in the game, or earlier when a queue waits on an address the delta writes;
-`free` feeds as fast as the driver admits. Each run writes `replay-<feed>-<n>/frames.csv` and
+`free` feeds as fast as the driver admits. Worker threads decode `events.zst` frames ahead of the
+feed, which writes rewritten-unchanged pages again with their own bytes, and leaves bytes a later
+interval's command-processor write covers when they already hold that write (a label the replay
+completed sooner than the game). A replay still running after `--timeout-s` (300) is killed; a
+failed feed ends the replay at once with its results written. Each run writes `replay-<feed>-<n>/frames.csv` and
 `replay.json` (the op digest: every op the command processors executed, with each draw's register
 state). `compare NAME --warmup W` prints the table of game against replays and whether each feed's
 digests agree.
