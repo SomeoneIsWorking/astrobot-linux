@@ -65,3 +65,19 @@ goal's 30-40 rendered (project-goals.md), and the port has no working frame gene
 so FSR 3.1 frame generation is now the main track: our fork of the SDK built from source on Linux
 with a pinned DXC, linked into kyty_gpu.so, frame generation without AMD's swapchain proxy,
 presented through our swapchain. Further resolver speed (issue 0005) continues beside it.
+
+## Requirement: no HUD at the rendered rate (2026-12-05, Fedora)
+
+> I just have one note regarding FSR frame gen, I observed in some games like Elden Ring FSR mod and
+> Spider-Man for example where FSR framegen left HUD at 30fps like quest markers and enemy health
+> bars so it was very jarring, I didn't want to mention this early but we need to make sure it
+> won't happen here
+
+The failure: with a HUD-less input, frame generation keeps the UI from the last real frame, so
+UI that follows the world (markers, health bars, prompts over objects) steps at the rendered rate
+while the scene moves at the presented rate. Here the game draws its HUD into its own 3840x2160
+RGBA16F target and composites it in the final output pass, so the HUD is a separate layer we can
+see. Every generated frame must move world-anchored UI with the world: either the HUD layer is
+interpolated too (its own pass with optical flow, since it has no motion vectors) or the whole
+composited frame is interpolated, whichever leaves static HUD text clean. Checked by looking at
+generated frames where world-anchored UI moves (prompts over objects, the bot's own markers).
