@@ -33,3 +33,27 @@ fork at a release tag after reading the code we build (the user's rule on others
 for malware, no prebuilt binaries), build FSR 3.1's Vulkan backend from source with Clang on
 Linux, replace the upscale pass behind a renderer switch, measure on the Ally with
 `tools/measure.py` and compare the pictures.
+
+## Groundwork (2026-12-05)
+
+- The game's temporal upscale on this build is TaaLite (decomp `taalite_stage_draw`, host shader
+  ps 0x2936e5eca99d75e7): render size to 2432x1368 from motion vectors (UV, previous to current,
+  jitter included), colour (RGBA16F) and history; jitter is a Halton sequence in its constants.
+  A spatial step to 3840x2160 follows in the final output pass. The 3840x2160 symbols once
+  called the upscale belong to the PS5 Pro stage (PSSR), which this build does not run.
+- Our KytyPS5 fork already carries AstroHybrid's FSR 3.1 hook at that pass (`dlss.cpp` pass
+  match, `renderDraw.cpp` draw path, `fsr.inc` `TryFsrUpscale`, `fsr.cpp` frame generation). It
+  is compiled only with `KYTY_FFX_SDK_DIR` and loads AMD's signed Windows DLLs (Win32 calls), so
+  it is off on Linux.
+- FidelityFX SDK v2.4.0 has the FSR 3.1 host code and HLSL (about 2.6 MB) but no Linux build, no
+  shader compiler rule and none of the 144 compiled-shader headers; AMD expects its signed DLLs.
+  Nothing in that subset downloads or phones home; the downloaders (`UpdateMedia.bat`,
+  `MediaDelivery.exe`, vcpkg in Cauldron2) sit outside it.
+- Design: our fork of the SDK pinned at v2.4.0 as a submodule, with our commits for a Clang CMake
+  target of the FSR 3.1 upscaler, frame generation, Vulkan backend and core API, shaders compiled
+  at build time by a pinned, checksummed DXC release (`-spirv`), linked statically into
+  `kyty_gpu.so`; the hook's loader replaced by direct calls, camera values from the per-view
+  constants it already parses, a history reset whenever the game's own pass ran instead. Frame
+  generation without AMD's swapchain proxy (`FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY`),
+  presented through our own swapchain. `ffx_vk.cpp` must only use extensions our device enabled.
+- Order: upscaling first; frame generation when the base rate is near 60 fps.
