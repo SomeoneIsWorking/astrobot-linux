@@ -14,7 +14,7 @@ pass_count:     .long 0
 exempt_count:   .long 0
                 .long 0
 hashes:         .long 0, 0, 0, 0, 0, 0, 0, 0   # FNV-1a of each thinned bucket, in counter order
-exempt:         .quad 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   # material ids (binding +0x10) kept
+exempt:         .quad 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0   # material ids (binding +0x10) whose instances are kept
 
 part:                               # replaces `mov r14,[rcx+rax*8]; test r14,r14; je part_unbound` at display_list_build_part_binding
     mov r14, [rcx+rax*8]            # the part's material binding
@@ -42,19 +42,16 @@ part:                               # replaces `mov r14,[rcx+rax*8]; test r14,r1
     jb 4f
     shl ecx, 5
     add rcx, [rip+counters]
-    mov rax, [r14+0x10]             # the binding's material id
-    xor edx, edx
-    cmp edx, [rip+exempt_count]
-    jae 3f
-2:  push rcx
-    lea rcx, [rip+exempt]
-    cmp rax, [rcx+rdx*8]
-    pop rcx
-    je 5f
-    inc edx
-    cmp edx, [rip+exempt_count]
-    jb 2b
-3:  lock inc qword ptr [rcx+8]
+    push rsi
+    push rdi
+    push r11
+    call exempt_instance
+    pop r11
+    pop rdi
+    pop rsi
+    test eax, eax
+    jnz 5f
+    lock inc qword ptr [rcx+8]
     pop rdx
     pop rcx
     pop rax
@@ -85,6 +82,43 @@ append:                             # replaces `inc dword [rsi+0x68]; add qword 
     pop rcx
     pop rax
     jmp [rip+append_next]
+
+exempt_instance:                    # eax = 1 if any bound part of the request's model instance has an exempt material
+    push rcx                        # clobbers rax, rdx, rsi, rdi, r11
+    mov edx, [rip+exempt_count]
+    test edx, edx
+    jz 7f
+    mov r11, [rbx+0x68]             # the instance's part count (r10 of the part loop)
+    xor edi, edi
+1:  cmp rdi, r11
+    jae 7f
+    mov rax, [rbx+0xc0]             # part order
+    movsxd rax, dword ptr [rax+rdi*4]
+    shl rax, 5
+    add rax, [rbx+0x58]             # the part's entry (r9 of the part loop)
+    inc rdi
+    cmp qword ptr [rax], 0
+    je 1b
+    movsx rax, word ptr [rax+0xc]   # its binding slot
+    mov rcx, [rbx+0x1a8]            # the model instance's binding table
+    mov rax, [rcx+rax*8]
+    test rax, rax
+    je 1b
+    mov rax, [rax+0x10]             # the binding's material id
+    lea rcx, [rip+exempt]
+    xor esi, esi
+2:  cmp rax, [rcx+rsi*8]
+    je 6f
+    inc esi
+    cmp esi, edx
+    jb 2b
+    jmp 1b
+6:  mov eax, 1
+    pop rcx
+    ret
+7:  xor eax, eax
+    pop rcx
+    ret
 
 grass_pass:                         # ecx: counter index of the bucket this build fills, or -1; clobbers rax, rdx
     mov ecx, -1

@@ -69,16 +69,19 @@ patched code is not the retail code:
   `AlphaToCoverageGrass`, `TransparentGrass`, and the sun cascades' `OpaqueGrassShadow` and
   `TransparentGrassShadow`) whose model instance hashes at or above the share, the way the game
   leaves out a part its filter rejects (decomp `docs/notes/foliage.md`). The same objects are left
-  out of every pass and every frame of a run; which ones changes between runs. Tree canopies drawn
-  with grass materials are kept by material id (`grass_density.CANOPY_MATERIALS`; find a level's with
-  `tools/grass_materials.py`, below). The same code counts each item appended to a grass pass's list,
+  out of every pass and every frame of a run; which ones changes between runs. Tree crowns are grass
+  instances too, so an instance with any part whose material id is in
+  `grass_density.CANOPY_MATERIALS` is kept whole (find a level's with `tools/grass_materials.py`,
+  below). The same code counts each item appended to a grass pass's list,
   each part left out and each part kept as a canopy, in memory added after the last writable
   segment; `measure` steps report them as `[grass] <label>: <pass> listed N dropped M exempt E per
   present`. `--grass-density 1` only counts.
 - `tools/grass_materials.py` attaches gdb to the running game for a few frames and prints the grass
   passes' materials: name, material id, passes, objects, parts and the largest object half-extent.
-  Run it without `--grass-density` where a level's trees are in view; canopy rows (tree names or
-  sizes of metres) go into `CANOPY_MATERIALS` when no grass name shares their id.
+  Run it without `--grass-density` where a level's trees are in view. A crown's request bounds
+  understate its mesh (Aerial Garden's `grass_type_e` crowns list as 0.5 to 1.1 m), so size does not
+  find crowns: a crown material is one whose instances the crown comes and goes with under thinning
+  (plan 0007). Its id goes into `CANOPY_MATERIALS` when no plain grass name shares it.
 
 How the lighting shaders use the shadow size and cascade count is not read, so judge each shadow
 mod by the shadows in the frames. The session prints what it stored (`LOD bias: {...}`,

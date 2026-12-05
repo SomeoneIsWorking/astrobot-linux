@@ -9,15 +9,16 @@ game's (`grass_density.s`) runs at two points of that walk, for builds whose buc
 one of `PASSES`:
 
 - where a part's binding is read, a part whose model instance hashes at or above the density is left
-  out the way the game leaves out a part whose binding its filter rejects, unless the binding's
-  material id (`+0x10`) is in `CANOPY_MATERIALS`; the same objects are left out of every pass and
-  every frame of a run, and the lists stay as the game builds them;
+  out the way the game leaves out a part whose binding its filter rejects, unless a bound part of
+  the same instance has a material id (`+0x10`) in `CANOPY_MATERIALS`; the same objects are left out
+  of every pass and every frame of a run, and the lists stay as the game builds them;
 - where an item is appended, a counter per pass counts it.
 
-The game files tree canopies drawn with grass materials in the grass buckets and has nothing that
-tells them from grass, so they are kept by material id. A material id is shared by some materials
-(`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` have one): `tools/grass_materials.py` lists a level's
-grass materials with their ids and object sizes to classify. `ExportGrassColor` is not thinned.
+The game files tree crowns as grass instances in the grass buckets (Aerial Garden: `grass_type_e`,
+whose instances also carry a `JsA_Grass_e` part) and has nothing that tells them from grass, so an
+instance is kept when any of its parts has a canopy material id. A material id is shared by some
+materials (`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` have one), which is why the check looks at
+the whole instance: `tools/grass_materials.py` lists a level's grass materials with their ids. `ExportGrassColor` is not thinned.
 Counters, read with `GrassCounters`: per pass, parts listed, parts dropped, parts kept as exempt.
 """
 
@@ -34,22 +35,24 @@ PASSES = ("OpaqueGrass", "GrassZPrepass", "AlphaToCoverageGrass", "TransparentGr
 HASH_RANGE = 1 << 16
 SOURCE = Path(__file__).with_name("grass_density.s")
 # grass_density.s assembled (GNU as) after its parameter block; tests.test_executable_mods checks it.
-# Canopy materials kept whole, by name: their ids (binding +0x10) from tools/grass_materials.py.
+# Canopy materials, by name: their ids (binding +0x10) from tools/grass_materials.py. A model instance
+# with a part of one of them is kept whole.
 CANOPY_MATERIALS = {
-    "AA_AA_JsA_Grass1": (0x40163594B8E5442F,),  # Aerial Garden; a flat ground patch, not a crown (plan 0007)
+    "grass_type_e": (0x6572CD47ED655E74, 0x29B970C2FB93669F),  # Aerial Garden tree crowns (plan 0007)
 }
 EXEMPT_MAX = 16
 PARAMS = struct.Struct("<7Q4I8I16Q")
 CODE = bytes.fromhex(
-    "4c8b34c14d85f67506ff2511ffffff505152e8bf00000085c90f8883000000488b83d800000048c1e80469c0b179379e"
-    "89c2c1ea0f31d069c06d3c1b2c89c2c1ea0d31d0c1e8103b0503ffffff7253c1e10548030deffeffff498b461031d23b"
-    "15f3feffff731951488d0d11ffffff483b04d1597427ffc23b15dafeffff72e7f048ff41085a59584c8b53684c8b4b58"
-    "4c8b431840b601ff258bfefffff048ff41105a5958ff256dfeffffff46684883433018505152e81b00000085c9780ec1"
-    "e10548030d7ffefffff048ff015a5958ff255afeffffb9ffffffff488b4508483b0552feffff753f488b5500488b4208"
-    "483b0549feffff752e488b128b8260ffffff31c93b0d4afeffff7316488d154dfeffff3b048a740fffc13b0d34feffff"
-    "72f1b9ffffffffc3")
+    "4c8b34c14d85f67506ff2511ffffff505152e81201000085c9786d488b83d800000048c1e80469c0b179379e89c2c1ea"
+    "0f31d069c06d3c1b2c89c2c1ea0d31d0c1e8103b0507ffffff723dc1e10548030df3feffff56574153e85e000000415b"
+    "5f5e85c0751df048ff41085a59584c8b53684c8b4b584c8b431840b601ff25a5fefffff048ff41105a5958ff2587feff"
+    "ffff46684883433018505152e88800000085c9780ec1e10548030d99fefffff048ff015a5958ff2574feffff518b1595"
+    "feffff85d2745e4c8b5b6831ff4c39df7353488b83c0000000486304b848c1e0054803435848ffc74883380074df480f"
+    "bf400c488b8ba8010000488b04c14885c074ca488b4010488d0d72feffff31f6483b04f17408ffc639d672f4ebafb801"
+    "00000059c331c059c3b9ffffffff488b4508483b05fffdffff753f488b5500488b4208483b05f6fdffff752e488b128b"
+    "8260ffffff31c93b0df7fdffff7316488d15fafdffff3b048a740fffc13b0de1fdffff72f1b9ffffffffc3")
 PART_AT = PARAMS.size
-APPEND_AT = PARAMS.size + 0xAB
+APPEND_AT = PARAMS.size + 0x91
 # The instructions each hook replaces, as the symbol map describes them.
 PART_SITE = "display_list_build_part_binding"
 PART_CODE = bytes.fromhex("4c8b34c14d85f6743c")  # mov r14,[rcx+rax*8]; test r14,r14; je part_unbound

@@ -142,9 +142,9 @@ Built (2026-12-05, statically; decomp `opt/grass-density-2`, `docs/notes/foliage
 instance cull, `display_list_build` takes each part's material binding from the model instance
 (`display_list_build_part_binding`); the thinning moved there, so a part is left out the way the game
 leaves out a part whose binding its filter rejects, unless the binding's material id (`+0x10`) is in
-`grass_density.CANOPY_MATERIALS`. Aerial Garden's list holds `AA_AA_JsA_Grass1` (0x40163594b8e5442f),
-taken for the big tree's canopy from its 4.74 m half-extent; the census below shows it is a flat
-ground patch, so the list is wrong and the canopies are not yet found. A material id can be shared by several names
+`grass_density.CANOPY_MATERIALS`; since the crown fix below, a part is kept when any bound part of
+its model instance has a listed material. Aerial Garden's list holds `grass_type_e`
+(0x6572cd47ed655e74, 0x29b970c2fb93669f). A material id can be shared by several names
 (`JsA_Grass1`, `JsA_Grass1_0` and `JsA_Grass_e` share one), so an id goes on the list only when every
 name sharing it is a canopy. Other levels: run `tools/grass_materials.py` at each level's tree-heavy
 spot, classify its rows by name and size, and add the canopy ids. The counters add, per pass, the
@@ -185,13 +185,18 @@ at the path spot without thinning (same route) lists no crown-sized grass materi
 `AA_AA_JsA_Grass1` is two flat models (half-extents 4.74 x 0.01 x 3.33 m and 6.22 x 0.63 x 6.03 m at
 ground height, 13 and 35 parts), and every other material is under 1.45 m.
 
-Capture at 2/3 (2026-12-06, this PC, every part of every bucket at `display_list_build_part_binding`
-over six G-buffer grass builds, with the hook's own keep decision): a crown is not one model. The big
-tree right of the path (bulb at 5.3, 6.6, -2.5) wears ten `grass_type_e`/`JsA_Grass_e` models
-(consecutive instances, each with a G-buffer part 1 `grass_type_e`, part 3 `JsA_Grass_e`, and prepass
-and shadow parts); the hook dropped 4 and kept 6, and the picture shows the whole crown gone. Kept
-items that do not show point downstream of the part decision: the build's second loop (0x709a760)
-appends the staged parts and steps the item's per-item array pointers (`[rbx+0x58]`, `+0x60`,
-`+0x68`, `+0x148`) by 0x40 per appended item, so the next check is whether a kept item's matrix in the
-built list is its own instance's. Not traced; until it is, the thinning is not usable and the exempt
-list is moot.
+Captures at 2/3 (2026-12-06, this PC). First, every part of every bucket at
+`display_list_build_part_binding` over six G-buffer grass builds, with the hook's own keep decision:
+the big tree right of the path (bulb at 5.3, 6.6, -2.5) has ten `grass_type_e` instances on its
+bulb (each with G-buffer parts `grass_type_e` and `JsA_Grass_e`, and prepass and shadow parts); the
+hook dropped 4 and the crown was gone. Second, a new session, the finished lists at
+`display_list_instances`: every list's array slot k holds item k's own matrix, so the build, the
+sort and `0x709d7a0` keep transforms aligned through a dropped part (static: entries are indexed by
+the kept-part count r8, per-instance records are opened per instance, and the list arrays are copied
+per sorted item). There the crown showed, and the only one of the ten whose presence differed between
+the two sessions is `grass_type_e` instance 0x34dcef280 (4.4, 7.5, -2.6), dropped in the first and
+kept in the second. Cause: a crown is a `grass_type_e` grass instance, whose request bounds (0.72 m)
+understate its mesh, and `grass_density.s` drops whole grass instances by hash, while the exempt list
+held `AA_AA_JsA_Grass1`, a ground patch. Fix: the exempt list holds the `grass_type_e` ids, and the
+check looks at every bound part of the instance, since a crown instance's `JsA_Grass_e` part shares
+its id with plain `JsA_Grass1`.

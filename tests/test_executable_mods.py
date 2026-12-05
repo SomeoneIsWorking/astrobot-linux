@@ -40,8 +40,9 @@ HARNESS = bytes.fromhex("5355415641574889fb4889f54c89c64989cf31c049c7c6ffffffff4
 PART_FILTER, PART_UNBOUND, PART_REJECTED, APPEND_NEXT = 1, 2, 3, 4
 STUBS = {PART_FILTER: 0x5A, PART_UNBOUND: 0x60, PART_REJECTED: 0x66, APPEND_NEXT: 0x6C}
 BOUND, AS_REJECTED = 0x100, 0x200
-FRAME, MODEL, ITEM_RECORDS, LIST_COUNT, BUCKET_HASH, MATERIAL_ID = 0x400, 0xD8, 0x30, 0x68, 0xA0, 0x10
-SAVED_R8, SAVED_R9, SAVED_R10 = 0x18, 0x58, 0x68
+FRAME, RBX, MODEL, ITEM_RECORDS, LIST_COUNT, BUCKET_HASH, MATERIAL_ID = 0x400, 0x200, 0xD8, 0x30, 0x68, 0xA0, 0x10
+SAVED_R8, SAVED_R9, SAVED_R10, PART_ORDER, BINDINGS = 0x18, 0x58, 0x68, 0xC0, 0x1A8
+PART, PART_SLOT = 0x20, 0xC
 
 
 def installed_executable() -> Path | None:
@@ -80,22 +81,32 @@ class GrassBuild:
         self.job = ctypes.create_string_buffer(0x100)
         self.list = ctypes.create_string_buffer(0x80)
         self.binding = ctypes.create_string_buffer(0x100)
-        self.table = ctypes.create_string_buffer(8)
-        self.rbx = ctypes.addressof(self.builder) + FRAME - 0x100
+        self.sibling = ctypes.create_string_buffer(0x100)
+        # The model instance: two parts, the one under test in slot 0 and a sibling in slot 1.
+        self.table = ctypes.create_string_buffer(16)
+        self.parts = ctypes.create_string_buffer(2 * PART)
+        self.order = (ctypes.c_int32 * 2)(1, 0)
+        for index in range(2):
+            struct.pack_into("<Q", self.parts, index * PART, 1)
+            struct.pack_into("<h", self.parts, index * PART + PART_SLOT, index)
+        self.rbx = ctypes.addressof(self.builder) + FRAME - RBX
         struct.pack_into("<QQ", self.builder, 0, ctypes.addressof(self.named), self.returns[0])
         struct.pack_into("<QQ", self.named, 0, ctypes.addressof(self.job) + BUCKET_HASH, self.returns[1])
-        for at, value in ((SAVED_R8, 0x1111), (SAVED_R9, 0x2222), (SAVED_R10, 0x3333)):
-            struct.pack_into("<Q", self.builder, FRAME - 0x100 + at, value)
+        for at, value in ((SAVED_R8, 0x1111), (SAVED_R9, ctypes.addressof(self.parts)), (SAVED_R10, 2),
+                          (PART_ORDER, ctypes.addressof(self.order)), (BINDINGS, ctypes.addressof(self.table))):
+            struct.pack_into("<Q", self.builder, FRAME - RBX + at, value)
 
     def frame(self, bucket: str, model: int, material: int = 1, returns: tuple[int, int] | None = None,
-              bound: bool = True) -> None:
+              bound: bool = True, sibling: int | None = None) -> None:
         build, named = returns or self.returns
         struct.pack_into("<Q", self.builder, 8, build)
         struct.pack_into("<Q", self.named, 8, named)
         struct.pack_into("<I", self.job, 0, grass_density.bucket_hash(bucket))
-        struct.pack_into("<Q", self.builder, FRAME - 0x100 + MODEL, model)
+        struct.pack_into("<Q", self.builder, FRAME - RBX + MODEL, model)
         struct.pack_into("<Q", self.binding, MATERIAL_ID, material)
         struct.pack_into("<Q", self.table, 0, ctypes.addressof(self.binding) if bound else 0)
+        struct.pack_into("<Q", self.sibling, MATERIAL_ID, sibling or 0)
+        struct.pack_into("<Q", self.table, 8, ctypes.addressof(self.sibling) if sibling is not None else 0)
 
     def part(self) -> int:
         return self.run(self.rbx, ctypes.addressof(self.builder), self.code + grass_density.PART_AT,
@@ -335,7 +346,7 @@ class ExecutableModsTest(unittest.TestCase):
         exempt = grass_density.exempt_ids()
         self.assertEqual(params[6:10], (counters + relink, 43691, len(grass_density.PASSES), len(exempt)))
         self.assertEqual(params[19:19 + len(exempt)], tuple(exempt))
-        self.assertIn(0x40163594B8E5442F, exempt)
+        self.assertIn(0x6572CD47ED655E74, exempt)
         self.assertEqual(grass_density.bucket_hash("OpaqueGrass"), 0x9DC7DC4C)
         # The counters are the grown end of the last writable segment, before the next one.
         loads = sorted((entry for _, entry in headers if entry[0] == executable.PT_LOAD), key=lambda e: e[3])
@@ -359,10 +370,10 @@ class ExecutableModsTest(unittest.TestCase):
         builds = {density: self.grass_build(density) for density in (Fraction(1, 2), Fraction(2, 3), Fraction(1))}
         models = [0x340000000 + 0x40 * index + 0x2160 * (index % 7) for index in range(3000)]
 
-        def dropped(build: GrassBuild, bucket: str, material: int = 1) -> set[int]:
+        def dropped(build: GrassBuild, bucket: str, material: int = 1, sibling: int | None = None) -> set[int]:
             out = set()
             for model in models:
-                build.frame(bucket, model, material)
+                build.frame(bucket, model, material, sibling=sibling)
                 result = build.part()
                 self.assertIn(result, (PART_REJECTED | BOUND | AS_REJECTED, PART_FILTER | BOUND))
                 if result & 0xFF == PART_REJECTED:
@@ -386,6 +397,16 @@ class ExecutableModsTest(unittest.TestCase):
         self.assertEqual(dropped(half, "OpaqueGrassShadow", canopy), set())
         shadow = grass_density.PASSES.index("OpaqueGrassShadow")
         self.assertEqual(half.counts()[shadow], (before[shadow][0], before[shadow][1], len(gbuffer)))
+        # A crown's instance is kept whole: a grass part is kept when another part of its instance has a
+        # canopy material, not when that part has plain grass, is unbound, or has no part object.
+        before = half.counts()
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=canopy), set())
+        self.assertEqual(half.counts()[0], (before[0][0], before[0][1], before[0][2] + len(gbuffer)))
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=1), gbuffer)
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=None), gbuffer)
+        struct.pack_into("<Q", half.parts, PART, 0)
+        self.assertEqual(dropped(half, "OpaqueGrass", sibling=canopy), gbuffer)
+        struct.pack_into("<Q", half.parts, PART, 1)
         # Other buckets, builds not reached through the pass job path and unbound parts go the game's way.
         model = next(iter(gbuffer))
         before = half.counts()
