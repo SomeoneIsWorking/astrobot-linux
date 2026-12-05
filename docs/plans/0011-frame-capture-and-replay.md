@@ -127,7 +127,8 @@ differs from the design above:
 - The digest: each packet's verify hash with Vulkan handles and host pointers zeroed
   (`CommandStream::StreamDigest`), folded in order per command buffer; the command buffers'
   folds are summed (order-free, since async compute interleaves by timing). Begin, Submit and
-  DrainMarker are left out. It is read after shutdown, when the recorder has replayed everything.
+  DrainMarker are left out. It is read when the replay returns (every submission completed),
+  before the renderer shuts down.
 - Per-frame numbers come from a `CpGaps` frame observer (`FrameMeter`: the GPU thread's ledger per
   frame and its instructions:u from perf_event), written as `frames.csv` by both the game (frames
   before, during and after the window) and the replay, so both sides use the same code.
@@ -155,5 +156,57 @@ Capture attempts on the PC, 2026-12-05:
   timeout at 23:08:49, a failed ring reset and a full MODE1 reset (VRAM lost); earlier ring
   resets that evening were at 22:31 and 23:00 (issue 0011). The capture code had not run.
 
-Remaining: one capture on a stable GPU, replays x3 in both feeds, `compare` against the game's
-own frames, and the size and faithfulness numbers here.
+- 23:12: ok. `aerial-1`: 30 frames, 241 submissions, 1690 shaders (1 foreign range), 3 compute
+  queues, 2 video-out calls. Memory snapshot 7.3 GiB raw, 1.77 GiB in `memory.zst`; 8.3 GiB of
+  deltas (35 MiB per submission), 1.08 GiB in `events.zst`; about 2.9 GiB on disk in all.
+  The snapshot took 11.3 s and each delta 52 ms, so the game ran its 30 window frames in 13.1 s.
+
+The replay leaves out captured variables that belong to the game session
+(`KYTY_FRAME_CAPTURE_SOCKET`, `KYTY_GUEST_MEMORY_MAP`) and `ASTROHYBRID_GAME_SPEED`, which writes
+a global in the game's executable (the replay crashed in `UpdateGameStep` on it). Its renderer
+caches live in `<capture>/replay-cache/`. The first replay after the build compiled its pipelines
+(`replay-cold-free`) and is left out below; `replay-free-0` was still slower than later runs.
+
+Game against free-feed replays, median [interquartile range] per frame, replays skipping 8
+warm-up frames (`compare.txt`). Game "before" is the 566 frames of the 40 s before the window;
+game "capture" is the window itself, slowed by the capture's own work.
+
+| metric | game before | game capture | replay-free-1 | replay-free-2 |
+|---|---|---|---|---|
+| draws/f | 5792 [5409-5966] | 5140 [5113-5151] | 5142 [5120-5150] | 5142 [5120-5150] |
+| commit us/draw | 4.60 [4.47-4.80] | 5.92 [5.02-6.19] | 11.7 [9.15-13.1] | 9.28 [8.77-14.1] |
+| busy us/draw | 6.33 [6.10-6.66] | 14.1 [12.7-15.9] | 14.0 [11.1-15.3] | 11.2 [10.8-16.6] |
+| Minstr/f (GPU thread) | 193 [183-200] | 172 [171-173] | 297 [296-298] | 297 [296-300] |
+| instr/draw | 33.5k [33.0k-33.8k] | 33.5k [33.4k-33.7k] | 57.8k [57.6k-58.1k] | 57.7k [57.5k-58.1k] |
+| headwaits/f | 110 [73-164] | 32 [19-56] | 19 [17-22] | 21 [17-23] |
+| headwait ms/f | 2.63 [1.91-3.46] | 0.81 [0.65-1.37] | 0.44 [0.34-0.61] | 0.36 [0.29-0.44] |
+
+Verdict: the replay feeds the same stream (draws per frame match the window to 0.05%) but it is
+not faithful in cost yet:
+- The replay's GPU thread retires 1.72x the game's instructions per draw (57.7k against 33.5k,
+  both with under 1% spread). That is a systematic difference, not noise; its cause is not traced
+  yet. The first suspect is the delta replay: every delta is written through the guest view, so
+  each one is a CPU write the renderer must track and re-upload, which the game's own frames did
+  not all pay.
+- DrawPrep head waits are 5x fewer than the game's (19-21 against 110 per frame, 0.4 against
+  2.6 ms). The free feed hands the CP all of a frame's work at once, so the prep workers are
+  never behind, unlike the game.
+- The stream digests differ between runs (`06cd478599c94d0e` / 3197 command buffers / 1184600
+  packets, `1c5536cc4106ce26` / 3205 / 1185139, `fd6831e5cf081b06` / 3956 / 1183977). The
+  recorded host stream depends on timing: command-buffer splits (submission coalescing, slices)
+  and timing-driven packets (drains, readback copies) vary run to run. A stable digest has to
+  hash what the CP decodes from the guest stream (each draw's state and arguments), not the
+  host recording.
+- The `capture` feed stalls at frame ~25: the GPU thread sits in a `WaitRegMem` for a value a
+  game CPU thread wrote, and that write is in the next delta, which the feed holds until the
+  waiting submission completes (`cpReplay.cpp` `FeedEvents`). Deltas must be applied when the CP
+  blocks in a wait, not only on completion.
+- Every replay exits 65 after its results are written: `BufferCache::~BufferCache` stops on
+  GPU-modified ranges still pending at renderer shutdown. The bridge's shutdown does not read
+  them back; no game session reaches that path (sessions are killed).
+
+Remaining:
+- Trace the 1.72x instructions per draw to its cause, then a feed that paces submissions like
+  the game, so head waits can be compared.
+- The digest over the CP's decoded draws, and the capture feed's wait-driven deltas.
+- The renderer's shutdown with pending GPU-modified ranges.
