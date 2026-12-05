@@ -295,7 +295,7 @@ Three tracks closed without a gain (2026-12-05, after the PC reboot):
   diagnostics show ~25 of ~30 window slots unclaimed for ~155 us at a deep wait while six workers
   exist: workers not running (parked or preempted), not too slow. Cause not yet traced to a function.
 
-Idle DrawPrep workers traced (2026-12-05, fork branch fix/draw-prep-idle d7054dfc, not landed):
+Idle DrawPrep workers traced (2026-12-05, fork branch fix/draw-prep-idle):
 `drawPrep/workerGate.h:WorkerGate::MaybeWakeCold` keeps one cold wake in flight and the next is
 requested only by a worker that already ran and claimed, so a burst brings the four cold workers up
 one wake latency after another; while the CP waits for a held head the window is full, the
@@ -322,3 +322,23 @@ The switch cuts held heads ~40 % and head-wait time ~20 % (2.1 -> 1.7 ms/frame),
 workers still reach the head late, which points at scheduling of the woken threads (no priority on
 Linux) rather than the wake protocol. The first batch (`headwait`) was invalid: another session ran
 and the PC swapped.
+
+Linux scheduling step (2026-12-05, PC): the CP, sequencer, recorder, DrawPrep workers and service
+threads share the 14 general CPUs with 11 guest job workers, the guest main thread and a guest
+thread spinning in `sched_yield`, all at one nice value and the default 2.8 ms EEVDF slice.
+Unprivileged, Fedora's 7.3 kernel allows a custom EEVDF slice (`sched_setattr` `sched_runtime`,
+100 us-3 ms, nice kept), a higher nice and `SCHED_IDLE`, not a lower nice (RLIMIT_NICE 0).
+`KYTY_LINUX_SLICE` (the priority levels as 100 us / 1 ms slices) was measured on top of the wake
+scaling (`tools/measure.py --on pc --batch headwait3`; head counters from the last full 10 s line):
+
+| arm | fps | CP instr/present (M) | heads waited / 10 s | wait ms / 10 s | run quiet |
+|---|---|---|---|---|---|
+| off | 20.0, 28.7 | 197.6, 184.6 | 28.3k, 27.3k | 747, 567 | run 1 no: load 13-16 and another agent's work ending |
+| wake scale | 24.4, 26.9 | 186.1, 186.9 | 22.3k, 19.9k | 653, 601 | run 1 no: same, 43 MiB swapped in |
+| wake scale + slice | 26.1, 29.0 | 187.1, 201.3 | 11.0k, 12.0k | 1,144, 1,182 | yes, yes |
+
+On the valid runs neither switch moves fps beyond the spread. The short slices halve the held
+heads but double the time waited on them, and the head wait is at most ~6 % of the frame anyway.
+Both switches were removed; the branch keeps the placement fixes and the head-wait counters on the
+`DrawPrep 10s` line. The head wait is not the lever for the PC's fps; the resolver's per-draw work
+(above) is.
