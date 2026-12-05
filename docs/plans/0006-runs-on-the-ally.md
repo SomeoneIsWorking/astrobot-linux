@@ -173,3 +173,5 @@ the target machine, now takes measurement runs as well (`tools/measure.py --on p
 
 The user, 2026-12-05 (Fedora): "I told other agents to stop, you can use this machine too". The PC,
 the target machine, now takes measurement runs as well (`tools/measure.py --on pc`).
+
+The user, 2026-12-05 (Fedora): "You can also use Ally for parallel builds".
