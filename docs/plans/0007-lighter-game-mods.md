@@ -111,3 +111,9 @@ Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
 - Distance: the grass G-buffer jobs carry their own cull ratio (0.001, shared constant), but what it is
   compared with is not traced, so there is no distance option either.
 
+
+`--no-grass-shadow`, measured (2026-12-05, Ally 30 W, `tools/measure.py --batch grass-shadow-5`,
+2 runs each, Aerial Garden on foot): CP instructions per present 134.5/133.8 M -> 129.0/129.0 M
+(-4 %, spread 0.5 %); fps 12.9/12.1 -> 13.0/13.0, inside the base's 6.4 % spread. In the frames the
+tall grass loses the dark between its blades and reads a little flatter; everything else is the
+same. Opt-in, not a default.
