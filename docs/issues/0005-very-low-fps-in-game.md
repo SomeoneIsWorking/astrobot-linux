@@ -266,3 +266,10 @@ re-checks and adopts them in guest order or resolves serially. Staged: 0 plumbin
 (adoption rate), 2 adopt with one extra thread. On the PC the GPU frame is ~27 ms against the
 resolver's ~29 ms, so the redesign is worth at most ~+8-15 % (stage 2) until the GPU frame drops;
 GPU cost on the PC (render scale, foliage, shadows) now matters as much as the resolver.
+
+Stage-level rebind memo (2026-12-05, fork branch opt/rebind-memo, dropped): keeping a stage's whole
+buffer rebind when every binding is an unchanged read was exact under verify (1,048,576 checks, 0
+mismatches; 179 differences after a replaced stream-copy entry, so not bit-identical) but gained
+nothing: game CP instructions -1 % inside the spread, fps unchanged; on the bench a hit saves almost
+no instructions. Stages rarely repeat all their ranges (per-draw constant and vertex buffers), and
+the per-binding epoch memo already makes each lookup cheap.
