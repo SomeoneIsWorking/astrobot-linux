@@ -117,3 +117,13 @@ held by the command-processor thread (140 M instructions per present, about 4.9 
   higher power again, and the session hung the GPU (issue 0009).
 - Above 15 W two of five sessions hung the GPU (issue 0009). `tools/ally_run.py` therefore runs at
   the balanced profile unless `--profile performance` is given, and restores the profile it found.
+
+## Desktop mode for runs (2026-12-05, Fedora)
+
+The user, after putting the Ally in desktop mode:
+
+> I put ally in desktop mode, if you struggle with it again, put it on desktop mode and quit Steam,
+> you shouldn't be struggling so much with it
+
+So runs go on the Ally's desktop session with Steam quit; if it is back in game mode, the run
+tooling switches it to desktop mode and quits Steam first.
