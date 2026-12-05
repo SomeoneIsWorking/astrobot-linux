@@ -11,19 +11,22 @@ fails, the game log's last 400 lines (game-tail.txt).
 
 replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
 under the game lock: a replay holds the capture's whole guest memory (7.6 GiB for aerial-4) as the
-game does, so it cannot run beside a game on this PC's 16 GB; each into <capture>/replay-<feed>-<n>/ (frames.csv,
-replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
-capture compiles its pipelines; later ones start warm).
+game does, so it cannot run beside a game on this PC's 16 GB; each into <capture>/replay-<label>-<n>/ (--label,
+default the feed; frames.csv, replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
+capture compiles its pipelines; later ones start warm). --profile records each run with perf
+(instructions:u, frame-pointer call chains) and writes profile.txt: the GPU thread's functions in
+instructions per draw, including callees and own code.
 
 compare: one table of per-frame command-processor cost, game against replays: draws per frame,
 commit and busy time per draw, user-space instructions per draw (GPU thread), DrawPrep head waits
 per frame (count and ms), each as the median over frames with its interquartile range; the
-replays' op digests and whether each feed's agree.
+replays' op digests and whether each label's agree, and all of them.
 
-  uv run --frozen python tools/cp_replay.py capture aerial-1 --renderer-file build/wt-replay-build/kyty_gpu.so \\
+  uv run --frozen python tools/cp_replay.py capture aerial-4 --renderer-file build/wt-replay-build/kyty_gpu.so \\
       [-- more serve arguments]
-  uv run --frozen python tools/cp_replay.py replay aerial-1 --times 3 --build build/wt-replay-build
-  uv run --frozen python tools/cp_replay.py compare aerial-1 --warmup 8
+  uv run --frozen python tools/cp_replay.py replay aerial-4 --times 3 --build build/wt-replay-build --label base
+  uv run --frozen python tools/cp_replay.py replay aerial-4 --times 1 --profile
+  uv run --frozen python tools/cp_replay.py compare aerial-4 --warmup 8
 """
 
 from __future__ import annotations
@@ -41,13 +44,15 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-from astrobot_probe import game_lock  # noqa: E402
+from astrobot_probe import game_lock, profile  # noqa: E402
 
 # The main checkout: the probe runs from it, and its env-assets (saves, captures) and build/ outlive
 # a worktree.
 MAIN = Path(subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                            capture_output=True, text=True, check=True).stdout.strip()).parent
 CAPTURES = MAIN / "env-assets" / "cp-captures"
+# instructions:u per sample of a profiled replay (about 50 k samples on the GPU thread for 30 frames).
+PROFILE_PERIOD = 100_003
 
 
 def wait_for(condition, timeout_s: float, serve: subprocess.Popen) -> bool:
@@ -124,12 +129,16 @@ def replay(args) -> int:
     directory = CAPTURES / args.name
     binary = (MAIN / args.build / "kyty_cp_replay").resolve()
     status = 0
+    label = args.label or args.feed
     for n in range(args.times):
-        out = directory / f"replay-{args.feed}-{n}"
+        out = directory / f"replay-{label}-{n}"
         if out.exists():
             shutil.rmtree(out)
         out.mkdir()
         command = [str(binary), str(directory), "--out", str(out), "--feed", args.feed]
+        if args.profile:
+            command = ["perf", "record", "-q", "-e", "instructions:u", "-c", str(PROFILE_PERIOD), "--call-graph", "fp",
+                       "--user-callchain", "-o", str(out / "perf.data"), "--", *command]
         # The renderer's pipeline and program caches (_PipelineCache/) live beside the capture, so
         # every replay after the first starts warm.
         cache = directory / "replay-cache"
@@ -147,7 +156,35 @@ def replay(args) -> int:
             summary.append(f"killed after {args.timeout_s:.0f} s")
         print(f"{out.name}: exit {returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
         status |= returncode
+        if args.profile and returncode == 0:
+            report = gpu_thread_profile(out)
+            (out / "profile.txt").write_text("\n".join(report) + "\n")
+            print("\n".join(report[:args.profile_lines + 2]), flush=True)
     return status
+
+
+def gpu_thread_profile(out: Path) -> list[str]:
+    """The GPU thread's functions (the thread running GuestGpu::ThreadRun) in instructions per draw,
+    own code and including callees, from a replay recorded with --profile."""
+    data = out / "perf.data"
+    rows = frames(out / "frames.csv", None)
+    draws = sum(row["commits"] for row in rows)
+    instructions = sum(row["instructions"] for row in rows)
+    for tid in profile.threads(data)[:8]:
+        table = profile.functions(data, tid)
+        if any("GuestGpu::ThreadRun" in name for name, _, _ in table[:40]):
+            break
+    else:
+        return ["no thread runs GuestGpu::ThreadRun"]
+    per_draw = instructions / max(draws, 1)
+    lines = [f"GPU thread {tid}: {per_draw:.0f} instructions:u per draw over {draws} draws "
+             f"(frames.csv); per function, including callees and own code",
+             f"{'incl/draw':>10} {'own/draw':>9}  function"]
+    for name, own, inclusive in table:
+        if inclusive < 0.2 and own < 0.2:
+            continue
+        lines.append(f"{inclusive * per_draw / 100:10.0f} {own * per_draw / 100:9.0f}  {profile.short_name(name)}")
+    return lines
 
 
 def frames(path: Path, phase: str | None) -> list[dict]:
@@ -177,13 +214,17 @@ def metrics(rows: list[dict]) -> dict[str, list[float]]:
     return out
 
 
+def number(value: float) -> str:
+    return f"{value / 1000:.2f}k" if abs(value) >= 10_000 else f"{value:.4g}"
+
+
 def cell(values: list[float]) -> str:
     if not values:
         return "-"
     if len(values) < 4:
-        return f"{statistics.median(values):.3g}"
+        return number(statistics.median(values))
     q1, median, q3 = statistics.quantiles(values, n=4)
-    return f"{median:.4g} [{q1:.4g}-{q3:.4g}]"
+    return f"{number(median)} [{number(q1)}-{number(q3)}]"
 
 
 def compare(args) -> int:
@@ -195,6 +236,8 @@ def compare(args) -> int:
         columns.append(("game capture", metrics(frames(game, "capture"))))
     digests = []
     for out in sorted(directory.glob("replay-*-*")):
+        if args.labels and out.name.removeprefix("replay-").rsplit("-", 1)[0] not in args.labels:
+            continue
         rows = frames(out / "frames.csv", None) if (out / "frames.csv").exists() else []
         columns.append((out.name, metrics(rows[args.warmup:])))
         if (out / "replay.json").exists():
@@ -208,9 +251,15 @@ def compare(args) -> int:
     lines.append("")
     for name, digest, ops, ok in digests:
         lines.append(f"{name}: ok {ok}, digest {digest} over {ops} ops")
-    for feed in sorted({name.split("-")[1] for name, *_ in digests}):
-        same = {(d, o) for name, d, o, _ in digests if name.split("-")[1] == feed}
-        lines.append(f"{feed} feed: digests {'agree' if len(same) == 1 else 'DIFFER'}")
+    def label(name: str) -> str:
+        return name.removeprefix("replay-").rsplit("-", 1)[0]
+
+    for run in sorted({label(name) for name, *_ in digests}):
+        same = {(d, o) for name, d, o, _ in digests if label(name) == run}
+        lines.append(f"{run}: digests {'agree' if len(same) == 1 else 'DIFFER'}")
+    if len({label(name) for name, *_ in digests}) > 1:
+        same = {(d, o) for _, d, o, _ in digests}
+        lines.append(f"all runs: digests {'agree' if len(same) == 1 else 'DIFFER'}")
     text = "\n".join(lines)
     print(text)
     (directory / "compare.txt").write_text(text + "\n")
@@ -236,11 +285,17 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--times", type=int, default=3)
     rep.add_argument("--timeout-s", type=float, default=300.0,
                      help="kill a replay still running after this long (it holds the game lock)")
+    rep.add_argument("--label", help="names the runs replay-LABEL-N (default: the feed), so builds compare side by side")
+    rep.add_argument("--profile", action="store_true",
+                     help="record the replay with perf (instructions:u, call chains) and write profile.txt: "
+                          "the GPU thread's functions in instructions per draw")
+    rep.add_argument("--profile-lines", type=int, default=40, help="profile lines printed (all are in profile.txt)")
     rep.add_argument("--feed", choices=("capture", "free"), default="capture",
                      help="capture (default): deltas paced by the game's progress; free: as fast as admitted")
     cmp = commands.add_parser("compare", help="game against replays, one table")
     cmp.add_argument("name")
     cmp.add_argument("--warmup", type=int, default=8, help="replay frames left out at the start")
+    cmp.add_argument("--labels", nargs="+", help="only these replay labels (default: all)")
     # After --: more serve arguments (capture).
     extra = argv[argv.index("--") + 1:] if "--" in argv else []
     args = parser.parse_args(argv[:len(argv) - len(extra) - (1 if "--" in argv else 0)])

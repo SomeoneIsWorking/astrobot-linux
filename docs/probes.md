@@ -271,8 +271,11 @@ interval's command-processor write covers when they already hold that write (a l
 completed sooner than the game). A replay still running after `--timeout-s` (300) is killed; a
 failed feed ends the replay at once with its results written. Each run writes `replay-<feed>-<n>/frames.csv` and
 `replay.json` (the op digest: every op the command processors executed, with each draw's register
-state). `compare NAME --warmup W` prints the table of game against replays and whether each feed's
-digests agree.
+state). `--label L` names the runs `replay-L-<n>` so two builds sit side by side; `--profile` records
+each run with perf (instructions:u every 100003, frame-pointer chains) and writes `profile.txt`:
+the GPU thread's functions in instructions per draw, including callees and own code.
+`compare NAME --warmup W [--labels L...]` prints the table of game against replays, whether each
+label's digests agree, and whether all of them do.
 
 ## Where time goes (`profile`)
 

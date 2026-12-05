@@ -38,6 +38,23 @@ def _report(data: Path, *options: str, children: bool = False) -> list[list[str]
     return rows
 
 
+def functions(data: Path, tid: str) -> list[tuple[str, float, float]]:
+    """Each function of one thread as (name, own share, share including callees) of the thread's
+    samples, highest including callees first."""
+    own = {fields[-1].removeprefix("[.] "): float(fields[0].rstrip("%"))
+           for fields in _report(data, "--tid", tid, "--percentage", "relative", "-s", "sym")}
+    rows = []
+    for fields in _report(data, "--tid", tid, "--percentage", "relative", "-s", "sym", children=True):
+        name = fields[-1].removeprefix("[.] ")
+        rows.append((name, own.get(name, 0.0), float(fields[0].rstrip("%"))))
+    return rows
+
+
+def threads(data: Path) -> list[str]:
+    """Thread ids by share of the samples, busiest first."""
+    return [fields[1].split(":", 1)[0] for fields in _report(data, "-s", "pid")]
+
+
 def short_name(symbol: str) -> str:
     """A function name without its parameter list (C++ signatures are long and say nothing here)."""
     depth = 0

@@ -58,13 +58,13 @@ class Compare(unittest.TestCase):
                 (out / "frames.csv").write_text(HEADER + row("replay", 5000, 170_000_000) * 3)
                 (out / "replay.json").write_text(json.dumps({"digest": digest, "digest_ops": 7, "ok": True}))
             with mock.patch.object(cp_replay, "CAPTURES", Path(root)), mock.patch("builtins.print"):
-                cp_replay.compare(SimpleNamespace(name="c", warmup=1))
+                cp_replay.compare(SimpleNamespace(name="c", warmup=1, labels=None))
             text = (capture / "compare.txt").read_text()
-        self.assertIn("capture feed: digests DIFFER", text)
+        self.assertIn("capture: digests DIFFER", text)
         self.assertIn("replay-capture-0: ok True, digest aa over 7 ops", text)
         instr = next(line for line in text.splitlines() if line.startswith("instr/draw")).split()
         # Game columns, then the replays with the warm-up frame skipped.
-        self.assertEqual(instr[-3:], ["3.4e+04"] * 3)
+        self.assertEqual(instr[-3:], ["34.00k"] * 3)
 
 
 if __name__ == "__main__":
