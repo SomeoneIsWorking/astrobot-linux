@@ -139,4 +139,8 @@ its own, after a capture of what the layer holds. The user:
 
 > Let's forget about the HUD for now since we have more pressing issues
 
-So frame generation stays off for the player until the HUD work resumes; the upscaler goes ahead.
+Frame generation still lands for the player without the HUD fix. The user, same day:
+
+> No we can have frame gen without HUD interpolation in the meantime
+
+So `play` turns frame generation on now, with the HUD artefacts known; the upscaler follows.
