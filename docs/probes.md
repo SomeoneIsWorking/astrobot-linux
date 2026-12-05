@@ -32,6 +32,21 @@ with nothing on the screen and no compositor pacing.
 dynamic-resolution levels is scaled (1920x1080 becomes 1280x720) in the session's copy of the
 executable, from the decomp's `drs_size_*` symbols (`render_scale`). The output stays 3840x2160.
 
+Two more mods patch the same copy, each from its decomp symbols, and each refuses an executable
+whose patched constants are not the retail ones:
+
+- `--lod-ratio-bias -0.05` and `--lod-level-bias 1` switch on the game's own LOD biases, which the
+  retail game leaves off (`lod_bias`, decomp `docs/notes/lod.md`). The ratio bias is added to every
+  model's screen ratio before its LOD thresholds are compared, floored just above 0; its unit is not
+  yet known, so values are found by measurement. The level bias makes the chosen LOD that many
+  levels coarser, clamped to the coarsest (3), but only in one of the game's two model draw-list jobs.
+- `--shadow-map-size 1024` (or 1536, the smaller sizes of the game's own `DirShadowMapSize`)
+  declares the sun shadow map smaller than 2048; its stage takes the viewport from the texture
+  (`shadow_map`, decomp `docs/notes/shadows.md`). How the lighting shaders address the map is not
+  yet read, so judge it by the shadows in the frames.
+
+The session prints what it stored (`LOD bias: {...}`, `sun shadow map: 2048x2048 -> 1024x1024`).
+
 On the Ally, `tools/ally_deploy.py --game <dump>` copies what a session needs and
 `tools/ally_run.py --label L --level LEVEL --route ROUTE -- <serve args>` runs one measured session
 there (window shown on its desktop, Steam closed, our renderer) under the shared heavy-job lock,

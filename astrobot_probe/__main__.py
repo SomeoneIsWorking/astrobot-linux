@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, memory, render_scale
+from . import capture, lod_bias, memory, render_scale, shadow_map
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
@@ -60,6 +60,15 @@ def add_serve(sub) -> None:
     run.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
                      help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
                      "1280x720) in a session copy of the executable; the output stays 3840x2160")
+    run.add_argument("--lod-ratio-bias", type=lod_bias.parse_ratio_bias, metavar="NEGATIVE",
+                     help="turn on the game's LOD ratio bias with this value in a session copy of the "
+                     "executable: added to every model's screen ratio before its LOD thresholds, e.g. -0.05")
+    run.add_argument("--lod-level-bias", type=lod_bias.parse_level_bias, metavar="N",
+                     help="turn on the game's LOD level bias: N (1..3) coarser LOD levels, clamped to the "
+                     "coarsest, in one of the game's two model draw-list jobs")
+    run.add_argument("--shadow-map-size", type=shadow_map.parse_size, metavar="SIZE",
+                     help="declare the sun shadow map SIZE square (1024 or 1536, the game's own smaller "
+                     "sizes) instead of 2048 in a session copy of the executable")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -175,12 +184,20 @@ def run_serve(args) -> int:
         session_args.write_text(f"{boot_args.read_text(encoding='utf-8').strip()} -lvl {args.level}\n",
                                 encoding="utf-8")
         overlays["app0/args.txt"] = session_args
-    if args.render_scale is not None:
+    lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
+    if args.render_scale is not None or lod or args.shadow_map_size is not None:
         overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
+    executable = config.run_folder / config.variant
     if args.render_scale is not None:
-        sizes = render_scale.scale_executable(config.run_folder / config.variant, args.render_scale)
+        sizes = render_scale.scale_executable(executable, args.render_scale)
         print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}", flush=True)
+    if lod:
+        print(f"LOD bias: {lod_bias.bias_executable(executable, args.lod_ratio_bias, args.lod_level_bias)}",
+              flush=True)
+    if args.shadow_map_size is not None:
+        old, new = shadow_map.resize_executable(executable, args.shadow_map_size)
+        print(f"sun shadow map: {old}x{old} -> {new}x{new}", flush=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     session = Session(game, StepRunner(game, pad, out), out)

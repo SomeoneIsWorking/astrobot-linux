@@ -32,3 +32,22 @@ game on both machines, and judged by its frames.
 - Level of detail: a bias toward lower LODs cuts the G-buffer pass's 7.6 M triangles.
 - Draw count is the PC's bound (command processor at one core): any mod that removes draws helps
   there too.
+
+## Settings found in the executable (2026-12-05, decomp `opt/mods`)
+
+- LOD: the render settings object (`g_gfx_settings`) carries the engine's own `EnableLodRatioBias`,
+  `LodRatioBias`, `EnableLodLevelBias`, `LodLevelBias`, zeroed by its constructor and set again only
+  by a debug command. `serve --lod-ratio-bias X` / `--lod-level-bias N` set the constructor's
+  constants (decomp `docs/notes/lod.md`). Not yet measured; the ratio's unit is unknown, so the first
+  runs try -0.02, -0.05 and -0.1 in Aerial Garden and look at what pops.
+- Shadows: the sun shadow map is declared 2048x2048x3 with two constants, and the stage's viewport
+  follows the texture. `serve --shadow-map-size 1024|1536` lowers it (decomp `docs/notes/shadows.md`).
+  Shadow draws stay the same in number (this cuts raster work, not command-processor work). Open: how
+  the lighting shaders sample it; the frames decide.
+- Per-area scene parameters (`SceneParameter`, from level data) hold `DirShadowFar`,
+  `DirShadowCascadeCap` (1..3), `DirShadowMapSize` and `ShadowRatioCullingPixelCount`; their readers
+  are not found yet, so they are not levers yet.
+- Foliage: no density or distance setting found. The grass strings (`TallGrassInterval`,
+  `GrassFrequency`) belong to reflected component properties from level data.
+- The render-scale mod rewrites only the size arrays; three switch-based size lookups and the tiled
+  lighting grid arrays keep the full sizes (decomp `docs/notes/drs.md`).
