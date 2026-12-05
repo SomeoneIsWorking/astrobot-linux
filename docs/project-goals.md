@@ -43,3 +43,8 @@ a test machine for measurements. The PC's bound comes first: the command-process
 (~35 fps in Aerial Garden), then its GPU. Ally runs measure what does not depend on the machine
 (CP instructions per present, draw and pass counts) and GPU costs on a weaker GPU; each change is
 also checked on the PC with `tools/measure.py --on pc` on a quiet machine.
+
+> You can use ultracode or subagents for parallel work, if we can get 30fps plus frame gen, it is
+> also acceptable but it doesn't hurt to keep optimizing
+
+(the user, 2026-12-05, Fedora)
