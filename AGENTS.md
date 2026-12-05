@@ -22,3 +22,9 @@ Facts for agents; rules live in the global instructions.
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
   time on this 15 GB machine. A worktree holding submodules is removed with
   `git -C <worktree> submodule deinit --all -f` before `git worktree remove`.
+- `build/kyty` (the installed renderer) is built with PGO and LTO; a worktree build has neither and
+  runs ~25 % more CP instructions. Compare a change against a plain build of its base revision
+  (`kyty_build.py --source <base worktree>`), never against `build/kyty`.
+- The CP bench runs with the game's switches: `set -a; source <(uv run --frozen python
+  tools/bench_env.py); set +a`, then `KYTY_CP_RECORDER_BENCH_SHAPE=game
+  ./shader_recompiler_compute_tests --cp-recorder-bench` in the build directory.
