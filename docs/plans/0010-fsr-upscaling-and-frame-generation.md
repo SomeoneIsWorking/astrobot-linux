@@ -57,3 +57,11 @@ Linux, replace the upscale pass behind a renderer switch, measure on the Ally wi
   generation without AMD's swapchain proxy (`FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY`),
   presented through our own swapchain. `ffx_vk.cpp` must only use extensions our device enabled.
 - Order: upscaling first; frame generation when the base rate is near 60 fps.
+
+## Main track (2026-12-05)
+
+The PC (the target machine) renders 31-34 fps in Aerial Garden's busiest section, inside the
+goal's 30-40 rendered (project-goals.md), and the port has no working frame generation on Linux,
+so FSR 3.1 frame generation is now the main track: our fork of the SDK built from source on Linux
+with a pinned DXC, linked into kyty_gpu.so, frame generation without AMD's swapchain proxy,
+presented through our swapchain. Further resolver speed (issue 0005) continues beside it.
