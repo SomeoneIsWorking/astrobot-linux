@@ -1,7 +1,7 @@
 ---
 id: 0005
 title: Screenshots taken by the renderer itself
-status: planned
+status: done
 created: 2026-12-05
 ---
 
@@ -21,3 +21,8 @@ Requested (2026-12-05, Fedora):
   `SDL_VIDEO_DRIVER=x11` that `--renderer ours` sets only for it.
 
 Check: `ctl shot` in a `--renderer ours` session under native Wayland returns the level's frame.
+
+Done: `FrameCapture` (fork `src/graphics/presentation/frameCapture.{h,cpp}`) copies the main-bus
+frame (the game's output, 3840x2160 here, before window scaling) in the present command buffer and
+writes the PNG once that present's tick completes; 8-bit and packed 10-bit SDR formats. Checked in
+Aerial Garden under native Wayland (no `SDL_VIDEO_DRIVER`).

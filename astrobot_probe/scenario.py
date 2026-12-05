@@ -12,7 +12,7 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"stick": [128, 0], "reads": 30}               left stick X Y, 0..255, 128 centre
   {"right_stick": [255, 128], "reads": 15}
   {"tilt": [128, 255], "reads": 15}              pitch, roll
-  {"screenshot": "title"}                        the game window, even when covered
+  {"screenshot": "title"}                        the presented frame (our renderer only)
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
@@ -77,8 +77,9 @@ class StepRunner:
             self.reads(step, lambda pad: pad.hold(step.get("press", "release"), int(step.get("reads", 6)),
                                                   left, right, tilt))
         elif "screenshot" in step:
-            path = self.out / f"{step['screenshot']}-{self.game.frame}.png"
-            self.files.append(capture.window_picture(self.game.pid, path))
+            path, frame = capture.frame_picture(self.out, self.out / f"{step['screenshot']}-{self.game.frame}.png")
+            self.report.append(f"[screenshot] {step['screenshot']}: {frame}")
+            self.files.append(path)
         elif "profile" in step:
             lines, data = profile(self.game.pid, step["profile"], int(step.get("seconds", 5)),
                                   int(step.get("threads", 3)), self.out, step.get("focus"))

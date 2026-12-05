@@ -7,7 +7,7 @@
 - `astrobot_probe/game.py`: one game process: launch, log capture, frame counter, log waits, stop.
 - `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
-- `astrobot_probe/capture.py`: pictures of the game's own window.
+- `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.

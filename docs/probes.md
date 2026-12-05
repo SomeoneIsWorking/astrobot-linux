@@ -39,7 +39,7 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout, a ca
 | `press BUTTONS`, `stick X Y`, `right_stick X Y`, `tilt PITCH ROLL` (`--reads N`) | holds the input for N game pad reads; returns once the game has read it, with the read counter |
 | `wait_reads N` | no input for N game pad reads |
 | `cancel` | ends the step in progress |
-| `shot NAME` | the game window as `<NAME>-<frame>.png`, even when other windows cover it |
+| `shot NAME` | the next presented frame at the game's output size as `<NAME>-<frame>.png`, written by our renderer (`FrameCapture` in the fork) whatever the window system or what covers the window; `--renderer ours` only |
 | `wait_frames N`, `wait_log RE [--timeout-s]` | waits on presents or on a log line logged during the wait |
 | `memory LABEL [--zero-scan NAME]` | resident and swapped memory per mapping (`[mem]` lines, `<label>-smaps.tsv`) |
 | `measure LABEL FRAMES` | a measured window (below) |
@@ -84,8 +84,8 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   Relative symlinks in a recreated folder stay relative, so the renderer's aliases
   (`libSceAgc.prx`, `libSceAgcDriver.prx`, `libSceVideoOut.prx` -> `kyty_gpu.so`) follow its overlay.
 - `--renderer ours` overlays `libs/kyty_gpu.so` with `build/kyty/kyty_gpu.so`
-  (`tools/kyty_build.py`, the KytyPS5 fork) and sets `SDL_VIDEO_DRIVER=x11`: its SDL also has
-  Wayland, and `ctl shot` finds the window through X11. Its symbols name functions in `ctl profile`.
+  (`tools/kyty_build.py`, the KytyPS5 fork) and sets `KYTY_FRAME_CAPTURE_SOCKET=<session>/frame.sock`
+  for `ctl shot`. Its symbols name functions in `ctl profile`.
 - `--renderer instrumented` runs the PGO-instrumented build (`tools/kyty_build.py --instrumented`),
   which writes `<session>/kyty-<pid>.profraw` every 20 s; `routes/pgo-train.json` is the recording
   route, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next

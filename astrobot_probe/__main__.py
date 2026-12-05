@@ -12,6 +12,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
+from . import capture
 from . import config as game_config
 from .game import GameRun, running_games
 from .pad import PadControl
@@ -113,7 +114,7 @@ def add_ctl(sub) -> None:
                            if name != "press" else "buttons joined by '+', or 'release'")
         p.add_argument("values", nargs=nargs, metavar=meta)
         p.add_argument("--reads", type=int, default=6, help="game pad reads to hold it (about 30 a second)")
-    cmd.add_parser("shot", help="picture of the game window").add_argument("name")
+    cmd.add_parser("shot", help="picture of the presented frame (our renderer)").add_argument("name")
     cmd.add_parser("wait_frames", help="wait for N presents").add_argument("frames", type=int)
     cmd.add_parser("wait_reads", help="no input for N game pad reads").add_argument("reads", type=int)
     cmd.add_parser("cancel", help="end the step in progress")
@@ -135,9 +136,8 @@ def add_ctl(sub) -> None:
 
 
 def renderer_env(args, out: Path) -> dict[str, str]:
-    """The game's extra variables; our renderer's SDL also has Wayland, and the window tools
-    (`ctl shot`) find the game's window through X11, as with the installed renderer."""
-    env = {"SDL_VIDEO_DRIVER": "x11"} if args.renderer in RENDERERS else {}
+    """The game's extra variables: our renderer takes `ctl shot` requests on the session's socket."""
+    env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out))} if args.renderer in RENDERERS else {}
     if args.renderer == "instrumented":
         env["KYTY_PGO_FILE"] = str(out / "kyty-%p.profraw")
     return env | dict(args.env)
