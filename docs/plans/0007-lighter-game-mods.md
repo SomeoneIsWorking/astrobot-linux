@@ -117,3 +117,12 @@ Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
 (-4 %, spread 0.5 %); fps 12.9/12.1 -> 13.0/13.0, inside the base's 6.4 % spread. In the frames the
 tall grass loses the dark between its blades and reads a little flatter; everything else is the
 same. Opt-in, not a default.
+
+## Canopies drawn as grass (2026-12-05, Fedora)
+
+Some tree canopies use grass material variants (`AA_AA_JsA_Grass1`) in the grass buckets, so density
+thinning removed them. The user chose an exempt list of the tree material variants over a size rule:
+
+> I don't like that idea, 3 sounds better
+
+Thinning skips instances whose material is on the list; each level's tree variants are checked.
