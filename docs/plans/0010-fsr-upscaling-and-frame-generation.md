@@ -111,3 +111,15 @@ needs exactly 30 rendered -> 60 presented; 24 rendered gives a mix of 1- and 2-v
 Plan: the window becomes high-DPI (the picture at the screen's 4K); the FSR 3.1 upscaler replaces
 TaaLite so the game renders below 4K; FG paces 30 rendered -> 60 presented. HUD proof still open
 (the coin counter shows for ~2 s after an enemy kill, `scratch/fsr/shots/hud/g4.jpg`).
+
+## The player's launches (2026-12-05, Fedora)
+
+`astrobot_probe play` (the menu entry and the Desktop shortcut) ran the install's own renderer
+(AstroHybrid's 24 MB `kyty_gpu.so`), so none of the port's work reached the player. The user, having
+watched the agents' runs:
+
+> I only observed your runs and they look good enough to play ATM if you can land frame gen and
+> upscale
+
+So `play` runs our renderer (`build/kyty`), and frame generation and the upscaler land on it, on by
+default in `play`, once proven.
