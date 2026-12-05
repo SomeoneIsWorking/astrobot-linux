@@ -58,3 +58,8 @@ Defects, each to be fixed in the tracked tools:
 
 The user, 2026-12-05 (Fedora): "What do we need to make these problems go away? just do what you
 need, also I can't control the game on Ally, maybe not an issue"
+- 9: measure batches failed without saying why. A hand-kept sync list missed the fork pad library
+  and saves; runs without `--save` crashed on a video this install cannot decode and the table
+  showed only `pad command ... cancelled`. `tools/measure.py` now syncs the paths the probe's own
+  constants name, starts every run from `level-20261205` at 1920x1080, and puts the game's exit
+  code and first assert in the table.

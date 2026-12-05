@@ -37,12 +37,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+from astrobot_probe.__main__ import FORK_PAD, RENDERERS, SAVES  # noqa: E402
+from astrobot_probe.config import RELEASE_PRESET  # noqa: E402
+from astrobot_probe.executable import SYMBOLS  # noqa: E402
+
 HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
 REMOTE_RENDERERS = f"{REMOTE_ROOT}/renderers"
-SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock", "external/KytyPS5/tools/u59-preset.json",
-        "external/astrobot-decomp/symbols/eboot.csv", "build/kyty/kyty_gpu.so",
-        "build/anyps5/core/libs/libs/libScePad.prx", "env-assets/saves"]
+# The probe's code and every input it reads from the checkout, named by the probe's own constants.
+SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock",
+        *(str(path.relative_to(REPO)) for path in (RELEASE_PRESET, SYMBOLS, RENDERERS["ours"], FORK_PAD, SAVES))]
 CP_THREAD = "AstroBot-NonRT-#1"
 FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
 GPU_BUSY = re.compile(r"\[host\] \S+: gpu busy p50 ([\d.]+)")
@@ -93,6 +98,13 @@ done
 probe ctl route "$P/$route" > "$P/scratch/route-$label.json" 2>&1
 probe ctl stop > /dev/null 2>&1
 wait $serve
+# The game's own reason when it exits early: its exit line and the first assert in its log.
+ended=$(grep -m1 "^session ended" "$log")
+case "$ended" in *"game exit 0)"*|"") ;; *)
+  reason=${ended##*(}; echo "game: ${reason%)}"
+  run=${ended#session ended: }; run=${run% (*}
+  grep -m1 -A2 "^ASSERT" "$run/game.log" 2>/dev/null | grep -v '^$' | tr '\n' ' ' | sed 's/^/game assert: /'; echo ;;
+esac
 echo "ring timeouts $(journalctl -k --since "@$start" --no-pager | grep -c 'ring .* timeout')"
 """
 
@@ -172,6 +184,7 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
                           str(args.tdp) if args.tdp else "keep", "--hidden" if args.hidden else "", *serve_args])
     remote = subprocess.run(["ssh", HOST, command], input=REMOTE, text=True, stdout=subprocess.PIPE).stdout
     hangs = re.search(r"^ring timeouts (\d+)", remote, re.M)
+    game = [line.strip() for line in remote.splitlines() if line.startswith(("game: ", "game assert: "))]
     route = out / f"{label}.json"
     with route.open("wb") as file:
         ssh("cat", f"{checkout}/scratch/route-{label}.json", stdout=file)
@@ -179,6 +192,8 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     if result["picture"]:
         subprocess.run(["scp", "-q", f"{HOST}:{result['picture']}", str(out / f"{label}.png")])
     result["ring_timeouts"] = int(hangs[1]) if hangs else None
+    if game:
+        result["error"] = "; ".join(game) + (f"; {result['error']}" if result["error"] else "")
     if result["ring_timeouts"]:
         result["error"] = f"GPU ring timeouts: {result['ring_timeouts']} (issue 0009); " + (result["error"] or "")
     return result
