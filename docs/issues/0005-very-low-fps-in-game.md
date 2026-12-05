@@ -258,3 +258,11 @@ lands on the idle guest workers, off the critical path: `KYTY_UFFD_WP=1` (on, ~5
 gave 32.4 fps against 31.7/32.5 (`tools/measure.py --on pc --batch pc-uffd`), so it stays off.
 The levers are the resolver's work per frame: fewer draws, less work per draw by reusing a guest
 command buffer's decisions when its inputs are unchanged, or moving work to the idle workers.
+
+Parallel resolver design (2026-12-05, fork `docs/PARALLEL-RESOLVER.md`): extra resolver threads
+speculate whole guest submissions (units up to the next wait, flip or fence) against the live caches
+as hints, logging the facts they branched on and the changes they would make; the single committer
+re-checks and adopts them in guest order or resolves serially. Staged: 0 plumbing, 1 verify-only
+(adoption rate), 2 adopt with one extra thread. On the PC the GPU frame is ~27 ms against the
+resolver's ~29 ms, so the redesign is worth at most ~+8-15 % (stage 2) until the GPU frame drops;
+GPU cost on the PC (render scale, foliage, shadows) now matters as much as the resolver.
