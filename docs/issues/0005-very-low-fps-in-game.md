@@ -273,3 +273,7 @@ mismatches; 179 differences after a replaced stream-copy entry, so not bit-ident
 nothing: game CP instructions -1 % inside the spread, fps unchanged; on the bench a hit saves almost
 no instructions. Stages rarely repeat all their ranges (per-draw constant and vertex buffers), and
 the per-binding epoch memo already makes each lookup cheap.
+
+Not landed, kept on the fork as branches (2026-12-05): `opt/foliage-vertex-translation` 3d550745
+(branch on a vertex lane's own EXEC bit) and `opt/guest-compute` 5fee3b0e (corpus stats compile
+compute as kyty_gpu does); the GPU-side shader passes showed no game gain.

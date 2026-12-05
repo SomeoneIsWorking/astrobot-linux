@@ -25,6 +25,8 @@ Facts for agents; rules live in the global instructions.
   (`tools/kyty-build.Containerfile`, built there once with `podman build -t localhost/kyty-build:f45`),
   so two builds run at once; the module comes back into the local build directory. A worktree holding submodules is removed with
   `git -C <worktree> submodule deinit --all -f` before `git worktree remove`.
+  `tools/worktree_gc.py` does that for a finished worktree (`--apply wt-<task>`) and removes build
+  directories whose worktree is gone; it refuses dirty or unmerged work.
 - `build/kyty` (the installed renderer) is built with PGO and LTO; a worktree build has neither and
   runs ~25 % more CP instructions. Compare a change against a plain build of its base revision
   (`kyty_build.py --source <base worktree>`), never against `build/kyty`.
