@@ -159,3 +159,8 @@ and 1.64 M per 10 s, about 5,160 and 4,940 per present: 1/2 removed about 220 dr
 beyond 2/3, 4 % of the frame, inside one unrepeated run's noise (d12-1 also spans the GPU reset).
 Thinning saves CP time only where it empties whole draws; its saving is on the GPU side (fewer
 instances shaded), so the batch reads GPU busy and fps against a valid base.
+
+The batch of the per-part build (`--batch grass-density-2`, base/2/3/1/2, two runs each, every arm
+`--grass-density 1` or its own, route waiting for `Level has started`) has not run: its first start
+was refused by a stale session file, its second began after the full GPU reset of 23:08:49 and was
+stopped. It runs after the reboot.
