@@ -1,0 +1,50 @@
+"""tools/measure.py reads `ctl route` output and arm specs the way runs produce them.
+
+Run: uv run --frozen python -m unittest tests.test_measure
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import unittest
+from pathlib import Path
+
+SPEC = importlib.util.spec_from_file_location("measure", Path(__file__).resolve().parent.parent / "tools" / "measure.py")
+measure = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(measure)
+
+STEPS = [
+    {"frame": 4, "error": None, "lines": ["{not json"], "report": [], "files": []},
+    {"step": {"measure": "level"}, "frame": 600, "error": None, "lines": [], "files": [],
+     "report": ["[perf] cpu.AstroBot-NonRT-#1: p50 132446403 p99 1 max 1 instructions:u/present, total 1",
+                "[host] level: fps p50 12.0 min 11.0 (wall clock, moves with load)",
+                "[host] level: gpu busy p50 94% max 96%"]},
+    {"step": {"screenshot": "quick-end"}, "frame": 889, "error": None, "lines": [], "report": [],
+     "files": ["/x/runs/s/quick-end-853.png"]},
+]
+
+
+class Measure(unittest.TestCase):
+    def test_summary_of_route_output(self):
+        text = "\n".join(json.dumps(step, indent=1) for step in STEPS)
+        self.assertEqual(measure.summarize(text), {"fps": 12.0, "fps_min": 11.0, "gpu_busy": 94.0,
+                                                   "cp": 132446403, "error": None,
+                                                   "picture": "/x/runs/s/quick-end-853.png"})
+
+    def test_first_error_is_reported(self):
+        text = json.dumps({"error": "timed out waiting for StartLevel", "report": [], "files": []})
+        self.assertEqual(measure.summarize(text)["error"], "timed out waiting for StartLevel")
+
+    def test_arm_spec(self):
+        arm = measure.parse_arm("casc2: --shadow-cascades 2 --env KYTY_X '1 2'")
+        self.assertEqual((arm.label, arm.args), ("casc2", ["--shadow-cascades", "2", "--env", "KYTY_X", "1 2"]))
+        self.assertEqual(measure.parse_arm("base").args, [])
+
+    def test_spread(self):
+        self.assertEqual(measure.spread([12.0, 12.6]), "4.9%")
+        self.assertEqual(measure.spread([12.0]), "-")
+
+
+if __name__ == "__main__":
+    unittest.main()

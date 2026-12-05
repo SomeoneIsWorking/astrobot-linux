@@ -15,3 +15,10 @@ Facts for agents; rules live in the global instructions.
   only to load a changed library. Focused check after a change: `ctl route routes/title.json`.
 - Focused test for the executable mods (`render_scale`, `lod_bias`, `shadows`):
   `uv run --frozen python -m unittest tests.test_executable_mods` (copies the installed executable under `scratch/tests/`).
+- Measurements (fps, CP instructions per present, frames) run on the Ally through
+  `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is
+  busy; this PC builds. Focused test of its parsing: `uv run --frozen python -m unittest tests.test_measure`.
+- Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
+  (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
+  time on this 15 GB machine. A worktree holding submodules is removed with
+  `git -C <worktree> submodule deinit --all -f` before `git worktree remove`.

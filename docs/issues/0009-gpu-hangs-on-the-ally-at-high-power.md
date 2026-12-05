@@ -17,9 +17,13 @@ No session at 15 W (12 runs) hung. `KYTY_DISPATCH_OVERLAP=0` was set in all of t
 Each hang leaves an amdgpu device coredump (`/sys/class/drm/card1/device/devcoredump/data`) that
 names the waiting packet; none was saved yet.
 
-On the desktop session with Steam closed, seven sessions at a steady 30 W (PowerStation TDP 30,
-Boost 0) ran without a hang. The two hangs came with Steam's game mode running and its limits
-being switched under it (37-45 W bursts).
+On the desktop session with Steam closed, the first seven sessions at a steady 30 W (PowerStation
+TDP 30, Boost 0) ran without a hang, but later the same day (about 1 in 30 sessions at 30 W) one
+hung there too: 2026-12-05 15:15, Aerial Garden with `--shadow-cascades 2 --shadow-map-size 1024
+--lod-level-bias 1` (the same arm ran clean twice before), renderer 3aa06b1. Kernel: `ring
+gfx_0.0.0 timeout`, its reset succeeded, then `ring gfx_0.1.0 timeout`, `MES failed to respond to
+msg=RESET`, full GPU reset; the game then failed `vkQueueSubmit` with ErrorDeviceLost. So the hangs
+are not tied to game mode. `tools/measure.py` now counts ring timeouts in every Ally run.
 
 Next: keep the coredump of the next hang and read which command buffer and packet the gfx ring
 stopped on.

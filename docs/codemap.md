@@ -23,6 +23,6 @@
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
 - `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
-- `tools/ally_run.py`: one measured session on `ssh ally` under the shared heavy-job lock, power profile set for the run and restored.
-- `tools/kyty_build.py`: builds `kyty_gpu.so` from the KytyPS5 fork with Clang.
+- `tools/measure.py`: arms of a change measured in the game on `ssh ally` (default) or this PC; one table of fps and CP instructions per present with spread.
+- `tools/kyty_build.py`: builds `kyty_gpu.so` (or other targets) from the KytyPS5 fork or a worktree of it with Clang, one build at a time under `build/.build.lock`.
 - `docs/probes.md`: how it all works.

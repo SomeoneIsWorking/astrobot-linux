@@ -1,0 +1,267 @@
+"""Measures arms of a change in the game and prints one table: fps, CP instructions per present, spread.
+
+Runs on the second machine (`--on ally`, the default: it is reserved for these runs, plan 0006) or on
+this PC (`--on pc`). Each arm is a label and serve arguments ("casc2: --shadow-cascades 2"; a bare
+label runs the common arguments only). Arms run interleaved, `--repeat` times, each in its own
+session: boot to the level, the route, stop.
+
+On the Ally, the probe, routes, symbol map and renderer are synced first (rsync), and every
+`--renderer-file` an arm names is uploaded once under its content hash; each run waits for the
+heavy-job lock other agents share (~/agents/.heavy.lock), leaves game mode for the desktop and quits
+Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for the run only, restoring
+what it found. The window is shown unless --hidden.
+
+Outputs, under scratch/measure/<batch>/: each run's route output (<label>.json) and its first
+picture (<label>.png); the table goes to stdout and table.txt. Spread is (max - min) / mean over the
+repeats; a difference between arms inside the larger spread is not a result.
+
+  uv run --frozen python tools/measure.py --batch mods --repeat 2 \\
+      --arm base --arm "casc2: --shadow-cascades 2" \\
+      --arm "pass3: --renderer-file build/wt-cp-build/kyty_gpu.so" \\
+      -- --width 1920 --height 1080 --save level-20261205
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shlex
+import subprocess
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+HOST = "ally"
+REMOTE_PROBE = "agents/astrobot/astrobot-linux"
+SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock", "external/KytyPS5/tools/u59-preset.json",
+        "external/astrobot-decomp/symbols/eboot.csv", "build/kyty/kyty_gpu.so"]
+CP_THREAD = "AstroBot-NonRT-#1"
+FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
+GPU_BUSY = re.compile(r"\[host\] \S+: gpu busy p50 ([\d.]+)")
+CP = re.compile(rf"\[perf\] cpu\.{re.escape(CP_THREAD)}: p50 (\d+)")
+
+# Runs under bash on the Ally; $1 label, $2 level, $3 route, $4 profile, $5 TDP (W, or "keep"),
+# $6 window (--hidden, or "" for a shown window), then serve arguments. Prints the kernel's GPU
+# ring timeouts during the run (issue 0009).
+REMOTE = r"""
+set -u
+label=$1; level=$2; route=$3; profile=$4; tdp=$5; window=$6; shift 6
+exec 9>"$HOME/agents/.heavy.lock"; flock 9
+start=$(date +%s)
+P=$HOME/agents/astrobot/astrobot-linux
+power() { busctl --system "$1" org.shadowblip.PowerStation /org/shadowblip/Performance/GPU/card1 \
+  org.shadowblip.GPU.Card.TDP "${@:2}"; }
+profile_before=$(power get-property PowerProfile | awk '{gsub(/"/, "", $2); print $2}')
+tdp_before=$(power get-property TDP | awk '{print $2}')
+boost_before=$(power get-property Boost | awk '{print $2}')
+trap 'power set-property Boost d -- "$boost_before"; power set-property TDP d -- "$tdp_before";
+      power set-property PowerProfile s "$profile_before"' EXIT
+power set-property PowerProfile s "$profile"
+# PowerStation's Boost offsets the short-term limits from the TDP.
+[ "$tdp" = keep ] || { power set-property TDP d -- "$tdp"; power set-property Boost d -- 0; }
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+# Runs go on the desktop session with Steam closed (game mode holds the power at 15 W).
+if pgrep -x 'gamescope|gamescope-wl' > /dev/null; then
+  steamos-session-select plasma
+  for i in $(seq 90); do pgrep -x kwin_wayland > /dev/null && break; sleep 1; done
+fi
+if pgrep -x steam > /dev/null; then
+  steam -shutdown > /dev/null 2>&1
+  for i in $(seq 60); do pgrep -x steam > /dev/null || break; sleep 1; done
+fi
+socket=$(ls "$XDG_RUNTIME_DIR" | grep -m1 -xE 'wayland-[0-9]+')
+[ -n "$socket" ] && pgrep -x kwin_wayland > /dev/null || { echo "no desktop session on the Ally"; exit 1; }
+export WAYLAND_DISPLAY=$socket
+probe() { env -C "$P" "$HOME/.local/bin/uv" run --frozen python -m astrobot_probe "$@"; }
+mkdir -p "$P/scratch"; log=$P/scratch/serve-$label.log
+probe serve $window --renderer ours --level "$level" \
+  --game "$HOME/ROM/PS5/Astro Bot/astrobot" --install "$HOME/agents/astrobot/AstroHybrid-Linux" "$@" > "$log" 2>&1 &
+serve=$!
+until grep -qE "^serving|Error|session ended" "$log"; do
+  kill -0 $serve 2>/dev/null || break
+  sleep 1
+done
+probe ctl route "$P/$route" > "$P/scratch/route-$label.json" 2>&1
+probe ctl stop > /dev/null 2>&1
+wait $serve
+echo "ring timeouts $(journalctl -k --since "@$start" --no-pager | grep -c 'ring .* timeout')"
+"""
+
+
+@dataclass
+class Arm:
+    label: str
+    args: list[str]
+    runs: list[dict] = field(default_factory=list)
+
+
+def parse_arm(text: str) -> Arm:
+    label, _, rest = text.partition(":")
+    label = label.strip()
+    if not re.fullmatch(r"[\w.-]+", label):
+        raise argparse.ArgumentTypeError(f"arm label {label!r}: letters, digits, . _ - only")
+    return Arm(label, shlex.split(rest))
+
+
+def route_steps(text: str) -> list[dict]:
+    """The step results `ctl route` prints, one JSON object after another."""
+    decoder, steps, index = json.JSONDecoder(), [], 0
+    while (index := text.find("{", index)) >= 0:
+        try:
+            step, index = decoder.raw_decode(text, index)
+        except json.JSONDecodeError:
+            index += 1
+            continue
+        steps.append(step)
+    return steps
+
+
+def summarize(text: str) -> dict:
+    steps = route_steps(text)
+    report = "\n".join(line for step in steps for line in step.get("report", []))
+    errors = [step["error"] for step in steps if step.get("error")]
+    pictures = [path for step in steps for path in step.get("files", []) if path.endswith(".png")]
+    fps, busy, cp = FPS.search(report), GPU_BUSY.search(report), CP.search(report)
+    return {"fps": float(fps[1]) if fps else None, "fps_min": float(fps[2]) if fps else None,
+            "gpu_busy": float(busy[1]) if busy else None, "cp": int(cp[1]) if cp else None,
+            "error": errors[0] if errors else None, "picture": pictures[0] if pictures else None}
+
+
+def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(["ssh", HOST, *command], **kwargs)
+
+
+def sync_ally(arms: list[Arm]) -> None:
+    """Probe, routes, symbol map and renderer to the Ally; arm renderer files under their content hash."""
+    missing = [name for name in SYNC if not (REPO / name).exists()]
+    if missing:
+        raise SystemExit(f"missing here: {', '.join(missing)}")
+    for name in SYNC:
+        local = REPO / name
+        target = f"{HOST}:{REMOTE_PROBE}/{name}" + ("/" if local.is_dir() else "")
+        ssh("mkdir", "-p", str(Path(REMOTE_PROBE, name).parent), check=True)
+        subprocess.run(["rsync", "-a", "--delete", "--exclude", "__pycache__",
+                        str(local) + ("/" if local.is_dir() else ""), target], check=True)
+    for arm in arms:
+        if "--renderer-file" not in arm.args:
+            continue
+        index = arm.args.index("--renderer-file") + 1
+        local = (REPO / arm.args[index]).resolve()
+        if not local.is_file():
+            raise SystemExit(f"arm {arm.label}: no such renderer {local}")
+        digest = hashlib.sha256(local.read_bytes()).hexdigest()[:16]
+        # Relative to the probe folder the remote serve runs in.
+        remote = f"build/renderers/{digest}.so"
+        ssh("mkdir", "-p", f"{REMOTE_PROBE}/build/renderers", check=True)
+        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{REMOTE_PROBE}/{remote}"],
+                       check=True)
+        arm.args[index] = remote
+
+
+def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
+    command = shlex.join(["bash", "-s", "--", label, args.level, args.route, args.profile,
+                          str(args.tdp) if args.tdp else "keep", "--hidden" if args.hidden else "", *serve_args])
+    remote = subprocess.run(["ssh", HOST, command], input=REMOTE, text=True, stdout=subprocess.PIPE).stdout
+    hangs = re.search(r"^ring timeouts (\d+)", remote, re.M)
+    route = out / f"{label}.json"
+    with route.open("wb") as file:
+        ssh("cat", f"{REMOTE_PROBE}/scratch/route-{label}.json", stdout=file)
+    result = summarize(route.read_text(encoding="utf-8", errors="replace"))
+    if result["picture"]:
+        subprocess.run(["scp", "-q", f"{HOST}:{result['picture']}", str(out / f"{label}.png")])
+    result["ring_timeouts"] = int(hangs[1]) if hangs else None
+    if result["ring_timeouts"]:
+        result["error"] = f"GPU ring timeouts: {result['ring_timeouts']} (issue 0009); " + (result["error"] or "")
+    return result
+
+
+def run_pc(label: str, args, serve_args: list[str], out: Path) -> dict:
+    probe = ["uv", "run", "--frozen", "python", "-m", "astrobot_probe"]
+    log = (out / f"{label}-serve.log").open("w")
+    serve = subprocess.Popen([*probe, "serve", "--renderer", "ours", "--windowed", "--level", args.level,
+                              *(["--hidden"] if args.hidden else []), *serve_args],
+                             cwd=REPO, stdout=log, stderr=subprocess.STDOUT, text=True)
+    serve_log = out / f"{label}-serve.log"
+    while serve.poll() is None and not re.search(r"^serving|session ended", serve_log.read_text(), re.M):
+        time.sleep(1)
+    route = out / f"{label}.json"
+    if serve.poll() is None:
+        with route.open("w") as file:
+            subprocess.run([*probe, "ctl", "route", str(REPO / args.route)], cwd=REPO, stdout=file,
+                           stderr=subprocess.STDOUT)
+        subprocess.run([*probe, "ctl", "stop"], cwd=REPO, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    serve.wait()
+    log.close()
+    result = summarize(route.read_text(encoding="utf-8", errors="replace") if route.exists() else "")
+    if result["picture"]:
+        (out / f"{label}.png").write_bytes(Path(result["picture"]).read_bytes())
+    if serve.returncode and not result["error"] and result["fps"] is None:
+        result["error"] = f"serve exited {serve.returncode}: see {serve_log}"
+    return result
+
+
+def spread(values: list[float]) -> str:
+    if len(values) < 2:
+        return "-"
+    mean = sum(values) / len(values)
+    return f"{(max(values) - min(values)) / mean * 100:.1f}%"
+
+
+def table(arms: list[Arm]) -> str:
+    rows = ["arm | fps p50 per run | fps spread | CP instr/present per run (M) | CP spread | gpu busy | errors"]
+    for arm in arms:
+        fps = [run["fps"] for run in arm.runs if run["fps"] is not None]
+        cp = [run["cp"] / 1e6 for run in arm.runs if run["cp"] is not None]
+        busy = [run["gpu_busy"] for run in arm.runs if run["gpu_busy"] is not None]
+        errors = [run["error"] for run in arm.runs if run["error"]]
+        rows.append(" | ".join([arm.label, ", ".join(f"{v:.1f}" for v in fps) or "-", spread(fps),
+                                ", ".join(f"{v:.1f}" for v in cp) or "-", spread(cp),
+                                ", ".join(f"{v:.0f}" for v in busy) or "-", "; ".join(errors)[:120] or "-"]))
+    return "\n".join(rows)
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--on", choices=("ally", "pc"), default="ally", help="where the game runs (default: ally)")
+    parser.add_argument("--batch", required=True, help="names scratch/measure/<batch>/ and the run labels")
+    parser.add_argument("--arm", action="append", type=parse_arm, required=True, metavar="'LABEL: ARGS'",
+                        help="one arm: a label and its own serve arguments (repeatable)")
+    parser.add_argument("--repeat", type=int, default=2, help="runs per arm, interleaved (default: 2)")
+    parser.add_argument("--level", default="underwater_aerial_garden", help="level to boot")
+    parser.add_argument("--route", default="routes/level-quick.json", help="route file, relative to the repo")
+    parser.add_argument("--profile", default="performance", choices=("quiet", "balanced", "performance"),
+                        help="Ally only: PowerStation profile for each run (default: performance)")
+    parser.add_argument("--tdp", type=int, default=30, choices=[0, *range(5, 31)], metavar="WATTS",
+                        help="Ally only: TDP for each run, 5-30 W, 0 to leave it (default: 30, the user's choice)")
+    parser.add_argument("--hidden", action="store_true", help="keep the game's window unmapped")
+    parser.add_argument("serve_args", nargs=argparse.REMAINDER, help="after --: serve arguments every arm shares")
+    args = parser.parse_args(argv)
+    common = args.serve_args[1:] if args.serve_args[:1] == ["--"] else args.serve_args
+    labels = [arm.label for arm in args.arm]
+    if len(set(labels)) != len(labels):
+        raise SystemExit("arm labels must differ")
+    out = REPO / "scratch" / "measure" / args.batch
+    out.mkdir(parents=True, exist_ok=True)
+    if args.on == "ally":
+        sync_ally(args.arm)
+    for repeat in range(args.repeat):
+        for arm in args.arm:
+            label = f"{args.batch}-{arm.label}-{repeat + 1}"
+            run = run_ally if args.on == "ally" else run_pc
+            result = run(label, args, [*common, *arm.args], out)
+            arm.runs.append(result)
+            print(f"{label}: fps {result['fps']} cp {result['cp']} gpu busy {result['gpu_busy']}"
+                  f"{' error ' + result['error'] if result['error'] else ''}", flush=True)
+    text = table(args.arm)
+    (out / "table.txt").write_text(text + "\n", encoding="utf-8")
+    print(text)
+    print(f"route outputs and pictures: {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -55,6 +55,9 @@ def add_serve(sub) -> None:
     run.add_argument("--renderer", choices=("installed", *RENDERERS), default="installed",
                      help="ours: build/kyty/kyty_gpu.so from the KytyPS5 fork (tools/kyty_build.py); "
                      "instrumented: its PGO build, writing <session>/kyty-<pid>.profraw every 20 s")
+    run.add_argument("--renderer-file", type=Path, metavar="SO",
+                     help="our renderer from this kyty_gpu.so instead of build/kyty (e.g. a worktree's build); "
+                     "implies --renderer ours")
     run.add_argument("--level", help="start this level through the game's own boot argument "
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
     run.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
@@ -159,12 +162,21 @@ def add_ctl(sub) -> None:
     cmd.add_parser("stop", help="stop the game and the session")
 
 
+def renderer_file(args) -> Path | None:
+    """The kyty_gpu.so a session overlays, or None for the installed renderer."""
+    if args.renderer_file is not None:
+        if not args.renderer_file.is_file():
+            raise SystemExit(f"no such renderer: {args.renderer_file}")
+        return args.renderer_file.resolve()
+    return RENDERERS.get(args.renderer)
+
+
 def renderer_env(args, out: Path) -> dict[str, str]:
     """The game's extra variables: our renderer takes `ctl shot` requests on the session's socket."""
     env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out)),
-           "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if args.renderer in RENDERERS else {}
+           "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if renderer_file(args) else {}
     if args.hidden:
-        if args.renderer not in RENDERERS:
+        if not renderer_file(args):
             raise SystemExit("--hidden needs our renderer (--renderer ours)")
         env["KYTY_GPU_HIDDEN"] = "1"
     if args.renderer == "instrumented":
@@ -186,8 +198,8 @@ def run_serve(args) -> int:
     overlays = {name: Path(path) for name, path in args.overlay}
     # Driving goes through the pad control in our libScePad.
     overlays["libs/libScePad.prx"] = FORK_PAD
-    if args.renderer in RENDERERS:
-        overlays["libs/kyty_gpu.so"] = RENDERERS[args.renderer]
+    if renderer := renderer_file(args):
+        overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
         boot_args = config.run_folder / "app0" / "args.txt"
         session_args = out / "args.txt"

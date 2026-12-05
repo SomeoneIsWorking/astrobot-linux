@@ -61,11 +61,22 @@ How the lighting shaders use the shadow size and cascade count is not read, so j
 mod by the shadows in the frames. The session prints what it stored (`LOD bias: {...}`,
 `sun shadow texture per DirShadowMapSize: {...}`, `sun shadow cascade cap: 4 -> 2`).
 
-On the Ally, `tools/ally_deploy.py --game <dump>` copies what a session needs and
-`tools/ally_run.py --label L --level LEVEL --route ROUTE -- <serve args>` runs one measured session
-there (window shown on its desktop, Steam closed, our renderer) under the shared heavy-job lock,
-printing its `[perf]` and `[host]` lines; `--profile performance --tdp 30` raises the power for the
-run and restores it (plan 0006, issue 0009).
+Measurements run on the Ally, which is reserved for them (plan 0006): `tools/ally_deploy.py --game
+<dump>` puts the install and game files there once, and `tools/measure.py` measures arms of a change:
+
+```text
+uv run --frozen python tools/measure.py --batch NAME --repeat 2 --arm base \
+    --arm "casc2: --shadow-cascades 2" --arm "mine: --renderer-file build/wt-x-build/kyty_gpu.so" \
+    -- --width 1920 --height 1080 --save level-20261205
+```
+
+It syncs the probe, routes, symbol map and renderer first (an arm's `--renderer-file` goes up once
+under its content hash), runs the arms interleaved, each in its own session (window shown on the
+Ally's desktop, Steam closed, PowerStation at 30 W for the run and restored, the shared heavy-job
+lock held), and prints one table: fps p50 and CP-thread instructions per present per run, each
+with its run-to-run spread, and GPU busy. Route outputs and each run's picture land in
+`scratch/measure/<batch>/`; look at the pictures. `--on pc` runs the same on this PC.
+`routes/level-quick.json` is the default route.
 
 `--level underwater_aerial_garden` starts that level through the game's own boot argument: the
 session's `app0/args.txt` is the installed one plus `-lvl <name>` (the engine's argument parser,
@@ -130,7 +141,8 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   Relative symlinks in a recreated folder stay relative, so the renderer's aliases
   (`libSceAgc.prx`, `libSceAgcDriver.prx`, `libSceVideoOut.prx` -> `kyty_gpu.so`) follow its overlay.
 - `--renderer ours` overlays `libs/kyty_gpu.so` with `build/kyty/kyty_gpu.so`
-  (`tools/kyty_build.py`, the KytyPS5 fork) and sets `KYTY_FRAME_CAPTURE_SOCKET=<session>/frame.sock`
+  (`tools/kyty_build.py`, the KytyPS5 fork), `--renderer-file SO` with another build of it (a
+  worktree's, `tools/kyty_build.py --source <worktree>`), and sets `KYTY_FRAME_CAPTURE_SOCKET=<session>/frame.sock`
   for `ctl shot`. Its symbols name functions in `ctl profile`.
 - `--renderer instrumented` runs the PGO-instrumented build (`tools/kyty_build.py --instrumented`),
   which writes `<session>/kyty-<pid>.profraw` every 20 s; `routes/pgo-train.json` is the recording

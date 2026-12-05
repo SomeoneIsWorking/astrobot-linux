@@ -1,7 +1,7 @@
 ---
 id: 0010
 title: Tooling and workflow defects found during the optimization passes
-status: open
+status: fixed
 created: 2026-12-05
 ---
 
@@ -33,3 +33,19 @@ Defects, each to be fixed in the tracked tools:
 6. The quick route measured a 60 fps (vsync-capped) stretch on the PC over two intervals; the route
    for short checks has to land in the busy part of the level.
 7. A port worktree that holds submodules could not be removed with `git worktree remove`.
+
+## Fixed (2026-12-05)
+
+- 1-4: `tools/measure.py` replaces `tools/ally_run.py` and the session helpers: arms with their
+  own serve arguments, `--repeat` interleaved, Ally by default (`--on pc` for this PC), sync of
+  probe, routes, symbol map and renderer before the batch, `--renderer-file` builds uploaded under
+  their content hash, one table of fps and CP instructions per present with spread, GPU ring
+  timeouts per run (issue 0009), route outputs and pictures in `scratch/measure/<batch>/`.
+  `serve --renderer-file` runs any build of the renderer. Test: `tests.test_measure`.
+- 5: `tools/kyty_build.py --source <worktree> [--target NAME]` builds a worktree into
+  `build/<worktree>-build` (plain release, so branches compare alike) and every build holds
+  `build/.build.lock`.
+- 6: `routes/level-quick.json` settles 900 pad reads and measures 300 frames on foot in the grass,
+  the slow part of Aerial Garden on both machines; `level-pc.json` is gone.
+- 7: AGENTS.md says to `submodule deinit --all -f` a worktree before removing it.
+- Measurements go to the Ally (AGENTS.md).

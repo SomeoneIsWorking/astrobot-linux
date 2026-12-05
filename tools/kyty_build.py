@@ -12,6 +12,11 @@ Profile-guided optimization:
      contents (build/kyty/pgo-<hash>.profdata): the compile flags then change with the profile, so
      every object is rebuilt with it (the fork's rule: a new profile, a new file name).
 
+Worktrees of the fork (agents' branches): --source <worktree> builds it into its own build dir
+(default build/<worktree name>-build, plain release without PGO so two branches compare alike),
+--target picks other targets (e.g. test programs). Every build holds build/.build.lock, so builds
+from several agents run one at a time instead of exhausting this machine's memory.
+
 Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development files
 (Fedora: sudo dnf install clang lld llvm ninja-build cmake ffmpeg-free-devel).
 """
@@ -19,6 +24,8 @@ Needs clang, lld, llvm-profdata, ninja, cmake and the system FFmpeg development 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import hashlib
 import os
 import shutil
@@ -31,6 +38,7 @@ SOURCE = REPO / "external" / "KytyPS5"
 BUILD = REPO / "build" / "kyty"
 INSTRUMENTED = REPO / "build" / "kyty-instrumented"
 PROFILE = REPO / "env-assets" / "pgo" / "kyty_gpu.profdata"
+LOCK = REPO / "build" / ".build.lock"
 SUBMODULES = ["SDL3", "magic_enum", "xxHash", "Vulkan-Headers", "SPIRV-Tools", "SPIRV-Headers",
               "VulkanMemoryAllocator", "fmt", "tracy", "spdlog", "LibAtrac9", "nlohmann_json", "imgui"]
 # Zen 2 and later (this PC's Zen 3, the Ally's Zen 4); upstream keeps it out of the codegen version.
@@ -43,15 +51,28 @@ def check_tools(*tools: str) -> None:
             raise SystemExit(f"{tool} is missing (Fedora: sudo dnf install clang lld llvm ninja-build cmake pkgconf)")
 
 
-def configure(build: Path, options: list[str]) -> None:
+@contextlib.contextmanager
+def build_lock():
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    with LOCK.open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(f"waiting for {LOCK.relative_to(REPO)} (another build is running)", flush=True)
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def configure(source: Path, build: Path, options: list[str]) -> None:
     check_tools("clang", "clang++", "ninja", "cmake", "pkg-config")
     if subprocess.run(["pkg-config", "--exists", "libavcodec"]).returncode != 0:
         raise SystemExit("FFmpeg development files are missing (Fedora: sudo dnf install ffmpeg-free-devel)")
-    missing = [name for name in SUBMODULES if not any((SOURCE / "3rdparty" / name).iterdir())]
+    missing = [name for name in SUBMODULES
+               if not (source / "3rdparty" / name).is_dir() or not any((source / "3rdparty" / name).iterdir())]
     if missing:
-        raise SystemExit("KytyPS5 submodules are missing: git -C external/KytyPS5 submodule update --init "
+        raise SystemExit(f"KytyPS5 submodules are missing: git -C {source} submodule update --init "
                          "--depth 1 " + " ".join(f"3rdparty/{name}" for name in missing))
-    subprocess.run(["cmake", "-S", str(SOURCE), "-B", str(build), "-G", "Ninja",
+    subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release",
                     "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
                     "-DKYTY_BUILD_GPU_MODULE=ON", "-DKYTY_SYSTEM_FFMPEG=ON", f"-DKYTY_MARCH={MARCH}",
@@ -61,10 +82,12 @@ def configure(build: Path, options: list[str]) -> None:
                     "-DSDL_X11_XSCRNSAVER=OFF", *options], check=True)
 
 
-def build(directory: Path, options: list[str], jobs: int) -> Path:
-    configure(directory, options)
-    subprocess.run(["cmake", "--build", str(directory), "--target", "kyty_gpu", "--parallel", str(jobs)], check=True)
-    return directory / "kyty_gpu.so"
+def build(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
+    with build_lock():
+        configure(source, directory, options)
+        subprocess.run(["cmake", "--build", str(directory), "--target", *targets, "--parallel", str(jobs)],
+                       check=True)
+    return directory / "kyty_gpu.so" if targets == ["kyty_gpu"] else directory
 
 
 def merge(raw: list[Path]) -> Path:
@@ -97,21 +120,38 @@ def main(argv: list[str]) -> int:
                       help="build the instrumented module into build/kyty-instrumented")
     mode.add_argument("--merge", nargs="+", type=Path, metavar="PROFRAW",
                       help=f"merge raw profiles into {PROFILE.relative_to(REPO)} (no build)")
+    parser.add_argument("--source", type=Path, default=SOURCE,
+                        help="a KytyPS5 checkout or worktree (default: external/KytyPS5)")
+    parser.add_argument("--build-dir", type=Path,
+                        help="build directory (default: build/kyty, or build/<worktree name>-build for --source)")
+    parser.add_argument("--target", action="append", default=[], metavar="NAME",
+                        help="build this target instead of kyty_gpu (repeatable), e.g. "
+                        "shader_recompiler_compute_tests")
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="parallel compile jobs (default: all CPUs)")
     args = parser.parse_args(argv)
     if args.merge:
         print(merge(args.merge))
         return 0
-    if not (SOURCE / "CMakeLists.txt").is_file():
-        raise SystemExit("external/KytyPS5 is missing: git submodule update --init external/KytyPS5")
+    source = args.source.resolve()
+    if not (source / "CMakeLists.txt").is_file():
+        raise SystemExit(f"{source} is not a KytyPS5 checkout (git submodule update --init external/KytyPS5)")
+    worktree = source != SOURCE.resolve()
+    targets = args.target or ["kyty_gpu"]
+    plain = ["-DKYTY_PGO_GENERATE=OFF", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"]
     if args.instrumented:
-        print(build(INSTRUMENTED, ["-DKYTY_PGO_GENERATE=ON", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"], args.jobs))
+        directory = args.build_dir or INSTRUMENTED
+        options = ["-DKYTY_PGO_GENERATE=ON", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"]
+    elif worktree or args.build_dir:
+        directory = args.build_dir or REPO / "build" / f"{source.name}-build"
+        options = plain
     elif PROFILE.is_file():
         check_tools("ld.lld")
-        print(build(BUILD, ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={profile_copy()}", "-DKYTY_EMULATOR_IPO=ON",
-                            "-DCMAKE_LINKER_TYPE=LLD"], args.jobs))
+        directory = BUILD
+        options = ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={profile_copy()}", "-DKYTY_EMULATOR_IPO=ON",
+                   "-DCMAKE_LINKER_TYPE=LLD"]
     else:
-        print(build(BUILD, ["-DKYTY_PGO_GENERATE=OFF", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"], args.jobs))
+        directory, options = BUILD, plain
+    print(build(source, directory.resolve(), options, args.jobs, targets))
     return 0
 
 

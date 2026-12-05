@@ -77,3 +77,11 @@ Each lever gives 5-7 %, together 11 %; frames look the same in this flying secti
 shadows on screen). The Ally stays GPU-bound near 13 fps, so most of its frame is elsewhere
 (G-buffer and compute, issue 0005). On this PC the levers' effect on draws and CP instructions
 is still to be measured.
+
+In the busy part of Aerial Garden (on foot in the grass, `routes/level-quick.json` as of
+issue 0010), Ally at 30 W, CP-thread instructions per present (run-to-run spread under 0.1 %):
+none 132.4 / 132.4 M at 12.0 / 12.0 fps; `--shadow-cascades 2` 135.9 / 136.0 M (+2.7 %) at
+12.0 / 12.0 fps; all three mods 133.7 / 132.9 M at 13.9 / 13.6 fps (+14 %), and 131.9 M at 14.0 fps
+in a later run. So the cascade cap does not remove shadow draws as the decomp note expected: CP
+work rises and fps does not move. What the three mods together win is GPU time on the Ally, not
+draws; the PC's CP bound is untouched by them.

@@ -160,7 +160,7 @@ The user:
   Painted Wall's virtual pads), and that its microphone works for the game's blow prompts.
 
 Later the same day: "Your runs are still windowless btw". Ally runs now show the window by
-default (`tools/ally_run.py --hidden` keeps it unmapped).
+default (`--hidden` keeps it unmapped). `tools/ally_run.py` became `tools/measure.py` (issue 0010).
 
 The user, the same day: "I don't think you need to run it for so long, we already see it's ~10 fps,
 you are spending all the time running and not spending any time optimizing". Ally and PC checks
