@@ -277,3 +277,20 @@ the per-binding epoch memo already makes each lookup cheap.
 Not landed, kept on the fork as branches (2026-12-05): `opt/foliage-vertex-translation` 3d550745
 (branch on a vertex lane's own EXEC bit) and `opt/guest-compute` 5fee3b0e (corpus stats compile
 compute as kyty_gpu does); the GPU-side shader passes showed no game gain.
+
+Three tracks closed without a gain (2026-12-05, after the PC reboot):
+- Grass density (`serve --grass-density`, branch opt/grass-density, not landed): thinning the grass
+  display lists by a position hash works and looks right (1/2 visibly sparser, canopies kept), but
+  CP instructions were not monotonic in the density (1/2 saved less than 2/3), so no gain was
+  resolved. Not exact yet: the thinning dereferences an item's mesh without the guest's null check,
+  tells grass from canopies by a chosen 16,384-index cap instead of what the game uses, and compacts
+  game-owned lists in place without proof that nothing keeps item indices. The run-time trace of the
+  grass call sites is in the decomp (`docs/notes/foliage.md`). Draw counts per arm were never taken.
+- Exact tiler round trips (opt/tiler-exact): inside the spread (27-30 fps every arm).
+- Resolver offload (opt/resolver-offload): on Linux the DrawPrep workers inherited the CP's reserved
+  core (a thread inherits its creator's mask); in the game the placement monitor re-pins them within
+  2 s, but the CP bench has no monitor, so every CP-bench wall-time number before fork 6af4ac76 had
+  the workers on the CP's core. With it fixed the bench runs 1.86 us/draw with no head waits, so it
+  no longer reproduces the game's 5.8 us/draw or its ReadyHead waits (2-2.6 ms/frame). In-game
+  diagnostics show ~25 of ~30 window slots unclaimed for ~155 us at a deep wait while six workers
+  exist: workers not running (parked or preempted), not too slow. Cause not yet traced to a function.
