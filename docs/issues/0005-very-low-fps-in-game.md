@@ -317,7 +317,8 @@ last full 10 s line in the level):
 | on | 31.0, 29.0 | 184.9, 184.0 | 73, 76 | 22.7k, 18.3k | 540, 470 (520, 453) | 2.4k, 2.5k |
 
 The switch cuts held heads ~40 % and head-wait time ~20 % (2.1 -> 1.7 ms/frame), but fps (spread
-4.5-6.7 %) and CP instructions do not move outside the spread. Most of the wait remains: woken
+4.5-6.7 %) and CP instructions do not move outside the spread. Upper bound: the whole head wait is ~2.1 ms of a
+~34 ms frame (~6 %), so removing all of it would gain at most ~6 % fps, near the 4.5 % spread. Most of the wait remains: woken
 workers still reach the head late, which points at scheduling of the woken threads (no priority on
 Linux) rather than the wake protocol. The first batch (`headwait`) was invalid: another session ran
 and the PC swapped.
