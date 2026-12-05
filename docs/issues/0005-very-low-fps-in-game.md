@@ -81,3 +81,17 @@ The game thread was also seen in `std::filesystem` directory iteration under `li
 the level streamed (one window, 30% of that thread).
 
 Next: PGO and ThinLTO with our own profile, then per-draw lookups in this order.
+
+## PGO and ThinLTO (2026-12-05, Fedora)
+
+Our renderer built with a profile recorded on `routes/pgo-train.json` (walking and jumping in Aerial
+Garden, `serve --renderer instrumented`), ThinLTO and x86-64-v3, measured with `level-measure.json`:
+
+| | installed | ours, plain | ours, PGO + ThinLTO |
+|---|---|---|---|
+| command-processor thread, instructions per present (p50) | 392 M | 478 M | 319 M |
+| renderer frame (`CpGaps` wall) | 88 ms | 91-100 ms | 76-78 ms |
+| commit per draw | 11.8 us | 12 us | 9.9 us |
+| fps (wall clock) | 11.0 | - | 13.0 |
+
+The level renders the same (`pgo-level` shot). One run each so far; the spread is not yet measured.

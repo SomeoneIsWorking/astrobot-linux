@@ -1,0 +1,183 @@
+[
+ {
+  "wait_log": "StartLevel aerial_garden",
+  "timeout_s": 300
+ },
+ {
+  "wait_reads": 300
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 150
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   255,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   255,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   0,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   0,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   128,
+   255
+  ],
+  "reads": 120
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 150
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   255,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   255,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   0,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   0,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   128,
+   255
+  ],
+  "reads": 120
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 150
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   128,
+   0
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   255,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   255,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "press": "cross",
+  "reads": 6
+ },
+ {
+  "stick": [
+   0,
+   128
+  ],
+  "reads": 90
+ },
+ {
+  "right_stick": [
+   0,
+   128
+  ],
+  "reads": 40
+ },
+ {
+  "stick": [
+   128,
+   255
+  ],
+  "reads": 120
+ },
+ {
+  "wait_reads": 300
+ }
+]
