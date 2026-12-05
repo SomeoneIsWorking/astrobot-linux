@@ -154,3 +154,10 @@ So `play` turns frame generation on now, with the HUD artefacts known; the upsca
 (the user, same day). The port's FSR frame generation stays; lsfg-vk (installed, worked with the game,
 plan 0002) is used only when the user asks. It interpolates the whole frame too, so its HUD shows
 the same kind of artefacts.
+
+> No you don't get it, my problem with other games was that there was no HUD interpolation at all
+
+(the user, same day). The requirement is that the HUD is interpolated with the frame, not held at
+the rendered rate as HUD-less frame generation does in those games. Interpolating the whole
+composited frame (ours, and lsfg-vk) meets it; the ghosting it causes on the coin counter is a
+lesser artefact, and the HUD-layer work above is a quality improvement, not a requirement.
