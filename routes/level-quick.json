@@ -1,0 +1,6 @@
+[
+ {"wait_log": "StartLevel aerial_garden", "timeout_s": 300},
+ {"wait_reads": 300},
+ {"measure": "level", "frames": 150},
+ {"screenshot": "quick-end"}
+]

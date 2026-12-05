@@ -161,3 +161,9 @@ The user:
 
 Later the same day: "Your runs are still windowless btw". Ally runs now show the window by
 default (`tools/ally_run.py --hidden` keeps it unmapped).
+
+The user, the same day: "I don't think you need to run it for so long, we already see it's ~10 fps,
+you are spending all the time running and not spending any time optimizing". Ally and PC checks
+now use `routes/level-quick.json` (150 measured frames) and run only to answer a change's
+question; the time goes to the optimizations.
+The user then gave ultracode authorization (multi-agent workflows) for the optimization work.
