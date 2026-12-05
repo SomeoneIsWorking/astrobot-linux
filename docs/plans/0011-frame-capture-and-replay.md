@@ -18,3 +18,93 @@ its PM4 words, the guest memory pages they reference, the registers and state th
 from) under env-assets/; a headless `replay` runs them through the shipping renderer a set number of
 times and prints CP instructions per frame by phase, GPU time per pass, draws and passes, and the
 last frame's picture, so two renderer builds are compared on identical frames.
+
+The user (2026-12-05, Fedora, relayed in the task brief), on agents re-running the game to debug:
+"IMO you should do all the static work first then run it".
+
+Why now: the synthetic CP bench (`--cp-recorder-bench`, shape `game`) runs 1.86 us/draw with no
+DrawPrep head waits since fork 6af4ac76, while the game's resolver spends ~5.8 us/draw and
+2-2.6 ms/frame waiting for heads (issue 0005). It also drives `CommandProcessor::Process` directly,
+not `GuestGpu::Submit`, so the sequencer, the DrawPrep window and the frame bound never run as in
+the game.
+
+## Design (2026-12-05)
+
+What the command processor reads, read from the code (fork `astrobot` b2fc8cd6):
+
+- Entry points: the game reaches the CP only through `GuestGpu::Submit` (DCB, from
+  `sceAgcDriverSubmitDcb`), `GuestGpu::SubmitCompute` (ACB queues 0x20-0x57), `GuestGpu::Done`
+  (`sceAgcSuspendPoint`, the frame boundary: the next graphics submission resets the processor,
+  and Done waits for the frame before last) and `SubmitFlipPreparation` (CPU flips; Astro Bot
+  flips from the DCB). A submission is a borrowed span of guest memory, parsed later.
+- Guest memory: every byte the CP reads (PM4 and indirect buffers, register-indirect sources, SRT
+  and user-data tables, descriptors, shader code, vertex/index/texture data) is guest memory, and
+  all of it, direct and flexible, is Kyty's one memfd (`memoryAddressSpace.inc`) mapped at the
+  game's addresses: 12.4 GiB mapped in Aerial Garden (`guest-memory.tsv`), in 74 ranges from
+  0x300000000 (the game's malloc heap is direct memory too) to the 64 GiB window the host donates
+  (0xec00000000 in the last session).
+- Outside guest memory: the shader map (`ShaderMapUserData`: per code address the binary type,
+  sizes and pointers to its user-data and input-semantic tables, which live in the game's heap),
+  the VideoOut buffers and handles, and the compute queues' register state (compute submissions
+  never reset their processor; graphics resets at every frame).
+- Guest memory the CP itself writes (end-of-pipe labels, WRITE_DATA, DMA, occlusion and LOD-stat
+  results) goes through the guest view and is announced by `Coherence::NoteContentWrite`;
+  readbacks of GPU data go through the backing alias (`WriteBacking`).
+
+Capture (in the renderer, `KYTY_CP_CAPTURE=<dir>`, `KYTY_CP_CAPTURE_FRAMES=N`; the probe starts it
+by creating `<dir>/start`; the renderer writes `<dir>/done`):
+
+1. At the first `Done` after the trigger, wait until the CP has processed every submission and the
+   GPU is idle (labels written), then register userfaultfd write-protection in asynchronous mode
+   over every guest mapping (no handler thread: the kernel only marks a written page) and only then
+   copy the state, so writes during the copy show up as the first delta:
+   the virtual range table and the physical allocations, every memfd extent with data (`SEEK_DATA`,
+   so holes are never touched), the shader map with its tables, the VideoOut calls made so far
+   (journaled from launch while `KYTY_CP_CAPTURE` is set), the compute processors' registers, the
+   host's donated ranges and every `KYTY_`/`ASTROHYBRID_` variable of the process.
+2. At every entry call until N frames have passed: `PAGEMAP_SCAN` with write-protect-on-match
+   collects the pages written since the last call (atomic per page; checked on 4 GiB: alias
+   writes not reported, writes after an mprotect fault and kernel `read()` into the view reported,
+   2-3.5 ms per scan), their bytes are read through the backing alias (no tracking faults), and
+   the event is appended: a delta (pages, plus the CP's own writes in the interval with a hash of
+   the bytes it wrote), then the submission (type, queue, address, length) or the frame boundary.
+   A change of the range table (the game maps or unmaps) is a mapping event with the new ranges'
+   contents.
+3. Files: `capture.json` (tables, environment, counts), `memory.zst` (the start contents by
+   physical offset), `events.zst` (the ordered events), `env.txt`.
+
+Replay (`kyty_cp_replay <capture> [--renderer kyty_gpu.so]`, a host program beside the bench):
+loads the shipping `kyty_gpu.so` the way the game does (host callbacks that donate the captured
+address ranges, `KYTY_GPU_HIDDEN=1`, the captured environment), starts graphics, and calls one
+export, `KytyGpuCpReplay`, whose module (`src/graphics/guest_gpu/capture/`) restores the state
+through the renderer's own entry points (direct-memory allocation and mapping at the captured
+offsets and addresses, contents through the backing, `ShaderMapUserData`, the VideoOut calls, the
+compute registers) and then feeds the events in order from one thread: a delta is written through
+the guest view, so the renderer's write tracking faults exactly where the game's writes faulted
+(bytes the CP wrote itself are left to the replayed CP when they still hold its value); a
+submission goes to `GuestGpu::Submit`/`SubmitCompute`; a frame boundary to `GuestGpu::Done`, which
+bounds the feed to two frames in flight as it bounds the game.
+
+Feed modes: `free` (default) feeds as fast as `Done` allows, the CP-bound game's state (the game
+thread waits in Done; the sequencer waits for window space). `capture` additionally waits before
+each delta until the replayed CP has processed as many submissions as the game's had at that
+point: never ahead of the game, so never overwrites what an earlier submission still reads.
+Identical digests in both modes show the free feed changes nothing the CP decides.
+
+Measured per frame, on the renderer's own clocks: CP time by cause (`CpGaps` ledger: commit,
+head waits by window state, starvation, GPU waits), draws committed, user-space instructions
+retired on the resolver thread (perf-units), and a digest of the recorded command stream
+(the recorder's packet hashes, with Vulkan handles numbered in first-use order per frame and
+times, ticks and host pointers left out). The first frames rebuild the caches the game had warm
+(images, buffers, GPU-written data, which never reaches guest memory), so a replay discards
+`--warmup` frames before the report.
+
+Known limits: GPU-written data from before the capture start is not in guest memory, so the
+first replayed frames read stale render targets and GPU buffers (content, not the commands);
+the digest numbers handles per frame, so a different pipeline with the same use pattern does not
+change it.
+
+Proof of faithfulness: per-draw CP time, instructions per draw and head-wait time of the
+replayed frames against the game's `CpGaps` lines for the frames just before the capture (the
+capture itself slows the game thread), with the spread over repeated replays; identical digests
+across replays.
