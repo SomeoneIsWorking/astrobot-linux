@@ -41,7 +41,8 @@ HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
 REMOTE_RENDERERS = f"{REMOTE_ROOT}/renderers"
 SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock", "external/KytyPS5/tools/u59-preset.json",
-        "external/astrobot-decomp/symbols/eboot.csv", "build/kyty/kyty_gpu.so"]
+        "external/astrobot-decomp/symbols/eboot.csv", "build/kyty/kyty_gpu.so",
+        "build/anyps5/core/libs/libs/libScePad.prx", "env-assets/saves"]
 CP_THREAD = "AstroBot-NonRT-#1"
 FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
 GPU_BUSY = re.compile(r"\[host\] \S+: gpu busy p50 ([\d.]+)")
