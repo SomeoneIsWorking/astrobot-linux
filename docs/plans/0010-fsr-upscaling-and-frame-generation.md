@@ -123,3 +123,9 @@ watched the agents' runs:
 
 So `play` runs our renderer (`build/kyty`), and frame generation and the upscaler land on it, on by
 default in `play`, once proven.
+
+> even without super resolution, just with the sharpness fix, it looks good enough but ofc there is
+> no reason to stop
+
+(the user, 2026-12-05, Fedora). So frame generation lands for the player as soon as it is reviewed
+and the HUD is proven, without waiting for the upscaler, which follows.
