@@ -246,3 +246,15 @@ The PC sits at ~31 fps with the GPU 83-87 % busy, so it is near both limits: the
 GPU. Only `--no-grass-shadow` moves fps outside the spread (+5 %). CP instructions per present on
 the PC include the CP thread's waits (spinning while the GPU is behind), so they rise when a mod
 frees the GPU; on this machine fps is the comparison and the CP count is read with that in mind.
+
+PC frame budget (2026-12-05, Fedora, quiet, ~34 fps in the grass; `ctl profile` 15 s, user-space
+samples per thread, session 20261205-183252): the resolver (CP thread) is 96 % busy and is the
+critical path (~5,000 draws at ~5.8 us); 10 % of it waits for DrawPrep workers (`ReadyHead`).
+Everything else waits on it: the sequencer (87 %, mostly `WaitSlow` for window space), the
+recorder (76 %, mostly `WaitPublished`), one guest thread (75 %, `sched_yield`), the main guest
+thread 38 %, eleven guest job workers ~29 % each, DrawPrep workers 2 x 65 % and 4 x 32 %.
+The log's write-fault cost (113 faults/frame at ~296 us under mprotect tracking, "slow level 2")
+lands on the idle guest workers, off the critical path: `KYTY_UFFD_WP=1` (on, ~5 us per fault)
+gave 32.4 fps against 31.7/32.5 (`tools/measure.py --on pc --batch pc-uffd`), so it stays off.
+The levers are the resolver's work per frame: fewer draws, less work per draw by reusing a guest
+command buffer's decisions when its inputs are unchanged, or moving work to the idle workers.
