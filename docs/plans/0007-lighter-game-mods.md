@@ -378,3 +378,14 @@ the one owner of game-side options.
 
 (the user, 2026-12-06, Fedora, after the base-vs-preset pictures.) `play` now defaults to
 `--preset performance`, so the Desktop and menu shortcuts run it; `--preset none` plays unmodded.
+
+## More game-side mods (2026-12-06, Fedora)
+
+The user:
+
+> Again can't we mod the game to make it less demanding?
+
+Coordinator's candidates, to verify statically and then measure on the PC against the performance
+preset: the six cubemap capture views (update cadence), the sun shadow cascades (`--shadow-cascades
+2` rechecked on the PC with the pass census, and cascade cadence), draw or LOD distance of the main
+view's lists, and other quality-only passes or a cheaper per-platform quality tier.
