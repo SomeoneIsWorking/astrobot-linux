@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, game_options, grass_density, memory, render_scale
+from . import capture, game_options, gpu_time, grass_density, memory, render_scale
 from . import config as game_config
 from . import game_lock, gpu_health
 from .game import GameRun, running_games
@@ -32,6 +32,7 @@ SESSION_FILE = REPO / "scratch" / "session.json"
 PLAY_LOGS = REPO / "env-assets" / "play-logs"
 PLAY_SESSION_FILE = PLAY_LOGS / "session.json"
 HTTP_TIMEOUT_S = 3600
+GPU_TIME_FOLDER = "gpuops"
 STOP_WAIT_S = 30
 
 
@@ -65,6 +66,10 @@ def add_serve(sub) -> None:
     game_options.add_preset_argument(run)
     game_options.add_switch_arguments(run)
     game_options.add_upscale_argument(run)
+    run.add_argument("--gpu-time", choices=gpu_time.MODES,
+                     help="time the GPU's work per render pass (passes) or per draw (ops), or both in turn "
+                     "(alternate), in sampled frames of each `measure` window: <label>-gpu.json and [gpu] lines "
+                     "(our renderer only)")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -224,6 +229,10 @@ def renderer_env(args, out: Path) -> dict[str, str]:
         env["KYTY_GPU_HIDDEN"] = "1"
     if args.renderer == "instrumented":
         env["KYTY_PGO_FILE"] = str(out / "kyty-%p.profraw")
+    if args.gpu_time:
+        if not renderer_file(args):
+            raise SystemExit("--gpu-time needs our renderer (--renderer ours)")
+        env |= gpu_time.environment(out / GPU_TIME_FOLDER, args.gpu_time)
     return env | dict(args.env)
 
 
@@ -260,7 +269,8 @@ def run_serve_locked(args) -> int:
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
-    session = Session(game, StepRunner(game, pad, out, grass), out)
+    gpu = gpu_time.GpuTimeWindow(game, out / GPU_TIME_FOLDER) if args.gpu_time else None
+    session = Session(game, StepRunner(game, pad, out, grass, gpu), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
         print(f"serving {out}", flush=True)

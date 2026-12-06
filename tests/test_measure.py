@@ -33,7 +33,7 @@ class Measure(unittest.TestCase):
         self.assertEqual(measure.summarize(text), {"fps": 12.0, "fps_min": 11.0, "gpu_busy": 94.0,
                                                    "cp": 132446403, "grass_gbuffer": 1756.0,
                                                    "grass_all": 3456.5, "error": None,
-                                                   "pictures": ["/x/runs/s/quick-end-853.png"]})
+                                                   "pictures": ["/x/runs/s/quick-end-853.png"], "gpu": []})
 
     def test_first_error_is_reported(self):
         text = json.dumps({"error": "timed out waiting for StartLevel", "report": [], "files": []})

@@ -3,7 +3,7 @@ id: 0001
 title: Probes to control and measure Astro Bot on the Linux AstroHybrid build
 status: open
 created: 2026-12-04
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 ## Request (2026-12-04, Fedora)
@@ -113,3 +113,78 @@ Given when the coordinator admitted step 2 (GPU work per present) had not been s
 after it was planned, while the GPU was already about 90 % busy at the Aerial Garden measure spot.
 The GPU time census (per pass, per pipeline, resolution scaling) is now in progress and comes
 before any further draw-count switches.
+
+## Step 2: GPU time per pass (2026-12-06, Fedora)
+
+Built: `serve --gpu-time passes|ops|alternate` and `tools/gpu_time.py` (`docs/probes.md`), on the fork's
+GPU op profiler with a gate (`KYTY_GPU_OP_PROFILE_GATE`, fork 1f67820f) so captures cover only the
+`measure` window. Draws per pass and pipeline come with it; pipeline binds and uploads are not counted.
+
+Batch `gpu-time` (PC, RX 6700 XT, `measure.py --on pc`, `level-quick.json`, the worktree's plain
+build, 2 runs per arm interleaved, about 60 captured frames per run):
+
+| arm | window fps | GPU busy ms p50 / p99 | gaps between command buffers p50 | GPU idle per frame |
+|---|---|---|---|---|
+| `--preset performance`, no timing | 33.0, 34.0 | | | |
+| performance, pass stamps | 33.7, 33.0 | 21.6 / 28.0 | 9.5 ms | 9.6 ms (32 %) |
+| performance, per-op stamps | 34.0, 33.0 | 22.1 (serialized) | | |
+| `--preset none`, alternate | 32.0, 31.6 | 22.8 / 27.8 | 9.0 ms | 9.9 ms (31 %) |
+| performance, `--render-scale 1/2`, pass stamps | 33.9, 31.9 | 18.8 / 22.7 | 13.1 ms | 12.4 ms (41 %) |
+
+Timestamp cost: none measurable (fps with pass or per-op stamps inside the 2-3 % run spread of the
+untimed arm; per-op stamps make a frame's GPU work only about 10 % longer on RADV).
+
+Per pass class, performance preset, ms per frame p50 / p99 / mean (share of GPU busy):
+
+| work | performance | none |
+|---|---|---|
+| G-buffer (1920x1080, 5 colour + D32S8, about 25 passes) | 7.78 / 11.73 / 6.56 (32 %) | 7.50 / 12.08 / 6.95 |
+| guest compute outside passes | 3.35 / 4.72 / 3.38 (17 %) | 3.28 / 4.14 / 3.19 |
+| renderer work outside passes (barrier drains, tile/detile, clears, fills, faults) | 2.64 / 3.44 / 2.68 (13 %) | 2.59 / 3.21 / 2.55 |
+| forward/transparent (1 colour RGBA16F + D32S8) | 1.64 / 2.14 / 1.64 (8 %) | 1.62 / 2.23 / 1.64 |
+| depth prepass | 1.53 / 1.78 / 1.56 (8 %) | 1.54 / 1.69 / 1.56 |
+| sun shadow (2048, three cascades) | 1.47 / 3.03 / 1.55 (8 %) | 2.97 / 4.26 / 2.89 |
+| render-size post passes (1 colour RGBA16F) | 0.76 / 1.38 / 0.78 | 0.77 / 1.12 / 0.78 |
+| 3840x2160 output, 2432x1368 and half/quarter-size passes, the rest | about 1.6 together | about 1.6 |
+
+The GPU waits for the command processor about a third of every frame in all arms, so at this spot
+fps follows the CP thread, not the GPU. Halving the render size (G-buffer 960x536) took 2.4 ms off
+the busy time: the G-buffer only 4 % (6.56 -> 6.30 ms), compute 15 %, renderer work 19 %, prepass
+and shadow 7 %, the render-size post passes 72 %. The G-buffer is bound by geometry and vertex work,
+which is why `--render-scale 1/2` never moved fps.
+
+Inside the G-buffer (per-op frames scaled to the pass-stamp time): the foliage vertex shader
+`vs:a93d2973527d02e9` with pixel shaders `3cf24e1b` and `c88ebedb` 1.27 and 0.99 ms (38 and 62 draws,
+4.1 M vertices), `vs:3f4ade30` 0.63 + 0.42 ms, `vs:e5398a1c` 0.61 ms (162 draws, 4.4 M vertices,
+the largest meshes: likely terrain), `vs:8e4a1466` 0.56 ms (the skinned wildlife: the far flamingo
+flock's draws go with it), `vs:3a12b9a5` 0.32 + 0.20 ms. The depth prepass is 67 % one pipeline
+(`vs:7c5921c7`, 91 draws, 3.3 M vertices, 1.04 ms); the shadow pass 54 % `vs:70c651c0` (539 draws,
+9.7 M vertices, 0.83 ms). Guest compute is spread: the top two (`cs:173677e4`, 26 dispatches,
+0.44 ms; `cs:3276e23c`, 39 dispatches, 0.38 ms), then single dispatches of 0.1-0.3 ms. The
+forward pass is 40 % `vs:d8564aff|ps:da742d90` (120 draws, 0.64 ms). The costliest render-size
+post pass is one full-screen draw, `ps:9d7e6bca`, 0.46 ms.
+
+What one model set costs (batch `gpu-time-id`, per-op stamps, one run each, against the two
+performance per-op runs, whose pipelines agree within 5 %): `--flowers 0` takes the GPU's busy time
+from 22.2 to 19.4 ms (G-buffer 7.39 -> 5.12 ms: `vs:3a12b9a5|ps:3cf24e1b` 259 -> 15 draws, part of the
+`vs:a93d` foliage draws, `vs:bae9b280` 71 -> 0; prepass `vs:a2f418eb` 225 -> 19; shadow 0.2 ms),
+about 2.4 ms of pass-stamp time. `--flamingo-flock 0` takes 0.4 ms (`vs:8e4a1466` draws).
+
+GPU levers this suggests, for the user to decide (none built). They raise fps on this PC only once
+the CP thread is below the GPU's ~20 ms; on the Ally, which is GPU-bound, they count directly:
+
+1. Flowers (`--flowers 1/2` or 0, built): 1.2-2.4 ms of GPU and the CP cut already measured; half the
+   yellow flower clusters at the path edges, or none.
+2. Foliage vertex shader translation (`vs:a93d`, `vs:3a12`: 256 VGPRs and spills, issue 0005):
+   2.9 ms in the G-buffer plus the prepass and shadow; a translation that halves its cost would save
+   about 1.5 ms with no visual change. Fewer grass instances (`--grass-density 1/2`) cut it with
+   sparser grass.
+3. Renderer work outside passes, 2.7 ms: barrier drains (about 1 ms) and tile/detile round trips
+   (about 0.7 ms, fork branch `opt/emulator-tiling-roundtrips`); no visual change.
+4. Sun shadow: the preset's caster culls already halve it (2.9 -> 1.55 ms). `--shadow-cascades 2`
+   would take part of the rest (the far cascade's casters, perhaps 0.4 ms) with a shorter shadow
+   reach; `--shadow-map-size` saves little while the pass is vertex-bound.
+5. Render scale: at most the 0.8 ms of render-size post passes plus smaller parts of compute; the
+   picture gets softer. Not a lever for this scene.
+6. Not yet named: the guest compute (3.4 ms, no single dispatch above 0.45 ms) and the forward
+   pass (1.6 ms) need their shaders identified before a lever can be named.

@@ -297,6 +297,41 @@ Compare two builds or settings with the re-harness tool on one window's lines:
 uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs B1.log B2.log --field p50
 ```
 
+## GPU time per pass (`--gpu-time`, `tools/gpu_time.py`)
+
+`serve --gpu-time MODE` (our renderer) times the GPU's work with Vulkan timestamps in sampled frames
+of each `measure` window (`astrobot_probe/gpu_time.py`). It turns on the fork's GPU op profiler
+(`gpuOpProfiler.h`: `KYTY_GPU_OP_PROFILE=0.1`, output in `<session>/gpuops/`) gated by
+`KYTY_GPU_OP_PROFILE_GATE`: a capture of one whole frame starts at most every 0.1 s, and only while
+the gate file exists, which the `measure` step creates at its start and removes at its end. The step
+then waits for every capture the renderer logged as `started` to be `written` and keeps one entry per
+frame in `<label>-gpu.json`: busy time (the guest command buffers' spans) and the gaps between them
+(the GPU waiting for the command processor), every render pass in order with its attachments, time,
+draws and draws per pipeline (guest shader hashes), and the time of compute and emulator work outside
+passes. `[gpu]` lines give busy, gaps and the costliest pass classes, p50 and p99.
+
+MODE is the profiler's stamp mode. `passes`: a stamp around each render pass and between guest
+compute and the renderer's own work outside passes; draws keep their overlap, so the pass times add
+up to the busy time. `ops`: a stamp after every draw and dispatch, which serializes the GPU (a frame
+takes longer) but gives time per pipeline. `alternate`: the two in turn. With `--gpu-time` unset the
+renderer installs no hook.
+
+`tools/measure.py` copies each run's file to `scratch/measure/<batch>/<label>-gpu.json`;
+`tools/gpu_time.py <batch folder>` prints per arm the pass classes (G-buffer: five or more colour
+targets with depth; depth prepass: depth only at the G-buffer's size; `shadow <size>`: square depth
+only; other passes by size relative to the G-buffer and formats; `outside passes: compute` and
+`emulator`) in ms p50/p99/mean with their share of the busy time and of the frame interval and the
+spread between runs; for arms with per-op frames the top pipelines of the costliest classes, scaled
+to the class's pass-stamp time (`--scale-from OPS_ARM=PASS_ARM` takes it from another arm); and
+`--vs A B` compares two arms class by class:
+
+```sh
+uv run --frozen python tools/measure.py --on pc --batch gpu-time --arm "off: --preset performance" \
+    --arm "pass: --preset performance --gpu-time passes" --arm "ops: --preset performance --gpu-time ops" \
+    --arm "half: --preset performance --render-scale 1/2 --gpu-time passes"
+uv run --frozen python tools/gpu_time.py scratch/measure/gpu-time --scale-from ops=pass --vs pass half
+```
+
 ## Command-processor capture and replay (`tools/cp_replay.py`, plan 0011)
 
 `capture NAME --renderer-file SO` runs one session (Aerial Garden from `level-20261205`, 1536x864)

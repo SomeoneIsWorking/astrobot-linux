@@ -21,6 +21,7 @@
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
+- `astrobot_probe/gpu_time.py`: `serve --gpu-time`, the renderer's gated GPU timestamp captures of a measured window summed per render pass and pipeline, and the per-batch report.
 - `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
 - `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
 - `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
@@ -30,6 +31,7 @@
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
 - `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
 - `tools/measure.py`: arms of a change measured in the game on `ssh ally` (default) or this PC; one table of fps and CP instructions per present with spread.
+- `tools/gpu_time.py`: GPU ms per pass class and per pipeline of a measure batch taken with `--gpu-time`.
 - `tools/cp_replay.py`: captures the game's command-processor input (fork `KYTY_CP_CAPTURE`) into `env-assets/cp-captures/`, replays it through `kyty_cp_replay` and compares the per-frame CP cost (plan 0011).
 - `tools/kyty_build.py`: builds `kyty_gpu.so` (or other targets) from the KytyPS5 fork or a worktree of it with Clang, one build at a time under `build/.build.lock`.
 - `tools/dxc.py`: the DXC release the fork's FidelityFX SDK pins (`dxc.json`), installed under `~/dev` from its checked archive for `kyty_build.py`.

@@ -14,7 +14,8 @@ Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for th
 what it found. The window is shown unless --hidden.
 
 Outputs, under scratch/measure/<batch>/: each run's route output (<label>.json) and its first
-picture (<label>.png) and every picture the route takes (<label>-<screenshot>-<frame>.png), and removes
+picture (<label>.png) and every picture the route takes (<label>-<screenshot>-<frame>.png), with
+`-- --gpu-time MODE` its measure window's GPU time (<label>-gpu.json, tools/gpu_time.py), and removes
 the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
 repeats; a difference between arms inside the larger spread is not a result.
 
@@ -151,12 +152,13 @@ def summarize(text: str) -> dict:
     report = "\n".join(line for step in steps for line in step.get("report", []))
     errors = [step["error"] for step in steps if step.get("error")]
     pictures = [path for step in steps for path in step.get("files", []) if path.endswith(".png")]
+    gpu = [path for step in steps for path in step.get("files", []) if path.endswith("-gpu.json")]
     fps, busy, cp = FPS.search(report), GPU_BUSY.search(report), CP.search(report)
     grass = {name: float(listed) for name, listed, _, _ in GRASS.findall(report)}
     return {"fps": float(fps[1]) if fps else None, "fps_min": float(fps[2]) if fps else None,
             "gpu_busy": float(busy[1]) if busy else None, "cp": int(cp[1]) if cp else None,
             "grass_gbuffer": grass.get(GRASS_GBUFFER), "grass_all": sum(grass.values()) if grass else None,
-            "error": errors[0] if errors else None, "pictures": pictures}
+            "error": errors[0] if errors else None, "pictures": pictures, "gpu": gpu[:1]}
 
 
 def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
@@ -211,6 +213,8 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
         subprocess.run(["scp", "-q", f"{HOST}:{picture}", str(out / f"{label}-{PurePosixPath(picture).name}")])
         if index == 0:
             shutil.copyfile(out / f"{label}-{PurePosixPath(picture).name}", out / f"{label}.png")
+    for path in result["gpu"]:
+        subprocess.run(["scp", "-q", f"{HOST}:{path}", str(out / f"{label}-gpu.json")])
     if run := re.search(r"^run folder (/\S+-session)$", remote, re.M):
         ssh("rm", "-rf", "--", run[1], check=True)
     result["ring_timeouts"] = int(hangs[1]) if hangs else None
@@ -245,6 +249,8 @@ def run_pc(lock_fd: int, label: str, args, serve_args: list[str], out: Path) -> 
         (out / f"{label}-{Path(picture).name}").write_bytes(data)
         if index == 0:
             (out / f"{label}.png").write_bytes(data)
+    for path in result["gpu"]:
+        shutil.copyfile(path, out / f"{label}-gpu.json")
     if run := re.search(r"^session ended: (/\S+-session) ", serve_log.read_text(), re.M):
         shutil.rmtree(run[1])
     if serve.returncode and not result["error"] and result["fps"] is None:

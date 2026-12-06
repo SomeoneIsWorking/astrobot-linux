@@ -15,6 +15,7 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"screenshot": "title"}                        the presented frame (our renderer only)
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
+                                                 (with `serve --gpu-time`, also GPU time per pass)
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
   {"profile": "level", "seconds": 5, "threads": 3}   where the busiest threads spend their samples
       "focus": "Engine::Commit"                        and where one function's samples go, by callee
@@ -31,6 +32,7 @@ from pathlib import Path
 from . import capture, memory
 from .profile import profile
 from .game import GameRun
+from .gpu_time import GpuTimeWindow
 from .grass_density import GrassCounters
 from .meter import WindowMeter
 from .pad import PadControl
@@ -42,11 +44,12 @@ STEP_TIMEOUT_S = 600
 
 class StepRunner:
     def __init__(self, game: GameRun, pad: PadControl | None, out: Path,
-                 grass: GrassCounters | None = None) -> None:
+                 grass: GrassCounters | None = None, gpu: GpuTimeWindow | None = None) -> None:
         self.game = game
         self.pad = pad
         self.out = out
         self.grass = grass
+        self.gpu = gpu
         self.report: list[str] = []
         self.files: list[Path] = []
         self.log_cursor = 0
@@ -96,6 +99,8 @@ class StepRunner:
             meter = WindowMeter(self.game, step["measure"], self.out / f"{step['measure']}-perf.csv")
             first = self.game.line_count
             grass_start = (self.game.frame, self.grass.read()) if self.grass else None
+            if self.gpu:
+                self.gpu.open()
             try:
                 if "steps" in step:
                     for inner in step["steps"]:
@@ -105,9 +110,15 @@ class StepRunner:
             finally:
                 if grass_start:
                     self.report += self.grass.report(step["measure"], *grass_start, self.game.frame)
+                if self.gpu:
+                    self.gpu.close()
                 self.report += meter.stop()
                 self.report += [f"[kyty] {step['measure']}: {line.rstrip()}"
                                 for line in self.game.lines(first) if KYTY_STATS.match(line)]
+                if self.gpu:
+                    gpu_file = self.out / f"{step['measure']}-gpu.json"
+                    self.report += self.gpu.collect(step["measure"], gpu_file)
+                    self.files.append(gpu_file)
         else:
             raise ValueError(f"unknown step {step}")
         return None

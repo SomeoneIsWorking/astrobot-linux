@@ -1,6 +1,6 @@
 # Project state
 
-Updated 2026-12-05.
+Updated 2026-12-06.
 
 Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://github.com/SomeoneIsWorking/astrobot-decomp)), the symbol map and RE notes for `eboot.elf` 01.019.000.
 
@@ -16,7 +16,7 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 | Motion input by command | verified | `ctl tilt`, fork 53b5ddf634; the crash-site rock prompt passed (issue 0001) |
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
-| GPU work counts per present | missing | plan 0001 step 2 |
+| GPU time and draws per pass and pipeline in a measured window | verified | `serve --gpu-time`, `tools/gpu_time.py`; batch `gpu-time`, plan 0001 step 2: busy 21.6 ms p50 of a 30 ms frame, G-buffer geometry-bound |
 | Menu-ready signal | missing | the save-slot menu is driven by `press … until_log` |
 
 ## Current focus
@@ -41,6 +41,8 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
    small-part cull in the camera views (8: +2.6 % fps, distant coins kept; 16: +5.8 %, distant coins
    gone); `play --preset performance` (screen cull 8, shadow cull 16, no grass shadow: +6.5 % fps,
    -17 % draws) is the default for `play` and the shortcuts (user, 2026-12-06).
+   GPU time per pass (plan 0001 step 2): with the preset the GPU is busy 21.6 ms of a 30 ms frame
+   and waits for the CP the rest; the G-buffer (6.6 ms) is geometry-bound, the flowers cost 2.4 ms.
 5. The "RESCUE TIME" / "LET'S GO!" banner shows a solid black block mid-animation (issue 0013's
    captures, `scratch/grass-flash/fix1/black-2382.png`). The user, 2026-12-06, Fedora: "I don't know
    if it's what I think it is but that might be vanilla". Unconfirmed either way; not worked on until

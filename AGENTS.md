@@ -19,6 +19,8 @@ Facts for agents; rules live in the global instructions.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is
   busy; this PC builds. Focused test of its parsing: `uv run --frozen python -m unittest tests.test_measure`.
+- Focused test of the GPU time summaries (`astrobot_probe/gpu_time.py`): `uv run --frozen python -m unittest
+  tests.test_gpu_time`; the fork's gate and stamps test: `./shader_recompiler_compute_tests --gpu-op-profile-only`.
 - Focused tests of the DXC install (`tools/dxc.py`) and the game config's renderer switches:
   `uv run --frozen python -m unittest tests.test_dxc tests.test_config`; of the SDK's sparse checkout:
   `uv run --frozen python -m unittest tests.test_kyty_build`.
