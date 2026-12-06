@@ -765,6 +765,32 @@ There is no valid measurement yet.
 The load-time image conflicts are a reason to measure play before stage 2. The run needs a clean
 PC boot or the Ally.
 
+**In-play census, 2026-12-06** (PC, fresh boot at 10:27, no ring resets, batch `census-game2`,
+`routes/level-measure.json`, stage 2 renderer, 30.4 fps):
+
+The run is valid: no device loss, and the level renders correctly at the route's end. These are
+the 10 s windows in play, about 1.55-1.59 M draws each.
+
+| class | share of draws |
+|---|---|
+| adoptable | 50.7-53.6% |
+| serial | 16.8-18.3%: written binding 13.6-14.4%, BDA and mesh 2.5-3.2% each, no plan 0.6% |
+| invalidated | 33.4-35.1% |
+
+- **CPU fault since preparation:** 32.3-34.1% of draws. The bench showed 9.5%. The census counts
+  this by generation, so it over-counts. Stage 2's per-range region signature is finer than the
+  census key, so the census shows only the upper bound of what play costs it.
+- **Images:** 1.5-2.4% (`imggpu` and `imgclear` 1.4-2.2% each). **Buffers:** about 1%.
+  **Structure:** 0%.
+- **Load phase:** the first two windows were the level load, about 18k draws each. Adoptable was
+  18% and no plan 47%, and image entries invalidated 28%. That matches the earlier load-only
+  numbers.
+
+Play is the bound, and in play a CPU write fault has happened since preparation for a third of
+draws. The next measurement is stage 2's own fault test in the game: `KYTY_DRAW_RESOLVE=1` and its
+"not clean" share, which counts by range rather than by generation. It also decides whether
+written bindings (stage 6, 14%) or CPU-fault precision should come first.
+
 ### Stage 1: concurrent-read groundwork and resolution digest (2026-12-06)
 
 What was built (fork `docs/DRAW-RESOLVE.md`, "Concurrent reads", "Resolution digest"):
