@@ -137,3 +137,18 @@ The slow frame generation at 16:29-16:31 (generate about 450 ms per frame at the
 frame generation without the game's camera, fixed in fork e806e4f2 (plan 0010, "No frame generation
 without the game's camera"). The 18:28 crash on death in the child's game is the SET_BASE fatal of
 issue 0015, not a GPU hang.
+
+### Cost of breadcrumbs and fault diagnostics (2026-12-06, Ally)
+
+Batch `crumbs`: renderer 5f0f0da9 (the player's PGO build), Aerial Garden, `level-quick`, 1920x1080,
+FG off, two runs per arm, interleaved:
+
+| arm | fps p50 | CP instr/present (M) | CP spread | gpu busy |
+|---|---|---|---|---|
+| base | 13.4, 13.0 | 127.9, 127.3 | 0.5% | 92% |
+| `KYTY_GPU_BREADCRUMBS=1` | 13.0, 13.0 | 134.1, 136.3 | 1.6% | 93% |
+| `KYTY_DEVICE_FAULT_DIAGNOSTICS=1` | 13.0, 13.0 | 131.6, 133.0 | 1.1% | 92% |
+
+Breadcrumbs add about 6.5% CP instructions per present, fault diagnostics about 3.6%, both above
+the spread. The Ally is GPU bound here, so its fps does not move; the PC is CP bound, where the
+same share of CP work could cost up to the same share of fps. No ring timeouts in any run.
