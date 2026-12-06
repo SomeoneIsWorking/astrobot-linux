@@ -232,7 +232,10 @@ the game's own level start (`StartLevel`, decomp) into that level. Not built yet
 > If you launch using painted-wall the next time, stick calibration should be possible but I
 > realized, painted-wall doesn't have vibration strength so maybe we can add it
 
-`play --vibration PERCENT` (default 50) sets `APS5_PAD_VIBRATION_PERCENT`, which our libScePad
-applies to the game's rumble and audio-haptic rumble before the host pad gets it. Painted Wall
-launches the game through `play`, so it gets the default too; a vibration strength setting in
-Painted Wall itself belongs to the painted-wall project.
+> I think it should be a part of painted-wall anyway
+
+Vibration strength belongs to Painted Wall, for every game it launches, not to `play`; an in-game
+`play --vibration` option was started and dropped. Handed to the painted-wall session (queued while
+it is offline) with the method proven here: one EV_FF/FF_GAIN input event (0..0xFFFF) written to the
+pad's event node scales all its rumble on ff-memless drivers (xone, xpad, hid-playstation), no root,
+reapplied on reconnect. Until then the gain is set by hand (2026-12-06: 0 on the Xbox controller).
