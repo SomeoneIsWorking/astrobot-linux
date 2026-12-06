@@ -1000,3 +1000,38 @@ realization (20-35% of the slice) to the remaining slices of the per-pass table 
   are false positives of the 4 MiB region serial.
 - Stage 6 is worth 0.3-0.8k on its own and multiplies the later stages by only 14%, so it goes
   after stages 3-5.
+
+### Stage 2 on by default, and the not-clean counter (2026-12-06, fork 9baf1697)
+
+`KYTY_DRAW_RESOLVE` is gone: every preparation made on a DrawPrep#k thread resolves its read
+buffer bindings. A binding the resolution does not cover takes the normal lookup, which is the
+only other path. Verify mode (`KYTY_DRAW_RESOLVE_VERIFY=1|exit`) stays.
+
+- **TSan on 5f0f0da9.** `memory_tracker_tests` gave no reports, with 74k acceptances checked.
+  `draw_resolve_concurrency_tests` passed. On the TSan replay with resolution and verify on, the op
+  digest held, with 0 mismatches and 1 race by a fault. Its 53 reports are all outside stage 1/2
+  code (PM4 handlers, deferred buffer copies, agc).
+- **Bench, aerial-4, interleaved 2 x 2 runs each.** The switched build with resolution on gave
+  32.70-33.04k instructions per draw; always on gave 32.58-32.64k. Op digest `3f6b09863474f605`,
+  resolution digest `4b7588c68e63f42d` (equal to stage 1) and 0 verify mismatches, 3 raced.
+- **Not-clean classes (verify mode).** Each read binding that fell back as not clean is now
+  counted as one of:
+  - unseen: the worker never saw the range clean;
+  - moved: the worker saw it clean, but its signature changed by commit.
+
+  Separately, a not-clean binding is counted "clean at commit" when no page is CPU-dirty as the
+  normal path looks, so the fallback had nothing to upload.
+
+  | run | ranges | not clean | unseen | moved | clean at commit |
+  |---|---|---|---|---|---|
+  | bench (aerial-4 replay) | 1.37M | 425k | 394k | 32k | 48k (11%) |
+  | game (Aerial Garden route, PC, 7 windows of 10 s) | 49.4M | 11.5M (23%) | 10.76M | 0.73M | 1.02M (8.9%) |
+
+  In game: 0 mismatches and 48 races by a fault, at 29 fps and 210 M CP instructions per present
+  (verify on).
+
+**What it decides.** CPU-fault precision is worth about 9% of the not-clean bindings, which is
+about 2% of all ranges. At about 280 instructions per adopted binding, that is under 0.1k per draw.
+It is not worth doing ahead of stage 3. Most not-clean bindings are ranges the game really
+rewrote between preparation and commit (per-frame constants); those are uploaded on the CP as
+before.
