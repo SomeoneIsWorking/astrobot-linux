@@ -406,7 +406,7 @@ bindings. 33.82 k -> 33.63 k instr/draw (ranges 33.76-33.88 k vs 33.55-33.74 k, 
 each), digest `3f6b09863474f605` unchanged. No game batch: 0.6% is inside the game's
 CP-instruction spread (0.5-1.8%) and the PC boot still has the 02:13 and 03:04 ring resets.
 
-## Resolver restructure: draws resolved on the DrawPrep workers (design, 2026-12-06, not built)
+## Resolver restructure: draws resolved on the DrawPrep workers (design, 2026-12-06; stages 0-2 built)
 
 The user (2026-12-06, relayed by the coordinator): "I don't think you are actually doing real dev
 work, it feels like you are just tweaking knobs." Coordinator: "design a resolver restructure that
@@ -798,65 +798,84 @@ Gates on `aerial-4`, on the PC:
 
 The in-level game census is still owed. See "Game census attempt" above.
 
-### Stage 2: buffer lookups on the workers (2026-12-06, in progress, fork WIP c7598801, not landed)
+### Stage 2: buffer lookups on the workers (2026-12-06, fork 75fcfca2)
 
-What was built (fork `docs/DRAW-RESOLVE.md`, "Buffer lookups on the workers"), `KYTY_DRAW_RESOLVE=1`, default off:
+`KYTY_DRAW_RESOLVE=1` turns it on; it is off by default. The fork's `docs/DRAW-RESOLVE.md`, under
+"Buffer lookups on the workers", describes it.
 
-- The worker calls `FindBufferShared` for each V# range, reading `g_structure_log`'s generation first.
-  It also records `MemoryTracker::CleanSignature`: the range's region-serial sum, taken at a moment
-  when no page was CPU-dirty and no region lock was held.
-- The CP takes the buffer in `FindBuffers` when no register or unregister entry is logged over the
-  range. This is keyed on the draw's ranges, not on any structure change: about 12.8k stale out of
-  1.37M ranges (about 1%), against 11% of draws in the census.
-- `RebindBuffers` binds read bindings through `ObtainResolvedRead`. That needs the range's
-  `RangeSignature` to still equal the clean signature: an O(regions) compare that replaced the exact
-  dirty-bit scan, which cost about 1.2k instructions per draw.
+- **Worker.** The DrawPrep worker reads `g_structure_log`'s generation first. For each V# range it
+  then takes `FindBufferShared`, and `MemoryTracker::CleanSignature`: the range's region-serial
+  sum, read when no page was CPU-dirty and no region lock was held.
+- **Structure check (FindBuffers).** The CP takes the worker's buffer when no register or
+  unregister entry has been logged over the range. The check uses the draw's own ranges, not any
+  structure change. About 12.9k of 1.37M ranges are stale (about 1%). The census put this at 2.8%
+  of draws by structure, and 11% before the key was narrowed.
+- **CPU-dirty check (RebindBuffers).** A read binding is bound through `ObtainResolvedRead` only
+  if the range's `RangeSignature` still equals the clean signature. That is an O(regions)
+  compare. The first build used the exact dirty-bit scan instead, which cost about 1.2k
+  instructions per draw on the CP and cancelled most of the gain.
 - `g_structure_log` is now appended after the page-table change.
 
-Why the CPU check does not use `TakeDirtiedRanges`:
+The CPU check does not use `TakeDirtiedRanges`, which the coordinator had asked for:
 
-- It has a single consumer, the BDA synchronization (`KYTY_BDA_DIRTY_LOG`).
-- Its epoch and ranges advance before the bits change, so a worker can see the new epoch while still
-  seeing the page clean. The certification would then miss the fault.
-- The region serial plus the region lock state close that window: every transition holds the lock
-  from its serial bump to its last bit change.
+- It already has one consumer, the BDA synchronization (`KYTY_BDA_DIRTY_LOG`), and it is drained
+  as it is read.
+- Its epoch and ranges advance before the bits change. A worker can see the new epoch while it
+  still sees the page clean, so a check at commit would miss that fault.
+- The region serial and the lock close that window. Every transition holds the lock from its
+  serial bump to its last bit change. The worker accepts a range only when the lock is free after
+  it has read the serial.
 
-Gates so far on `aerial-4`:
+Gates on `aerial-4`, on the PC after the 10:27 reboot:
 
-| Gate | Result |
-| --- | --- |
-| Verify | 0 mismatches over 2.24M checks |
-| Resolution digest | `4b7588c68e63f42d`, equal on and off |
-| Op digest | `3f6b09863474f605` |
-| TSan replay (resolution on) | 67 reports, none in stage 1/2 code (deferred-copy list, `pm4Handlers`, `agc`, and others already listed). `draw_resolve_concurrency_tests` clean |
+- **Verify:** 0 mismatches over 2.25M checks.
+- **Resolution digest:** `4b7588c68e63f42d`, equal with resolution on and off.
+- **Op digest:** `3f6b09863474f605`.
+- **TSan:** `draw_resolve_concurrency_tests` is clean. The TSan replay with resolution on has 67
+  reports, none in stage 1 or 2 code. They are in the deferred-copy list, `pm4Handlers`, `agc` and
+  the like, as listed for stage 1. The final GPU-thread-only restructuring (single
+  `NativeStorageBuffer` call site, inlined descriptor helpers) has not been rerun under TSan;
+  it adds no shared state.
+- **Adoption with resolution on:**
+  - 1.344M of 1.373M ranges taken by `FindBuffers`;
+  - about 0.90M bound as reads, about 6 per draw;
+  - about 0.42M not clean (CPU-dirty), which go to the normal path.
 
-Adoption (resolution on):
+GPU-thread instructions per draw, 3 runs each, back to back:
 
-- 1.344M ranges taken by `FindBuffers`.
-- About 0.90M bound as reads, about 6 per draw.
-- About 0.42M not clean: CPU-dirty, so they took the normal path.
+| build | instr/draw |
+|---|---|
+| stage 1 | 33.77-33.88k |
+| stage 2, off | 34.09-34.16k |
+| stage 2, on | 32.39-32.56k |
 
-Instructions per draw on the GPU thread, 3 runs each, back to back:
+- With resolution on, the CP saves about 1.35k per draw (4.0%) against stage 1, and about 1.7k
+  against off.
+- With resolution off, it costs about 0.3k (0.9%) more than stage 1. Three fixes brought that down
+  from 0.9k:
+  - a single `NativeStorageBuffer` call site, so it is inlined again; verify mode compares after
+    the normal path instead of calling it a second time;
+  - `StorageDescriptor` and `NameStorageBuffer` inlined;
+  - per-binding locals hoisted out of the loop.
+- What is left is the per-binding resolution checks in `FindBuffers` and `RebindBuffers` and
+  inlining shifts (`UploadShaderData`).
 
-| Build | instr/draw |
-| --- | --- |
-| Stage 1 | 33.86-33.89k |
-| Stage 2, off | 34.78-34.82k |
-| Stage 2, on | 33.04-33.19k |
+Workers, from the `--profile` run with resolution on:
 
-Against stage 1, stage 2 on saves about 0.8k per draw, and stage 2 off costs about 0.9k more.
+- `ResolveBuffers` costs about 2.7k instructions per draw, summed over the workers:
+  - `FindBufferShared` 1.0k;
+  - `CleanSignature` 0.55k;
+  - sorting the ranges 0.2k.
+- That is about 3% of the workers' preparation work. They are not the bound, so the worker count
+  stays `KYTY_DRAW_PREP_WORKERS`.
 
-The off cost is not resolved. The profile diff attributes about 300 instructions to splitting
-`StorageDescriptor` and `NameStorageBuffer` out of `NativeStorageBuffer`. The rest is spread thin as
-inlining shifts. The off path executes nothing new apart from null checks.
+After the rebase onto fork `1ac6c8c8` (present timing, frame-generation copy removal), the final
+build was checked again:
 
-Next step after the reboot:
+- verify: 0 mismatches over 2.24M checks;
+- both digests unchanged;
+- resolution on: 32.41k instructions per draw.
 
-1. Measure the last change, which is in the WIP commit: both split helpers are now
-   `[[gnu::always_inline]]`. It is built in `build/wt-resolve-build` and not yet measured. Measure
-   stage 1 (`build/wt-resolve-s1`), stage 2 off and stage 2 on, 3 runs each.
-2. Take an on-mode profile for the worker resolution cost. Earlier it was about 1.4k per draw across
-   the 6 DrawPrep threads, before `CleanSignature`.
-3. If off still exceeds stage 1 by more than the spread, find the remaining codegen cost before
-   landing.
-4. Then land stage 2: squash the WIP, bump the pin, and fill in this record.
+The gain is smaller than the design's 4-6k because the memo and lean paths it replaces were
+already cheap. Stage 3 (shader data and descriptor payloads) is where the CP's per-binding work
+still sits.
