@@ -119,3 +119,23 @@ off. Evidence: `scratch/hang-1655/`.
 
 The user (2026-12-06, Fedora): "My son says the crash happened on death". The hang came when Astro
 died.
+
+### Death on the Ally (2026-12-06, 17:1x)
+
+The last lines before the 16:55 loss are a respawn: `SubLevelLocator ... restore to 7 (current: 6)`
+for five locators, then the loss within about a second. `routes/level-death.json` walks from the
+Aerial Garden start into the chasm left of the purple bots four times. On the Ally (renderer
+5f0f0da9 PGO, the player's build, FG off, 1920x1080, batch `death3`) Astro died and respawned four
+times (four `restore to 7` groups, pictures `fall-1` show the respawn sparkle) with no ring timeout.
+A death alone does not hang the GPU; the hang needs breadcrumbs to name its draw.
+
+The failing submit's args differ in every recorded loss (DispatchDirect 4096,1,1 at 16:55;
+DrawIndex and DispatchDirect at 22:31; EopWrite, EopOnlyFlip and EopWriteBack at 03:04). They are the
+first submits to see the loss, not the work that hung, so they share no op.
+
+### Ally frozen during a run, 2026-12-06 17:45
+
+At 17:44 a measure run (Aerial Garden, FG on, fork e806e4f2 plain build) and a 6-job renderer
+compile (`kyty_build.py --on ally`) ran on the Ally at once; the Ally stopped answering ssh at about
+17:45 (ping still answered). Not yet known whether this was memory exhaustion from the overlap or a
+GPU hang: the Ally's `journalctl -k -b -1` after its reboot decides it.
