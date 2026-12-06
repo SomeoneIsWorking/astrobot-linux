@@ -32,7 +32,8 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
 1. Resolver per-draw cost on the replay bench (plan 0011): per-frame buffer inputs do not repeat
    across frames, so the remaining levers are a cheaper new-address path in `ObtainReadBindingMemo`
    or moving binding lookups onto the DrawPrep workers.
-2. FSR 3.1 upscaler for `play` (plan 0010, stash `upscaler-wip`), and one present per vblank.
+2. FSR 3.1 upscaling (plan 0010): in the renderer and `play --fsr-upscale`, opt-in until the game's
+   narrow jitter is widened (fine hatch pattern on edges); 4K output needs the post passes at 4K.
 3. GPU hangs (issue 0009): the 22:31 FG hang, 23:08 MODE1 reset and 03:04 device loss are open.
 4. Draw count is the PC's bound (plan 0007): `serve --screen-cull-pixels` turns on the game's own
    small-part cull in the camera views (8: +2.6 % fps, distant coins kept; 16: +5.8 %, distant coins

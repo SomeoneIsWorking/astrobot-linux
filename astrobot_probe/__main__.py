@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, game_options, grass_density, memory
+from . import capture, game_options, grass_density, memory, render_scale
 from . import config as game_config
 from . import game_lock, gpu_health
 from .game import GameRun, running_games
@@ -87,6 +87,17 @@ def add_play(sub) -> None:
                       help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
                       "generation, one generated frame between two rendered ones)")
     game_options.add_preset_argument(play)
+    play.add_argument("--fsr-upscale", dest="upscale", action="store_true",
+                      help="with our renderer: AMD FSR 3.1 upscaling in place of the game's temporal upscale "
+                      "(render size to 2432x1368; the final output pass scales to the screen)")
+    play.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
+                      help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
+                      "1280x720), in the run root's copy of the executable; the output stays 3840x2160")
+
+
+def print_render_sizes(sizes: dict[str, list[int]]) -> None:
+    print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}, "
+          f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
 
 
 def run_play(args) -> int:
@@ -100,7 +111,8 @@ def run_play(args) -> int:
         except urllib.error.URLError:
             SESSION_FILE.unlink(missing_ok=True)
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
-                              frame_generation=args.frame_generation and renderer is not None)
+                              frame_generation=args.frame_generation and renderer is not None,
+                              upscale=args.upscale and renderer is not None)
     if renderer is not None and not renderer.is_file():
         raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")

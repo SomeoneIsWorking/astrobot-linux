@@ -198,3 +198,46 @@ changes and every change of the presented picture size. A normal start logs "Win
 and then "Presented picture 1920x1080 -> 3840x2160". Nothing in our code changes the size during
 play; only F11 or Alt+Enter toggle fullscreen. These lines will show the cause the next time it
 happens.
+
+## FSR upscaling in place of TaaLite (2026-12-06)
+
+Fork 88fcf011, de59c2c8, 9a69b1f1 on astrobot 26f5e134 (SDK pin af386c8, which builds the upscaler
+into `ffx_fsr3_vk`): `ASTROHYBRID_FSR=1` replaces the game's TaaLite pass with FSR 3.1, which writes
+TaaLite's 2432x1368 output; the game's post-processing and final output pass follow unchanged. The
+Windows-only SDK 2.4 DLL path (`KYTY_FFX_SDK_DIR`, in no release build) is gone. `play --fsr-upscale`
+turns it on and `play --render-scale 2/3` renders smaller; both are opt-in for now (below).
+
+Two inputs were wrong at first and showed in the pictures:
+- The camera was the previous frame's: the camera module asked for the next view as soon as the
+  pass took one, and the game draws one more view after TaaLite. It now asks again at each reserved
+  guest flip.
+- The jitter sign: FSR's jitter is the pass's jitter (UV) times the render size, sign +1. With +1 and
+  the previous frame's camera the picture had a hatch pattern; with -1 edges moved every frame. With
+  the frame's own camera and +1, a still tower's frame-to-frame difference is 22 (TaaLite 90).
+
+Proof, Aerial Garden from `level-20261205` at `--render-scale 2/3` (1280x720 to 2432x1368), our
+plain build, nothing else building (the runs held the build lock):
+
+| Run (`play`) | fps p50 (min) | GPU busy p50 | presents/s | rendered/s |
+|---|---|---|---|---|
+| TaaLite | 31.2 (19.2) | 75 % | | |
+| FSR | 31.0 (21.5) | 83 % | | |
+| FSR + frame generation | | 95 % | 57-60 | 28-30 |
+
+FSR costs about 8 points of GPU busy over TaaLite at this size; the frame rate is CPU-bound either
+way. With frame generation every rendered frame got its generated frame; in the steady windows the
+present interval (CPU side) was p50 16.5 ms, sd 2.6-5 ms, p99 20-34 ms. No device loss or ring
+timeout in any run; video memory 6966 MiB with both effects.
+
+Pictures (`serve`, the same standing spot): FSR is sharper than TaaLite and stable on still
+geometry, but edges and grass show a fine, still hatch pattern that TaaLite's softer picture does
+not. TaaLite's jitter stays within about ±0.13 render pixel (decomp `docs/notes/drs.md`), a quarter
+of the range FSR's own sequence covers, so FSR gets too few distinct sample positions to fill the
+2432x1368 output. Making FSR the player's default waits for a fix there: a game mod that widens the
+jitter to the whole render pixel when FSR replaces the pass (the jitter comes from
+`taa_jitter_current`; how it is scaled into the projection is not yet traced).
+
+Upscaling to 4K (step B): the scene stays at 2432x1368 through three post passes after TaaLite
+(decomp `docs/notes/drs.md`), two of them sized by it; only the final output pass samples by UV.
+FSR to 3840x2160 therefore needs the game's post-processing to run at 3840x2160 (its size changed in
+the executable, like the render size), not a 4K copy for the final pass.

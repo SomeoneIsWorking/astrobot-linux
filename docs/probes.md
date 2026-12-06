@@ -166,7 +166,9 @@ with the game fixes applied, and of our renderer; the root's `_sd_mem` and `_tro
 `_HangTrace` when the install has one) link to the install's, so the player's save is the one
 played. `--preset performance` applies that set of game mods (below; off by default, and the
 shortcut does not pass it). `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
-`env-assets/saves/NAME` instead.
+`env-assets/saves/NAME` instead. With our renderer FSR 3.1 frame generation is on
+(`--no-frame-generation` turns it off); `--fsr-upscale` replaces the game's temporal upscale with FSR
+3.1 and `--render-scale FRACTION` renders smaller, as for `serve`.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if

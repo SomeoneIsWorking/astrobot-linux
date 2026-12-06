@@ -43,6 +43,8 @@ class GameConfig:
     pad_motion: bool = False
     # AMD FSR 3.1 frame generation in our renderer (ASTROHYBRID_FSRFG; it presents through FIFO then).
     frame_generation: bool = False
+    # AMD FSR 3.1 upscaling in place of the game's temporal upscale pass (ASTROHYBRID_FSR).
+    upscale: bool = False
     extra_env: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -80,6 +82,8 @@ class GameConfig:
             env["ASTROHYBRID_PAD_MOTION"] = "1"
         if self.frame_generation:
             env["ASTROHYBRID_FSRFG"] = "1"
+        if self.upscale:
+            env["ASTROHYBRID_FSR"] = "1"
         env.update(self.extra_env)
         return env
 
