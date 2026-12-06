@@ -30,10 +30,11 @@ class GameOptionsTest(unittest.TestCase):
 
     def test_serve_switches_replace_the_preset_settings(self) -> None:
         options = game_options.from_args(parse("serve", "--preset", "performance", "--screen-cull-pixels", "16",
-                                               "--grass-density", "1/2", "--flamingo-flock", "1/3"))
+                                               "--grass-density", "1/2", "--flamingo-flock", "1/3",
+                                               "--flowers", "1/2"))
         self.assertEqual(options, game_options.GameOptions(screen_cull_pixels=16, shadow_cull_pixels=16,
                                                            no_grass_shadow=True, grass_density=Fraction(1, 2),
-                                                           flamingo_flock=Fraction(1, 3)))
+                                                           flamingo_flock=Fraction(1, 3), flowers=Fraction(1, 2)))
 
     def test_serve_switches_alone(self) -> None:
         self.assertEqual(game_options.from_args(parse("serve", "--no-grass-shadow", "--shadow-cascades", "2")),

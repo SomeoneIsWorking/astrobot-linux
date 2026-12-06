@@ -13,7 +13,7 @@ Facts for agents; rules live in the global instructions.
 - Module map: `docs/codemap.md`. State: `docs/project-state.md`. Plans and issues under `docs/`.
 - Work in one live session (`serve`, then `ctl` commands while looking at each result); restart it
   only to load a changed library. Focused check after a change: `ctl route routes/title.json`.
-- Focused test for the executable mods (`render_scale`, `lod_bias`, `shadows`, `grass_density`, `flamingo_flock`):
+- Focused test for the executable mods (`render_scale`, `lod_bias`, `shadows`, `grass_density`, `model_thinning`):
   `uv run --frozen python -m unittest tests.test_executable_mods` (copies the installed executable under `scratch/tests/`).
 - Focused test of `tools/grass_materials.py`: `uv run --frozen python -m unittest tests.test_grass_materials`.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through

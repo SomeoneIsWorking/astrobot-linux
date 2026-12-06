@@ -90,13 +90,16 @@ setting.
   each part left out and each part kept as a canopy, in memory added after the last writable
   segment; `measure` steps report them as `[grass] <label>: <pass> listed N dropped M exempt E per
   present`. `--grass-density 1` only counts.
-- `--flamingo-flock 1/2` (any share in [0, 1), 0 for none) draws that share of Aerial Garden's far
-  flamingo flock, the 243 `wildlife_flamingo_far_bg` birds over the tower (plan 0007). Code appended
-  after the game's (`flamingo_flock`, `flamingo_flock.s`) runs where `display_list_build` starts
-  culling an instance (`display_list_build_cull`) and sends an instance of that model whose pointer
-  hashes at or above the share to the next instance, as a failed cull test does, so the same birds
-  are left out of every pass and frame of a run (decomp `docs/notes/culling.md`). The hash is the
-  grass switch's (`instance_hash.inc`).
+- `--flamingo-flock 1/2` and `--flowers 1/2` (any share in [0, 1), 0 for none) draw that share of a
+  set of models' instances: Aerial Garden's far flamingo flock (the 243 `wildlife_flamingo_far_bg`
+  birds over the tower), and the flowers and hanging plants (`veg_flower_*`, `veg_hangingplant_*`),
+  skinned meshes that each take a draw in every pass (plan 0007). Code appended after the game's
+  (`model_thinning`, `model_thinning.s`, the sets in `model_thinning.MODELS`) runs where
+  `display_list_build` starts culling an instance (`display_list_build_cull`) and sends an instance
+  of a listed model whose pointer hashes at or above its share to the next instance, as a failed
+  cull test does, so the same instances are left out of every pass and frame of a run (decomp
+  `docs/notes/culling.md`, `docs/notes/foliage.md`). The hash is the grass switch's
+  (`instance_hash.inc`).
 - `tools/grass_materials.py` attaches gdb to the running game for a few frames and prints the grass
   passes' materials: name, material id, passes, objects, parts and the largest object half-extent.
   Run it without `--grass-density` where a level's trees are in view. A crown's request bounds

@@ -468,7 +468,7 @@ and whether the game's own instancing or merging can take them before any thinni
 
 The flock is 243 level objects of `wildlife_flamingo_far_bg` in `level.lvx` with no spawner or count
 in code, so the switch thins instances: `--flamingo-flock 1/2` draws half the birds, `0` none,
-the same birds in every pass and frame (`astrobot_probe/flamingo_flock.py`, decomp
+the same birds in every pass and frame (`astrobot_probe/model_thinning.py`, decomp
 `docs/notes/culling.md`). The flock draws only in the G-buffer (no sun shadow or prepass items at
 the measure spot), one draw per bird part.
 
@@ -487,3 +487,33 @@ holds the flock in base, about half the birds at 1/2 and none at 0; the near flo
 
 Proposed for the performance preset, for the user to decide: `--flamingo-flock 1/2` (the sky keeps a
 flock, 250 draws and 3.5 % CP saved), or `0` for the whole 480 draws and 6 %.
+
+### Flowers and hanging plants (`--flowers`)
+
+Why each flower is its own draw (decomp `docs/notes/foliage.md`): the flowers and hanging plants are
+skinned. Every item carries the mesh's bone binding and its own bone matrices, and the draw walk
+merges no item with a bone binding, though all of one model share a mesh draw, material id and
+shader. Grass has no bone binding, so it merges. The walk has no instanced path for skinned items,
+so the game's own instancing cannot take them. `--flowers` therefore thins whole instances in every
+pass (`veg_flower_*` and `veg_hangingplant_*`), through the same hook as the flock. The hook moved
+into `astrobot_probe/model_thinning.py`, which holds a table of model sets. Per frame at the quick
+spot: `veg_flower_e` 112 and `veg_flower_a` 91 items in `OpaqueGrass`, the same again in
+`GrassZPrepass`, about 210 in `OpaqueGrassShadow`; hanging plants about 75 in `OpaqueGrass`, 75 in
+`Opaque`/`Opaque2` and 200 in the sun cascades.
+
+PC, `routes/level-measure.json`, 2 runs per arm (2026-12-06):
+
+| arm | fps p50 | CP instr/present | G-buffer draws/frame | sun shadow | depth prepass | all passes |
+|---|---|---|---|---|---|---|
+| base | 34.8, 34.0 | 141.0, 140.1 M | 2,690, 2,666 | 1,924, 1,919 | 458, 455 | 5,754, 5,707 |
+| 1/2 | 36.0, 35.7 | 130.9, 130.2 M | 2,452, 2,348 | 1,615, 1,548 | 337, 324 | 5,068, 4,868 |
+| 0 | 37.6, 37.3 | 122.8, 124.0 M | 2,304, 2,212 | 1,434, 1,391 | 217, 210 | 4,620, 4,463 |
+
+No flowers is 1,190 fewer draws a frame (21 % of all passes), 12 % fewer CP instructions per
+present and +3 fps; half is about 760 fewer draws, 7 % and +1.5 fps. In the end frames the yellow
+flower clusters at the path edges are all there in base, about half at 1/2 and gone at 0; the grass,
+hedges and trees are unchanged.
+
+Proposed for the performance preset, for the user to decide: `--flowers 1/2`. With the preset's
+`--no-grass-shadow` the flowers' `OpaqueGrassShadow` draws are already gone, so the gain over the
+preset is smaller than this table's.

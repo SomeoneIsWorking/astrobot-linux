@@ -20,7 +20,7 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import (config, executable, flamingo_flock, fsr_jitter, grass_density, lod_bias, post_size, render_scale, shadows,
+from astrobot_probe import (config, executable, fsr_jitter, grass_density, lod_bias, model_thinning, post_size, render_scale, shadows,
                             view_cull)
 
 REPO = Path(__file__).resolve().parent.parent
@@ -46,12 +46,12 @@ SAVED_R8, SAVED_R9, SAVED_R10, PART_ORDER, BINDINGS = 0x18, 0x58, 0x68, 0xC0, 0x
 PART, PART_SLOT = 0x20, 0xC
 
 
-# Native harness for the flock code (rdi rbx, rsi r14, rdx entry): r15 starts at -1; returns the stub
+# Native harness for the model thinning code (rdi rbx, rsi r14, rdx entry): r15 starts at -1; returns the stub
 # the code jumped to, plus 0x100 if r15 is zero there as the game's cull leaves it.
-FLOCK_HARNESS = bytes.fromhex("53415641574889fb4989f649c7c7ffffffffffd24585ff75050500010000415f415e5bc3b801000000c3"
+THINNING_HARNESS = bytes.fromhex("53415641574889fb4989f649c7c7ffffffffffd24585ff75050500010000415f415e5bc3b801000000c3"
                               "b802000000c3b803000000c3")
 NEXT_INSTANCE, NO_CULL, CULL_TESTS = 1, 2, 3
-FLOCK_STUBS = {NEXT_INSTANCE: 0x24, NO_CULL: 0x2A, CULL_TESTS: 0x30}
+THINNING_STUBS = {NEXT_INSTANCE: 0x24, NO_CULL: 0x2A, CULL_TESTS: 0x30}
 R15_CLEAR = 0x100
 
 
@@ -131,17 +131,17 @@ class GrassBuild:
                 for index in range(len(grass_density.PASSES))]
 
 
-class FlockCull:
-    """The appended flock code, read from a patched executable, run on a fake display_list_build frame."""
+class ModelCull:
+    """The appended model thinning code, read from a patched executable, run on a fake display_list_build frame."""
 
     def __init__(self, code: bytes):
-        self.memory = mmap.mmap(-1, len(FLOCK_HARNESS) + len(code),
+        self.memory = mmap.mmap(-1, len(THINNING_HARNESS) + len(code),
                                 prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
         base = ctypes.addressof(ctypes.c_char.from_buffer(self.memory))
-        params = list(flamingo_flock.PARAMS.unpack_from(code))
-        params[:3] = [base + FLOCK_STUBS[target] for target in (NEXT_INSTANCE, NO_CULL, CULL_TESTS)]
-        self.memory.write(FLOCK_HARNESS + flamingo_flock.PARAMS.pack(*params) + code[flamingo_flock.PARAMS.size:])
-        self.code = base + len(FLOCK_HARNESS) + flamingo_flock.CULL_AT
+        header = list(model_thinning.HEADER.unpack_from(code))
+        header[:3] = [base + THINNING_STUBS[target] for target in (NEXT_INSTANCE, NO_CULL, CULL_TESTS)]
+        self.memory.write(THINNING_HARNESS + model_thinning.HEADER.pack(*header) + code[model_thinning.HEADER.size:])
+        self.code = base + len(THINNING_HARNESS) + model_thinning.CULL_AT
         self.run = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(base)
         self.builder = ctypes.create_string_buffer(FRAME)
         self.name = ctypes.create_string_buffer(64)
@@ -374,8 +374,8 @@ class ExecutableModsTest(unittest.TestCase):
                             (lod_bias.parse_level_bias, "4"), (shadows.parse_map_size, "512"),
                             (shadows.parse_map_size, "2048"), (shadows.parse_cascades, "3"),
                             (shadows.parse_cull_pixels, "0"), (grass_density.parse_density, "3/2"),
-                            (grass_density.parse_density, "0"), (flamingo_flock.parse_share, "1"),
-                            (flamingo_flock.parse_share, "-1/2"), (view_cull.parse_pixels, "0"),
+                            (grass_density.parse_density, "0"), (model_thinning.parse_share, "1"),
+                            (model_thinning.parse_share, "-1/2"), (view_cull.parse_pixels, "0"),
                             (view_cull.parse_pixels, "257")):
             with self.assertRaises(ValueError, msg=f"{parse.__name__}({text})"):
                 parse(text)
@@ -607,59 +607,71 @@ class ExecutableModsTest(unittest.TestCase):
         subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
         self.assertEqual(built.read_bytes(), bytes(fsr_jitter.PARAMS.size) + fsr_jitter.CODE)
 
-    def test_flamingo_flock_hooks_the_instance_cull(self) -> None:
-        flamingo_flock.thin_flock(self.copy, Fraction(1, 2))
-        site = executable.symbol(flamingo_flock.SITE)
+    def test_model_thinning_hooks_the_instance_cull(self) -> None:
+        model_thinning.thin_models(self.copy, {"flamingo_flock": Fraction(1, 2), "flowers": Fraction(1, 4)})
+        site = executable.symbol(model_thinning.SITE)
         with executable.Executable(self.copy) as image:
-            at = image.rip_target(site, 1, 5) - flamingo_flock.CULL_AT
+            at = image.rip_target(site, 1, 5) - model_thinning.CULL_AT
             self.assertEqual(image.read(site + 5, 7), executable.NOPS[7])
-            code = image.read(at, flamingo_flock.PARAMS.size + len(flamingo_flock.CODE))
-        self.assertEqual(code[flamingo_flock.PARAMS.size:], flamingo_flock.CODE)
+            code = image.read(at, model_thinning.PARAMS_SIZE + len(model_thinning.CODE))
+        self.assertEqual(code[model_thinning.PARAMS_SIZE:], model_thinning.CODE)
         relink = executable.RELINK_OFFSET
-        self.assertEqual(flamingo_flock.PARAMS.unpack_from(code), tuple(
+        self.assertEqual(model_thinning.HEADER.unpack_from(code), tuple(
             executable.symbol(name) + relink for name in ("display_list_build_next_instance",
                                                          "display_list_build_no_cull",
-                                                         "display_list_build_cull_tests"))
-            + (32768, 0, flamingo_flock.MODEL.ljust(flamingo_flock.MODEL_MAX, b"\0")))
+                                                         "display_list_build_cull_tests")) + (3, 0))
+        entries = [model_thinning.ENTRY.unpack_from(code, model_thinning.HEADER.size + index * model_thinning.ENTRY.size)
+                   for index in range(3)]
+        self.assertEqual([(threshold, name[:length]) for threshold, length, name in entries],
+                         [(32768, b"wildlife_flamingo_far_bg\0"), (16384, b"veg_flower_"), (16384, b"veg_hangingplant_")])
         with self.assertRaises(SystemExit):
-            flamingo_flock.thin_flock(self.copy, Fraction(1, 2))
+            model_thinning.thin_models(self.copy, {"flowers": Fraction(1, 2)})
 
-    def flock_cull(self, share: Fraction) -> FlockCull:
-        copy = self.folder / f"flock-{share.numerator}-{share.denominator}"
+    def model_cull(self, shares: dict[str, Fraction]) -> ModelCull:
+        copy = self.folder / f"models-{len(self.model_copies)}"
+        self.model_copies.append(copy)
         copy.write_bytes(self.original)
-        flamingo_flock.thin_flock(copy, share)
+        model_thinning.thin_models(copy, shares)
         with executable.Executable(copy) as image:
-            at = image.rip_target(executable.symbol(flamingo_flock.SITE), 1, 5) - flamingo_flock.CULL_AT
-            return FlockCull(image.read(at, flamingo_flock.PARAMS.size + len(flamingo_flock.CODE)))
+            at = image.rip_target(executable.symbol(model_thinning.SITE), 1, 5) - model_thinning.CULL_AT
+            return ModelCull(image.read(at, model_thinning.PARAMS_SIZE + len(model_thinning.CODE)))
 
     @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
-    def test_flamingo_flock_leaves_out_only_a_share_of_the_far_flock(self) -> None:
-        half, none = self.flock_cull(Fraction(1, 2)), self.flock_cull(Fraction(0))
-        far, count = flamingo_flock.MODEL, 0x1000
-        dropped = {index for index in range(count) if half.cull(index, far) == NEXT_INSTANCE | R15_CLEAR}
+    def test_model_thinning_leaves_out_only_a_share_of_each_set(self) -> None:
+        self.model_copies: list[Path] = []
+        both = self.model_cull({"flamingo_flock": Fraction(1, 2), "flowers": Fraction(1, 2)})
+        none = self.model_cull({"flamingo_flock": Fraction(0), "flowers": Fraction(0)})
+        far, count = b"wildlife_flamingo_far_bg", 0x1000
+        dropped = {index for index in range(count) if both.cull(index, far) == NEXT_INSTANCE | R15_CLEAR}
         self.assertTrue(0.46 < len(dropped) / count < 0.54, len(dropped))
         kept = set(range(count)) - dropped
         # A kept instance goes on to the game's own cull tests, or skips them when its bucket does not cull.
-        self.assertEqual({half.cull(index, far) for index in kept}, {CULL_TESTS | R15_CLEAR})
-        self.assertEqual({half.cull(index, far, culls=False) for index in kept}, {NO_CULL | R15_CLEAR})
-        self.assertEqual({index for index in range(count) if half.cull(index, far) == NEXT_INSTANCE | R15_CLEAR},
-                         dropped)
-        self.assertEqual({none.cull(index, far) for index in range(count)}, {NEXT_INSTANCE | R15_CLEAR})
-        # Other models, the near flamingos and names that share a prefix with the far one included, are kept.
-        for name in (b"wildlife_flamingo", b"wildlife_flamingo_far_bg2", b"wildlife_flamingo_far_b", b"", b"rock"):
+        self.assertEqual({both.cull(index, far) for index in kept}, {CULL_TESTS | R15_CLEAR})
+        self.assertEqual({both.cull(index, far, culls=False) for index in kept}, {NO_CULL | R15_CLEAR})
+        # The same instances whichever model or pass asks: the choice is the instance's.
+        for name in (b"veg_flower_e", b"veg_hangingplant_a"):
+            self.assertEqual({index for index in range(count) if both.cull(index, name) == NEXT_INSTANCE | R15_CLEAR},
+                             dropped, name)
+        for name in (far, b"veg_flower_a", b"veg_hangingplant_b"):
+            self.assertEqual({none.cull(index, name) for index in range(64)}, {NEXT_INSTANCE | R15_CLEAR}, name)
+        # The flock's name matches exactly, the plants' as prefixes; nothing else is touched.
+        for name in (b"wildlife_flamingo", b"wildlife_flamingo_far_bg2", b"wildlife_flamingo_far_b", b"veg_flower",
+                     b"veg_grass_blade_hexa_grad_a", b"", b"rock"):
             self.assertEqual({none.cull(index, name) for index in range(64)}, {CULL_TESTS | R15_CLEAR}, name)
+        flock_only = self.model_cull({"flamingo_flock": Fraction(0)})
+        self.assertEqual({flock_only.cull(index, b"veg_flower_e") for index in range(64)}, {CULL_TESTS | R15_CLEAR})
 
-    def test_flamingo_flock_code_is_its_source_assembled(self) -> None:
+    def test_model_thinning_code_is_its_source_assembled(self) -> None:
         if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
             self.skipTest("no GNU as, objcopy and nm")
-        built = self.folder / "flamingo_flock.o"
-        source = flamingo_flock.SOURCE
+        built = self.folder / "model_thinning.o"
+        source = model_thinning.SOURCE
         subprocess.run(["as", "--64", "-I", str(source.parent), "-o", str(built), str(source)], check=True)
         labels = {name: int(value, 16) for value, _, name in (line.split() for line in subprocess.run(
             ["nm", str(built)], check=True, capture_output=True, text=True).stdout.splitlines())}
-        self.assertEqual((labels["cull"], labels["model"]), (flamingo_flock.CULL_AT, flamingo_flock.PARAMS.size - 32))
+        self.assertEqual((labels["cull"], labels["models"]), (model_thinning.CULL_AT, model_thinning.HEADER.size))
         subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
-        self.assertEqual(built.read_bytes(), bytes(flamingo_flock.PARAMS.size) + flamingo_flock.CODE)
+        self.assertEqual(built.read_bytes(), bytes(model_thinning.PARAMS_SIZE) + model_thinning.CODE)
 
     def test_grass_density_code_is_its_source_assembled(self) -> None:
         if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):

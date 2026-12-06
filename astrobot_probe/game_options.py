@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from . import flamingo_flock, fsr_jitter, game_fixes, grass_density, lod_bias, post_size, render_scale, shadows, view_cull
+from . import fsr_jitter, game_fixes, grass_density, lod_bias, model_thinning, post_size, render_scale, shadows, view_cull
 
 
 @dataclass(frozen=True)
@@ -28,6 +28,7 @@ class GameOptions:
     no_grass_shadow: bool = False
     grass_density: Fraction | None = None
     flamingo_flock: Fraction | None = None
+    flowers: Fraction | None = None
     fsr_4k: bool = False
 
 
@@ -80,9 +81,13 @@ def add_switch_arguments(parser: argparse.ArgumentParser) -> None:
                         help="draw this share of the grass objects, e.g. 1/2 or 2/3, in a session copy of the "
                         "executable: every grass pass, shadows included, leaves out the same objects each frame; "
                         "measure steps report grass items listed per present (1 counts without thinning)")
-    parser.add_argument("--flamingo-flock", type=flamingo_flock.parse_share, metavar="FRACTION",
+    parser.add_argument("--flamingo-flock", type=model_thinning.parse_share, metavar="FRACTION",
                         help="draw this share of the far flamingo flock (wildlife_flamingo_far_bg), e.g. 1/2, or 0 "
                         "for none, in a session copy of the executable: the same birds are left out of every pass "
+                        "and frame")
+    parser.add_argument("--flowers", type=model_thinning.parse_share, metavar="FRACTION",
+                        help="draw this share of the flowers and hanging plants (veg_flower_*, veg_hangingplant_*), "
+                        "e.g. 1/2, in a session copy of the executable: the same plants are left out of every pass "
                         "and frame")
 
 
@@ -131,9 +136,11 @@ def apply(executable: Path, options: GameOptions) -> int | None:
         print(f"camera view screen ratio: {ratio}", flush=True)
     if options.no_grass_shadow:
         print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
-    if options.flamingo_flock is not None:
-        flamingo_flock.thin_flock(executable, options.flamingo_flock)
-        print(f"far flamingo flock drawn: {options.flamingo_flock}", flush=True)
+    shares = {name: share for name, share in (("flamingo_flock", options.flamingo_flock),
+                                              ("flowers", options.flowers)) if share is not None}
+    if shares:
+        model_thinning.thin_models(executable, shares)
+        print(f"model instances drawn: {', '.join(f'{name} {share}' for name, share in shares.items())}", flush=True)
     if options.grass_density is None:
         return None
     counters = grass_density.thin_grass(executable, options.grass_density)
