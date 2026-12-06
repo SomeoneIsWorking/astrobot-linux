@@ -23,3 +23,19 @@ the game draws indirectly in a frame before setting the base again in that frame
 base from an earlier frame (hardware CP state persists across command buffers): a diagnostic
 build counts indirect draws whose base came from an earlier submission or from before a reset, to
 be run on the Ally in this level.
+
+## Report (2026-12-06 18:28, Fedora PC)
+
+> Game crashed again
+
+The same fatal in `hero_ape_escape`, on the level's reload after a death
+(`env-assets/play-logs/20261206-174106/game.log`, `PLAY: [47:42] StartLevel hero_ape_escape` then
+the fatal); earlier "My son says the crash happened on death" fits it.
+
+## Fix (untested in the product)
+
+Cause: `graphicsRun.cpp:CommandProcessor::Reset` zeroed the draw and dispatch indirect args bases,
+which the hardware CP keeps across submissions (shadPS4's Liverpool keeps them too), so an indirect
+draw in a frame that did not set the base again read 0. `Reset` keeps both bases. Built into
+`build/kyty` at 18:34 and running in the player's game; closes when a death in `hero_ape_escape`
+reloads without the fatal.
