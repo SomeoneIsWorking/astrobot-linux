@@ -456,3 +456,10 @@ when an area's `DynamicIblBlend` is above 0 (default 0; no `Cubemap` job ran at 
 cost nothing here. `DepthPrePassEnable` turned off (tried in one session) removed 64 of the 410
 depth-only draws a frame with no visible change: the rest of that pass is the grass prepass. Not
 worth a switch; not landed.
+
+## Flamingos and flowers
+
+The user, 2026-12-06 (Fedora), on the G-buffer census: "Wow those flamingos and yellow flowers sound
+excessively heavy". Next: the far flamingo flock switch, then the flowers (`veg_flower_e`,
+`veg_flower_a`, `veg_hangingplant_a`/`_b`): why each flower is its own draw when the grass is merged,
+and whether the game's own instancing or merging can take them before any thinning.
