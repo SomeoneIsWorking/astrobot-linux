@@ -522,10 +522,24 @@ The worker extends `PreparedDraw` with a `Resolution`:
 
 - **Journal.** What the resolution branched on:
   - its guest ranges: every looked-up binding and vertex/index range, and the image ranges;
-  - the coherence generation it read before its first cache read;
-  - the structure-log position (below);
-  - the tracker's `FaultMutationEpoch`;
+  - the worker-facing log generations it read before its first cache read (`g_structure_log`
+    and, from stage 4 on, the image and GPU-ownership logs below);
+  - the region-serial clean signature of each range it saw clean (`CleanSignature`, stage 2);
   - the hot pages it treated as dirty.
+
+  **Review correction (2026-12-06, after stage 2):** `Coherence::g_log` and the tracker's
+  `FaultMutationEpoch`/`TakeDirtiedRanges` advance *before* their state changes. A worker can
+  read generation g+1, then the old image ownership, layout or `m_gpu_modified_ranges`, and
+  `Check(g+1, now]` still passes. That gives a stale upload over a GPU-rendered image, which
+  nothing catches.
+
+  The rule is: any transition whose state a worker reads appends to a worker-facing log after the
+  change, as `g_structure_log` does, or is read under a seqlock, as the clean signature is.
+  `Image` is mutable, so every field a worker reads in stage 4 needs a seqlock or atomics, and
+  `FindView` over a growing container is otherwise a torn read. The validation steps below are
+  the design as first written; the "Review correction" replaces their `g_log` and
+  `FaultMutationEpoch` parts. Fork `docs/DRAW-RESOLVE.md`, "Rule for what a worker reads", has
+  the current rule.
 - **Actions.** The CP-only side effects, in the order the serial code would take them:
   - "upload range R into buffer B if still CPU-dirty";
   - "mark written ranges W of binding i" (with the shader-write retick);
@@ -824,7 +838,7 @@ Gates on `aerial-4`, on the PC:
 
 The in-level game census is still owed. See "Game census attempt" above.
 
-### Stage 2: buffer lookups on the workers (2026-12-06, fork 75fcfca2)
+### Stage 2: buffer lookups on the workers (2026-12-06, fork 75fcfca2 + review fixes 5f0f0da9)
 
 `KYTY_DRAW_RESOLVE=1` turns it on; it is off by default. The fork's `docs/DRAW-RESOLVE.md`, under
 "Buffer lookups on the workers", describes it.
@@ -903,5 +917,86 @@ build was checked again:
 - resolution on: 32.41k instructions per draw.
 
 The gain is smaller than the design's 4-6k because the memo and lean paths it replaces were
-already cheap. Stage 3 (shader data and descriptor payloads) is where the CP's per-binding work
-still sits.
+already cheap.
+
+**Review fixes (2026-12-06, read-only review of 75fcfca2).** The review found no race that the
+CP's validation misses on x86. Its other findings, and what was done about them:
+
+- **Verify gates were blind to stage 2's own failures.**
+  - Verify now checks each range accepted by its clean signature with a locked `QueryDirty`. A
+    CPU-dirty page there, with no fault since the compare (`RangeDirtiedSignature`), is a
+    mismatch.
+  - A read binding whose range took a fault between the resolved check and the normal lookup is
+    no longer compared, and is counted as "raced by a fault". This is what the first stronger
+    verify runs reported as 1-3 descriptor mismatches: the later normal lookup rightly streamed
+    the newly dirty range. With the exclusion, 3 replays gave 0 mismatches and 0, 1 and 2 races.
+  - New focused test `TestCleanSignatureUnderFaults` (`memory_tracker_tests`): a faulting thread
+    and an uploading thread run against `CleanSignature`/`RangeSignature`. 82-104k acceptances
+    were checked, all clean. With the lock-free check removed from `CleanSignature`, the test fails
+    on every run.
+  - The digest stays as it was. Folding the bound buffer's extent into it made it differ between
+    two runs with resolution off, because extents depend on timing. Which buffer was bound is
+    checked by verify mode instead (buffer id, descriptor, clean pages).
+- **`SlotVector`:** `set_dead`'s store and `try_get_shared`'s state load are now `seq_cst`. The
+  erase/`Readers()` store-load order no longer depends on unrelated fetch-adds.
+- **Reader registration:** it is keyed on a per-instance `ReaderEpochs::Id()`, not on the
+  address, so a cache recreated at the same address does not leave workers unregistered.
+- **Worker-read state rule:** added to the design above and to the fork doc. `g_log` appends
+  before the change, so stages 4 and 6 need worker-facing logs appended after the change, or
+  seqlocks. `Image` fields need the same.
+
+**In-game measurement (2026-12-06).** PC, batch `resolve-game`, Aerial Garden,
+`routes/level-measure.json`, 2 runs per arm, interleaved. Each 10 s window in play has about 1.5M
+draws.
+
+| arm | fps | CP instr/present |
+|---|---|---|
+| off | 30.2, 31.0 | 173.4M, 172.8M (spread 0.4%) |
+| on | 31.0, 32.1 | 165.9M, 165.9M |
+
+- **CP cost:** resolution saves 7.2M instructions per present (4.2%), about 1.45k per draw. That
+  matches the bench (1.7k against off). The fps difference is within the 3.5% spread.
+- **Adoption in play:**
+  - 99.9% of ranges are found, and structure-stale is about 0;
+  - "not clean" is 16-29% of the read bindings it tried, 24% on average (bench 31%), about 2.3
+    bindings per draw;
+  - the rest are bound from the resolution.
+- **Census comparison:** the census's 33% "CPU fault since preparation" counted by generation. By
+  range, a quarter of read bindings fail, the same rate as on the bench.
+
+**What stages 3-6 can be expected to move.** The design expected 19-20k of 33.6k per draw (59%) to
+move. Stage 2 targeted the buffer-lookup slice: `FindBuffers` 1.5k plus `ObtainBuffer` 5.1k on
+the read path, about 6.6k. It moved 1.7k, about 25% of that slice.
+
+What stays on the CP:
+
+- the certification (structure log, signature compare);
+- `TouchBuffer` and descriptor building;
+- written bindings (14% of draws);
+- "not clean" bindings (24%);
+- full misses (0.5-0.7 per draw).
+
+Lookups that were already memo hits cost the CP little to begin with. Applying stage 2's
+realization (20-35% of the slice) to the remaining slices of the per-pass table above:
+
+| stage | slice (k/draw) | expected move (k/draw) | why |
+|---|---|---|---|
+| 3: shader data, descriptor payloads | `PrepareBindings` 2.4, the payload part of `CommitBindings` 4.2, `UploadShaderData` 1.5 | 1.5-2.5 | stream-space reservation and the copy stay on the CP; packing and contents move |
+| 4: images, vertex/index, dynamic state | `RebindImages` 1.9, vertex/index 2.1, `PrepareDrawRenderState` 2.3 | 1-2 | needs worker-facing image logs or seqlocks first (review); touches and transitions stay |
+| 5: worker-encoded fragments | encoder `Open`/`Close` 1.1, `pushDescriptorSet` encoding, `DrawRunRecordDraw` 1.4 | 1.5-2.5 | pure computation, but relocations and shadow compares stay; depends on stage 3 |
+| 6: written bindings as actions | 14% of draws are serial | 0.3-0.8 on average | brings those draws into stages 2-5; the written-range work stays |
+| CPU-fault precision | 2.3 "not clean" bindings per draw | at most 0.65 | about 280 per adopted read binding, and only for the share that is clean at commit (unmeasured) |
+
+- **Total:** about 7-9k per draw (20-27%), against the design's 59%. The resolver's in-game time
+  would fall from about 29 ms to about 22-24 ms per frame.
+
+**Recommendation: stage 3 next.**
+
+- It is the largest remaining slice that needs no new coherence machinery. Images and layouts
+  (stage 4) first need the worker-facing logs the review asks for.
+- Stage 5 builds on its payloads.
+- CPU-fault precision is worth at most 0.65k. One cheap counter decides it first: of the "not
+  clean" bindings, how many the normal path then finds with nothing to upload. That shows how many
+  are false positives of the 4 MiB region serial.
+- Stage 6 is worth 0.3-0.8k on its own and multiplies the later stages by only 14%, so it goes
+  after stages 3-5.
