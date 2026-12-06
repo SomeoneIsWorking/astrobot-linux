@@ -68,7 +68,7 @@ UserService.
 | haptics, pad speaker | `sceAudioOut2PortCreate` x6, `PortGetState` x3 (`os_ppr_audio_out.c`, 0xecc000..0xecf000); `HapticsPipeline.cpp` | audio-driven haptics | install's AudioOut routes pad vibration ports to rumble (`AudioOut2RumbleFromPadFrames`); create failures go to the game's error path (`js` after each call) | no: output; the game runs with sound on the PC | none |
 | light bar | `scePadSetLightBar` (0xfe9cc1) | colour | host LED where present; no read-back import | no: output | none |
 | controller type | `scePadGetControllerInformation` (0xfe942e) | reads `connected` and the touch pad resolution only; device class and connection type unread | `PAD_DEVICE_CLASS_STANDARD`, local | no: nothing branches on DualSense | none |
-| microphone | libSceAudioIn: `HqOpen`/`Open`/`Input`/`Close` (0x1011a90 .. 0x1011df5), `GetSilentState`, `IsPadEmbeddedMic` (0x1012289, 0x1012309, 0x66e674b, 0x66e693b) | blowing: `mic_blower_trigger` in Clock Tower, Giants Garden (`level_mic`), Horror Time (`sub_area_mic`), Graveyard (castle pinwheel platforms), Kratos; PS5 Builder blow steps | install's AudioIn opens a port even with no capture device (silence), never sets the mute bit, and answers `IsPadEmbeddedMic` 0 | not expected: with a port, an unusable mic (muted or not the pad's own) feeds full input (1.0) instead of the level, in every consumer read (0x4b75dce, 0x28114d8, 0x2d54f87, 0x63d8bf5), gated only on bit 31 of the word at player input +0xac (the pad's intercepted bit where else read); the game's own "Mic support: Change mic input operation to button operation." option is the fallback | none now; check one blower in the running game (below). Returning 1 from `IsPadEmbeddedMic` would switch the game to the host mic, which on this PC has no source but the HDMI output monitor |
+| microphone | libSceAudioIn: `HqOpen`/`Open`/`Input`/`Close` (0x1011a90 .. 0x1011df5), `GetSilentState`, `IsPadEmbeddedMic` (0x1012289, 0x1012309, 0x66e674b, 0x66e693b) | blowing: `mic_blower_trigger` in Clock Tower, Giants Garden (`level_mic`), Horror Time (`sub_area_mic`), Graveyard (castle pinwheel platforms), Kratos; PS5 Builder blow steps | install's AudioIn opens a port even with no capture device (silence), never sets the mute bit, and answers `IsPadEmbeddedMic` 0 | not expected: with a port, an unusable mic (muted or not the pad's own) feeds full input (1.0) instead of the level, in every consumer read (0x4b75dce, 0x28114d8, 0x2d54f87, 0x63d8bf5), gated only on bit 31 of the word at player input +0xac (the pad's intercepted bit where else read); this build has no Mic support option (only its text) | none now; check one blower in the running game (below). Returning 1 from `IsPadEmbeddedMic` would switch the game to the host mic, which on this PC has no source but the HDMI output monitor |
 | touch pad | `scePadRead` touch data (0xfe9813), `TouchGesture.cpp`; pad +0x300 resolution | touch control types: `BallRollingControlType::kTouchpad` (no shipped level places ball rolling), `LocoRocoPlayerInputType::kTouchpad` (level data does not set it; code default not read), `GyroCalibrationInputType::kTouchpadClick` (calibration off) | DS4: SDL touchpad fingers and click through Kyty (`window.cpp` touchpad events, `TouchPad`) and the relay into libScePad's touch points; keyboard Backspace/Tab and the mouse also press it | not found: no shipped level object sets a touch control type. The Z01 pad has no touch pad | none |
 | motion | `scePadRead` sensors and orientation; `scePadSetTiltCorrectionState(handle, 1)` (0xfe9345, failure only logged); no orientation reset import | gyro steering and tilting: hub lifts (`HubBotGroupActionLiftControlType::kGyro` on every placed lift), ship, spring, jetpack, pogo, LocoRoco; calibration prompt off (`prein.xml` `CalibrationInput` None); accelerometer shake only in ball rolling | emulated from host sensors with `ASTROHYBRID_PAD_MOTION=1` (the launcher's Motion Controls, on); Z01 gyro via Painted Wall's virtual DS4 is issue 0006 (open) | no: the game's "Controller Tilt Assist: Replaces the motion sensor function with the left stick." option covers it | issue 0006's check with the Z01 |
 | accessibility settings | `sceUserServiceGetAccessibilityTriggerEffect`/`Vibration` (0x2b7aa8, 0x2b7a7f) | system trigger effect and vibration switches | both answer 1 (on) | no | none |
@@ -82,13 +82,13 @@ controller-related text is the two accessibility options above and "MOTION SENSO
 
 What could stop the player, in order:
 
-1. A mic blower that neither fires by itself nor takes the button: then turn on Mic support in the
-   game's accessibility menu. To check: a session at one blower (Graveyard castle pinwheels or
-   Giants Garden `level_mic`) on the Ally, standing in it without the option, then with it.
+1. A mic blower that does not fire by itself. The build has no Mic support option to fall back on
+   (report below), so this rests on the unusable-mic path. To check: a session at one blower
+   (Graveyard castle pinwheels or Giants Garden `level_mic`), standing in it with no input.
 2. Gyro with the Z01 (issue 0006, open): Controller Tilt Assist moves tilting to the left stick.
 3. Touch pad with the Z01: none found in the shipped levels; the DS4's touch pad reaches the game.
 
-Open in the decomp: what writes player input +0xac; the two options' code paths;
+Open in the decomp: what writes player input +0xac; the Tilt Assist code path;
 `LocoRocoPlayerInputType`'s default; the consumers of `TouchGesture`.
 
 ## Request (2026-12-06, Fedora)
@@ -116,3 +116,28 @@ Controller Tilt Assist (on), Visual Aid, Camera Assist and Motion Sickness Aid, 
 although the game's text has it. The audit's fallback is unproven: what hides the option (a
 capability check on the mic, a later patch, a page below) is open, and so is the blower's behaviour
 with our AudioIn. The mic check is reopened.
+
+> I did try scrolling, this tab only has these 4 options, the other tab only has camera inverting
+
+Found from the data and the executable (astrobot-decomp 346a9eb, `docs/notes/input.md`): this
+build (`contentVersion` 01.019.000) has no Mic support option, so nothing of ours hides it.
+- The settings menu is the level `ui_setting`. Its accessibility items are exactly the four
+  shown (`ui_selectable_list_item_gyro`, `_visual_support`, `_camera_shake`, `_camera_reset`).
+- The executable's only option keys are `gyro_enable`, `visual_support_enable`,
+  `camera_shake_reduction_enable` and `camera_reset_enable`.
+- The mic text sits unused in the text table beside four other unused options (hold,
+  double-push, time limit, photo mode).
+
+No AudioIn, `IsPadEmbeddedMic` or UserService answer can bring the option back. Showing it would
+mean adding a menu item and a setting the game's code does not have.
+
+With our answers the blowers should blow by themselves, as the audit's priority list below now
+says.
+- The install's libSceAudioIn opens a port even with no capture device (`sceAudioInHqOpen`, prx
+  0x1a740).
+- `GetSilentState` answers 1 without a device and 0 with one. It never sets the 0x4 bit the game
+  reads as muted.
+- `IsPadEmbeddedMic` answers 0.
+- So every consumer takes its unusable-mic path and feeds 1.0, full blowing, whenever bit 31 of
+  player input +0xac is clear. Elsewhere that bit is the pad's intercepted flag.
+- Still unseen in the running game: what writes +0xac.
