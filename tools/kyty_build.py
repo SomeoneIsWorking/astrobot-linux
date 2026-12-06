@@ -14,8 +14,10 @@ Profile-guided optimization:
 
 Worktrees of the fork (agents' branches): --source <worktree> builds it into its own build dir
 (default build/<worktree name>-build, plain release without PGO so two branches compare alike),
---target picks other targets (e.g. test programs). Every build holds build/.build.lock, so builds
-from several agents run one at a time instead of exhausting this machine's memory.
+--target picks other targets (e.g. test programs). --sanitize thread builds a worktree with
+ThreadSanitizer into build/<worktree name>-tsan-build (CP bench and test programs). Every build holds
+build/.build.lock, so builds from several agents run one at a time instead of exhausting this
+machine's memory.
 
 Second machine (--on ally, worktree and plain builds only): the source is synced to the Ally and
 built there in a podman container with the same toolchain (tools/kyty-build.Containerfile, image
@@ -220,6 +222,9 @@ def main(argv: list[str]) -> int:
                         help="build this target instead of kyty_gpu (repeatable), e.g. "
                         "shader_recompiler_compute_tests")
     parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: all CPUs here, 8 on the Ally)")
+    parser.add_argument("--sanitize", choices=("thread",),
+                        help="worktree builds: build with ThreadSanitizer into build/<worktree name>-tsan-build "
+                        "(the CP bench's kyty_cp_replay and test programs; the runtime is linked shared)")
     parser.add_argument("--on", choices=("pc", "ally"), default="pc",
                         help="where to compile (default: this PC; ally: worktree and plain builds, see above)")
     args = parser.parse_args(argv)
@@ -235,6 +240,17 @@ def main(argv: list[str]) -> int:
     if args.instrumented:
         directory = args.build_dir or INSTRUMENTED
         options = ["-DKYTY_PGO_GENERATE=ON", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"]
+    elif args.sanitize:
+        if not worktree:
+            raise SystemExit("--sanitize builds worktrees only (--source <worktree>)")
+        directory = args.build_dir or REPO / "build" / f"{source.name}-tsan-build"
+        flags = f"-fsanitize={args.sanitize} -shared-libsan"
+        # The shared runtime sits in Clang's resource directory, which is not on the loader's path.
+        runtime = Path(subprocess.run(["clang++", "-print-file-name=libclang_rt.tsan.so"], check=True,
+                                      capture_output=True, text=True).stdout.strip()).parent
+        link = f"{flags} -Wl,-rpath,{runtime}"
+        options = [*plain, f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}",
+                   f"-DCMAKE_EXE_LINKER_FLAGS={link}", f"-DCMAKE_SHARED_LINKER_FLAGS={link}"]
     elif worktree or args.build_dir:
         directory = args.build_dir or REPO / "build" / f"{source.name}-build"
         options = plain

@@ -60,3 +60,26 @@ class SdkCheckout(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Sanitize(unittest.TestCase):
+    def test_thread_sanitizer_builds_a_worktree_into_its_own_directory(self):
+        calls = []
+        original = kyty_build.build
+        kyty_build.build = lambda source, directory, options, jobs, targets: calls.append((directory, options))
+        try:
+            SCRATCH.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=SCRATCH) as temp:
+                worktree = Path(temp) / "wt-x"
+                worktree.mkdir()
+                (worktree / "CMakeLists.txt").write_text("")
+                kyty_build.main(["--source", str(worktree), "--sanitize", "thread", "--target", "t"])
+                with self.assertRaises(SystemExit):
+                    kyty_build.main(["--sanitize", "thread"])
+        finally:
+            kyty_build.build = original
+        directory, options = calls[0]
+        self.assertEqual(directory.name, "wt-x-tsan-build")
+        self.assertIn("-DCMAKE_CXX_FLAGS=-fsanitize=thread -shared-libsan", options)
+        self.assertTrue(any(option.startswith("-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread -shared-libsan "
+                                              "-Wl,-rpath,") for option in options))

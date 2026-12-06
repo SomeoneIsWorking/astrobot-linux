@@ -745,3 +745,55 @@ ranges and 2.6 textures.
 Cost with the census off: op digest `3f6b09863474f605` unchanged in every run. Instructions per
 draw were 33.71-33.83 k against 33.51-33.69 k for the base (three runs each, two base sets). The
 difference, about 0.15 k (0.45%), is the inline gate checks at about 25 hook sites per draw.
+
+### Game census attempt (2026-12-06)
+
+Coordinator: "Go for the one game census run (Aerial Garden route, KYTY_DRAW_RESOLVE_CENSUS=1,
+~60 s in the level) to measure the real CPU-fault invalidation rate".
+
+There is no valid measurement yet.
+
+- **PC** (batch `census-game`, `routes/level-measure.json`): the GPU lost the device about 600
+  frames after `StartLevel` (`vkQueueSubmit ... ErrorDeviceLost`). The kernel logged a gfx ring
+  timeout and reset at 07:04:15. This boot already had ring resets at 02:13 and 03:04, so its runs
+  are invalid under issue 0011's rule. The census lines it printed cover only the level load
+  (about 1,800 draws per 10 s), not play. During that load, 17% of draws were adoptable and 46% had
+  no plan. Image ranges invalidated 28% of draws (`imggpu`/`imgclear` entries, 1.4 and 2.9 per
+  draw), and CPU faults 6-7%.
+- **Ally** (batch `census-ally`): unreachable (`bazzite.local` does not resolve).
+
+The load-time image conflicts are a reason to measure play before stage 2. The run needs a clean
+PC boot or the Ally.
+
+### Stage 1: concurrent-read groundwork and resolution digest (2026-12-06)
+
+What was built (fork `docs/DRAW-RESOLVE.md`, "Concurrent reads", "Resolution digest"):
+
+- `Common::ReaderEpochs`, used for epoch-based reclamation.
+- `SlotVector`: atomic dense records, `try_get_shared`, and deferred erase while readers exist.
+- `MultiLevelPageTable`: `LoadShared`/`StoreShared`.
+- `Coherence::g_structure_log`: buffer register/unregister entries, with their own generations.
+- `KYTY_DRAW_RESOLVE_DIGEST`.
+- `tools/kyty_build.py --sanitize thread`.
+
+Gates on `aerial-4`, on the PC:
+
+- **Op digest:** `3f6b09863474f605` over 217446 ops in every run, the TSan replay included.
+- **Resolution digest:** `4b7588c68e63f42d` over 149599 draws, equal across 3 runs.
+  - Two things made it differ at first. Queue interleaving changes the order of draws, so the
+    digest is now a sum of per-draw hashes. A late fallback repeats a draw's buffer lookups
+    depending on timing, so the lookups are now kept as a set per draw.
+  - Utility-ring copies fold as their guest range.
+- **TSan:**
+  - `draw_resolve_concurrency_tests` is clean under TSan (4 readers, 20000 writer rounds).
+  - The TSan replay finished with the op digest equal. Under TSan the replay feed-stall limit is
+    600 s instead of 10 s.
+  - None of its 1289 reports is in stage 1 code (`readerEpochs`, `slotVector`,
+    `multiLevelPageTable`, the census, the digest). They fall in `uploadDma`, `rangeSet`, the
+    deferred-copy list, the CP `WriteData`, signal-unsafe calls in handlers, and Mesa.
+  - Workers do not read these structures yet. Stage 2 must add no report in them.
+- **Off cost:** 33.80-33.92k instr/draw (stage 1) against 33.67-33.76k (stage 0), 3 runs each, back
+  to back, so about +0.4%. The perf diff spreads it thin (`CommitBindings` +123, the atomic
+  `SlotVector<Image>` reads +80, `ObtainBuffer` +44). There is no single site to remove.
+
+The in-level game census is still owed. See "Game census attempt" above.

@@ -273,6 +273,8 @@ Game facts the routes rely on:
   (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap, and
   the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`,
   and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too.
+  `DrawResolve` lines are the draw-resolve census (fork `docs/DRAW-RESOLVE.md`) with
+  `KYTY_DRAW_RESOLVE_CENSUS=1`.
 - Overhead: perf counts in the kernel (counting mode, no sampling), so the game's own
   `instructions:u` do not include the meter.
 
