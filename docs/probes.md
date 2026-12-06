@@ -73,7 +73,9 @@ setting.
   `ShadowRatioCullingPixelCount`. Every pass of those views (G-buffer, prepass, forward, transparent,
   grass) leaves out the same parts.
 
-- `--grass-density 1/2` (any share in (0, 1]) draws that share of the grass objects. Where the
+- `--grass-density 1/2` (any share in (0, 1]) draws that share of the grass model instances, whole:
+  a tall-grass clump, a hedge's moss shell or a hill's sprout cover is kept or left out entire, so
+  the blades of a kept clump are as dense as before (plan 0007, 2026-12-06). Where the
   game builds each pass's display list (`display_list_build`) it takes each part's material binding
   from the model instance before listing it; code appended after the game's (`grass_density`,
   `grass_density.s`; the code segment grows into the zero gap the relink leaves before the next

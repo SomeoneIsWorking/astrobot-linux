@@ -400,3 +400,59 @@ The user, on the `viewcull` pictures (base against the preset arm with `--grass-
 So `--grass-density` drops something in the grass buckets (about 950 G-buffer grass items against
 1,686 at full density), but not what draws the blade field beside the path. To find what draws the
 visible blades and thin those, with a same-spot picture at 1/2.
+
+Traced (2026-12-06, this PC, gdb on a live session at the measure spot, unmodded; decomp
+`docs/notes/foliage.md` "What a grass draw is"): each tall-grass clump beside the path is one model
+instance (`veg_grass_blade_*`) drawn as one mesh of many blades in one draw; the sprouts covering the
+hills are two instances (`aerial_garden_area_1v_small_leaves`, `_3v_small_leaves`, material
+`AA_AA_JsA_Grass1`) of about a hundred 1 m patches each; hedge moss shells are grass instances too.
+`--grass-density` drops whole instances. In the `viewcull` preset pictures it removed whole clumps,
+leaving bare ground between full-density clumps, and the hedges' moss shells (left and right of the
+path); the blades within each kept clump, and the hill sprouts, are unchanged. So the old hook does
+not thin blades; it removes clumps. Thinning the blades themselves needs fewer blades per clump draw
+(a shorter index range of the clump mesh, GPU work only, the same draws) or per-patch thinning of the
+sprout instances; not built yet, reported to the coordinator first.
+
+## G-buffer draws by content (2026-12-06, Fedora)
+
+Coordinator: "the user asked which geometry makes up the G-buffer pass's ~2,400 draws/frame ... a
+census of G-buffer draws per frame at the measure spot in Aerial Garden by material and model ...
+grouped into categories the user will recognise ... Report it before building switches from it."
+
+Census (gdb on a live session at the end of `routes/level-quick.json`, unmodded, renderer
+`build/kyty`): every pass job's finished display list with each item's model name, and every
+`mesh_draw_submit` traced to its list and item; two frames. The G-buffer's lists (`Opaque` stage:
+`Opaque`, `Opaque2`, `OpaqueGrass`, `Sky`) made 2,112 game draws a frame (the renderer's pass ledger
+counted 2,392 in the 5-target pass in the same session; the rest is not from these lists):
+
+| category | draws/frame | share | items/frame |
+|---|---|---|---|
+| wildlife (ambient animals) | 547 | 26 % | 547 |
+| flowers, hanging plants, small plants | 400 | 19 % | 591 |
+| grass (clumps, hill sprouts) | 321 | 15 % | 678 |
+| terrain and ground (garden area models) | 303 | 14 % | 311 |
+| structures and props | 172 | 8 % | 695 |
+| hedges, bushes, moss | 104 | 5 % | 668 |
+| trees and canopies | 86 | 4 % | 160 |
+| rocks and cliffs | 78 | 4 % | 372 |
+| characters and enemies | 35 | 2 % | 34 |
+| collectibles and pickups | 33 | 2 % | 51 |
+| fallen leaves | 17 | 1 % | 852 |
+| far background cards | 16 | 1 % | 26 |
+
+Top models (draws/frame): `wildlife_flamingo_far_bg` 351 (the flock flying in the sky over the
+tower), `aerial_garden_area_4v` 250, `veg_flower_e` 112, `veg_grass_blade_hexa_grad_a` 110,
+`veg_hangingplant_a` 108, `veg_flower_a` 91, `wildlife_flamingo` 62, `wildlife_clown_fish` 57 (in the
+aquarium tower), `veg_grass_blade_hexa_grad_a_2side_a` 48, `_2side_b` 36,
+`aerial_garden_area_1v_small_leaves` 35, `aerial_garden_clamp` 32, `veg_bush_a` 26,
+`aerial_garden_area_3v` 24, `veg_garden_big_moss_a` 24, `veg_hangingplant_b` 21, `veg_tree_ponpon_3v`
+21, `wildlife_small_birds_04` 18, `veg_garden_big_moss_e` 18, `fallen_leaf_a` 17. Animals draw one
+item per draw (skinned, never merged), so the far flamingo flock alone is 17 % of the G-buffer.
+A draw is attributed to the list item at the walk's index when it was issued, so a model's count can
+be off by a run boundary.
+
+Other findings on the way (decomp `docs/notes/culling.md`): the six cubemap capture views render only
+when an area's `DynamicIblBlend` is above 0 (default 0; no `Cubemap` job ran at this spot), so they
+cost nothing here. `DepthPrePassEnable` turned off (tried in one session) removed 64 of the 410
+depth-only draws a frame with no visible change: the rest of that pass is the grass prepass. Not
+worth a switch; not landed.
