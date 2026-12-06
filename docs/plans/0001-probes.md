@@ -104,3 +104,12 @@ lines, memory and swap, kernel GPU messages), so a freeze can be investigated af
 - The game's addresses for these hooks come from a symbol map in the decomp repository
   (plan 0003), not from the port.
 - No game is launched until this works.
+
+## Feedback (2026-12-06, Fedora)
+
+> "No GPU work so far" is very upsetting you know
+
+Given when the coordinator admitted step 2 (GPU work per present) had not been started, two days
+after it was planned, while the GPU was already about 90 % busy at the Aerial Garden measure spot.
+The GPU time census (per pass, per pipeline, resolution scaling) is now in progress and comes
+before any further draw-count switches.
