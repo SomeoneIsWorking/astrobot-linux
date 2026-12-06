@@ -312,3 +312,36 @@ FSR to 4K and the 4K post chain cost about 8 % of the frame rate. The GPU is now
 rendered frame got its generated frame, but at 26 rendered frames a second the presents come in
 uneven pairs (p50 10-11 ms, sd 20 ms) where the game path holds 60 even presents. No device loss or swap in any run;
 shared memory 10.2 GiB in every arm; video memory was not read.
+
+### Frame generation pacing on the 4K path (2026-12-06, static)
+
+Cause of the uneven presents with FSR to 4K and frame generation (52 presents/s, present interval
+p50 10-11 ms, sd 20 ms), read in the fork:
+- The presenter (`swapchain.cpp`, `Presenter::Impl::Present`) queues the generated frame and the real
+  frame back to back on a FIFO swapchain, from the video-out thread's vblank loop. The generated
+  frame is therefore always on screen for one vblank and the real frame for whatever is left of the
+  rendered frame's time. That is even only when a rendered frame takes exactly two vblanks (30/s on
+  this 60 Hz display): the game path renders 30/s with frame generation and presents 60 evenly.
+- At 26 rendered/s a rendered frame takes 2.3 vblanks, so the real frame stays on screen for one or
+  two vblanks and the cadence alternates 1+1 and 1+2. The CPU-side present interval
+  (`FSR FG 10s`) shows this as pairs of presents close together and then a gap.
+- The rendered rate falls from 34/s (FSR to 4K alone) to 26/s with frame generation at 99 % GPU
+  busy: frame generation at 3840x2160 (the presenter's 4K copy of the frame, optical flow,
+  interpolation, two presents) costs about 9 ms of GPU time per rendered frame here.
+- FSR's own settings play no part: `frameTimeDelta` in the generation prepare call is a shader
+  constant. AMD's pacing lives in its frame-interpolation swapchain, which we do not use: a pacer
+  thread presents the real frame `average * 0.5 - 0.1 * sd - 0.1 ms` after the generated one
+  (10-frame moving average, reset after a 100 ms gap), so both frames get about half the rendered
+  frame's time.
+- The display (HDMI-A-1, 3840x2160 at 60 Hz) reports no VRR (`kscreen-doctor -o`: `Vrr: incapable`). At
+  fewer than 30 rendered frames a second no present schedule can make 60 Hz even; pacing only
+  splits the slack between the two frames (1+1, 1+2, 2+1 instead of always 1 and the rest).
+
+Possible fixes, with their owners:
+- Reach 30 rendered/s on the 4K path. Owners: the GPU budget, through a lower render size (the
+  user's goal allows below 1080p) or cheaper frame generation work (for example the presenter's
+  4K-to-4K copy before generation, now that FSR already writes the picture size).
+- AMD-style pacing for the real frame, on a pacer thread so the video-out thread and the guest's
+  flips never wait for it. Owner: the presenter.
+- Measure what reaches the screen through VK_KHR_present_wait (the device has it), not CPU
+  present times.
