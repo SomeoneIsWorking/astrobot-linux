@@ -64,6 +64,11 @@ need, also I can't control the game on Ally, maybe not an issue"
   constants name, starts every run from `level-20261205` at 1920x1080, and puts the game's exit
   code and first assert in the table.
 
+- 10 (2026-12-06): every Ally run restarted the Ally's desktop session. `measure.py` took any
+  `gamescope` process for game mode and ran `steamos-session-select plasma`, and another agent's
+  headless gamescope (paintedwall) is always running there (kwin restarted 16:59 and 17:00). Game
+  mode is now the absence of `kwin_wayland`.
+
 The user, 2026-12-05 (Fedora): "Too much time going into measurement". Work iterates on the CP
 bench (`shader_recompiler_compute_tests --cp-recorder-bench`, seconds, exact instructions per draw)
 and code reading; the game is run once to confirm a finished change, not per step.

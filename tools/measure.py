@@ -82,8 +82,9 @@ power set-property PowerProfile s "$profile"
 # PowerStation's Boost offsets the short-term limits from the TDP.
 [ "$tdp" = keep ] || { power set-property TDP d -- "$tdp"; power set-property Boost d -- 0; }
 export XDG_RUNTIME_DIR=/run/user/$(id -u)
-# Runs go on the desktop session with Steam closed (game mode holds the power at 15 W).
-if pgrep -x 'gamescope|gamescope-wl' > /dev/null; then
+# Runs go on the desktop session with Steam closed (game mode holds the power at 15 W). Game mode is
+# the absence of kwin: other agents run headless gamescopes on the desktop too.
+if ! pgrep -x kwin_wayland > /dev/null; then
   steamos-session-select plasma
   for i in $(seq 90); do pgrep -x kwin_wayland > /dev/null && break; sleep 1; done
 fi
