@@ -709,3 +709,39 @@ restructure resolved it the same way. The gates are:
 6. **Written bindings as actions.** Mark-written actions, so storage-writing draws are adopted
    too. Then a game batch for the whole change, and parallel recorders if the recorder is the next
    bound.
+
+### Stage 0: census of adoptable draws (2026-12-06, fork 15b240ae)
+
+`KYTY_DRAW_RESOLVE_CENSUS=1` (fork `docs/DRAW-RESOLVE.md`) classifies every draw committed from a
+DrawPrep slot. A draw is **serial** if its commit took a path a worker resolution leaves to the
+resolver. It is **invalidated** if, between its preparation's coherence generation and the start
+of its commit, something changed that its reads depend on:
+
+- a coherence entry met a guest range it read (buffer lookups, bound textures);
+- a buffer was created or retired over such a range;
+- a CPU write fault happened (by generation, not range).
+
+One replay of aerial-4, 149.6 k draws:
+
+| class | share of draws |
+|---|---|
+| adoptable | 71.3% (71.5% if image GPU-ownership entries were left out of the key) |
+| serial | 20.1%: written binding 14.6%, BDA 3.0%, mesh 3.0%, buffer creation 2.3%, new image or view 0.2% each, no plan 0.2%, indirect 0.1% |
+| invalidated and not serial | 8.7%: CPU fault since preparation 9.5% of all draws (conservative), structure 2.8%, image ranges 2.1%, buffer ranges 0.7%, no log overflow |
+
+Render-target writes do not invalidate most draws. `imggpu` and `imgclear` entries each meet the
+read ranges of 1.9% of draws, at 0.9 entries per draw each. The log carries 5.7 entries per draw
+between preparation and commit (3.5 of them `cpwrite`, which met nothing). Actions per draw:
+1.28 full misses (`ObtainBufferNow`) and 0.01 image refreshes. Reads per draw: 21.1 buffer
+ranges and 2.6 textures.
+
+- Written bindings are the largest serial class, so stage 6 (written bindings as actions) is
+  worth about 15 points of adoption.
+- The CPU-fault check needs ranges, not a generation. The tracker's dirtied-range log
+  (`TakeDirtiedRanges`) gives them.
+- The bench has guest CPU writes only through the capture's deltas, so the game's fault rate is
+  still unmeasured.
+
+Cost with the census off: op digest `3f6b09863474f605` unchanged in every run. Instructions per
+draw were 33.71-33.83 k against 33.51-33.69 k for the base (three runs each, two base sets). The
+difference, about 0.15 k (0.45%), is the inline gate checks at about 25 hook sites per draw.
