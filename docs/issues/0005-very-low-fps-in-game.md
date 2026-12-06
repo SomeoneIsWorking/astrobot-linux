@@ -341,3 +341,12 @@ heads but double the time waited on them, and the head wait is at most ~6 % of t
 Both switches were removed; the branch keeps the placement fixes and the head-wait counters on the
 `DrawPrep 10s` line. The head wait is not the lever for the PC's fps; the resolver's per-draw work
 (above) is.
+
+## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
+
+> Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since
+> previous levels had some sharp performance drops
+
+Session `env-assets/play-logs/20261206-174106` (fork 0566624b, performance preset): the gorilla boss
+held 57-60 fps; the levels before it showed sharp drops. Per-level fps from that log's `[fps]` and
+`LevelDocument Loaded` lines locate them.
