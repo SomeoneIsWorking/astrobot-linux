@@ -57,3 +57,13 @@ stayed fine, and the grass-density run captured at 22:32:43 shows the normal sce
 81% busy. The user: "It doesn't look affected by gpu reset" and "earlier when the game broke, the
 whole desktop was also broken ... The desktop is fine currently." So the tools warn after a reset
 instead of refusing, and a run after one is checked against a known-good run before it is trusted.
+
+## PC resets from fault builds, 2026-12-06 15:22:49 and 15:23:29
+
+Both were CP replays of deliberately corrupted stage 3 fault builds (issue 0009 has the arms), not
+game measurements. No measurement batch overlapped: the last game batch on the PC (`resolve-s3`)
+ended at 14:35, and replays hold the game lock. The PC was not rebooted. Bench replays after the
+resets gave the same op digest (`3f6b09863474f605`) and resolution digest (`4486fe6a394e5209`) as
+those before them. The stage 3 landing gates (15:25-15:33) and the CP profile (`replay-acct`,
+15:33) ran after the resets; their counts are instructions, which a reset does not change, and
+their digests match the runs before the resets.

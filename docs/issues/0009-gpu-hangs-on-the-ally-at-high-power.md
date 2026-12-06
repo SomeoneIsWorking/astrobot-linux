@@ -94,3 +94,16 @@ PC is rebooted after it.
 
 The same arm's second run and both base runs completed. A devcoredump was written but is
 root-only (`/sys/class/drm/card1/device/devcoredump/data`, mode 0600), so it was not kept.
+
+## Two MODE1 resets on the PC from deliberate fault builds, 2026-12-06
+
+| Time | Ring | Kernel names | Session then | Outcome |
+|---|---|---|---|---|
+| 15:22:49 | gfx_0.0.0 | `exe` pid 312656 | CP replay (`kyty_cp_replay`, aerial-4, capture feed, `KYTY_DRAW_RESOLVE_DIGEST=1`, verify off) of a stage 3 fault build: every worker-packed offset XOR 4 and every resolved descriptor's range widened by 4 bytes, so adopted bindings read out of bounds; within the first seconds after the restore | ring reset failed, MODE1 reset (VRAM lost); plasmashell's ring timed out at 15:22:53 and reset; replay exit 65, `ErrorDeviceLost` at `queueSubmission.cpp:474` |
+| 15:23:29 | gfx_0.0.0 | `exe` pid 313435 | the same replay of a second fault build (offset XOR 4, range narrowed by 4) | ring reset failed, MODE1 reset (VRAM lost); exit 65, `ErrorDeviceLost` |
+
+The builds were corrupted on purpose, to show that the resolution digest catches a wrong worker
+descriptor (DRAW-RESOLVE.md). In verify mode the corruption is only compared, never bound;
+adopting it hangs the GPU. A fault build that corrupts bindings for adoption is limited to one
+binding per worker thread. The landed stage 3 build (fork dfb29e28) ran cleanly before and after
+(digest, verify, bindings verify, TSan, profile replays on the same boot).
