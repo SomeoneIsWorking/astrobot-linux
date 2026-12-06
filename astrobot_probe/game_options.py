@@ -30,14 +30,15 @@ class GameOptions:
 
 
 # Plan 0007: draws are the PC's bound; these keep distant collectibles and all the grass.
-PRESETS = {"performance": GameOptions(screen_cull_pixels=8, shadow_cull_pixels=16, no_grass_shadow=True)}
+PRESETS = {"none": GameOptions(),
+           "performance": GameOptions(screen_cull_pixels=8, shadow_cull_pixels=16, no_grass_shadow=True)}
 FIELDS = tuple(field.name for field in dataclasses.fields(GameOptions))
 
 
-def add_preset_argument(parser: argparse.ArgumentParser) -> None:
+def add_preset_argument(parser: argparse.ArgumentParser, default: str = "none") -> None:
     performance = PRESETS["performance"]
-    parser.add_argument("--preset", choices=tuple(PRESETS),
-                        help=f"a set of game mods, applied to the run's copy of the executable (default: none); "
+    parser.add_argument("--preset", choices=tuple(PRESETS), default=default,
+                        help=f"a set of game mods, applied to the run's copy of the executable (default: {default}); "
                         f"performance: --screen-cull-pixels {performance.screen_cull_pixels} --shadow-cull-pixels "
                         f"{performance.shadow_cull_pixels} --no-grass-shadow (plan 0007)")
 

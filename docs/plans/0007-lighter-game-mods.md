@@ -372,5 +372,9 @@ hillside. Six frames are not a real-time walk; popping at other distances or in 
 checked.
 
 `play --preset performance` (and `serve --preset performance`) apply it through `game_options`,
-the one owner of game-side options; it is off by default and `tools/install_shortcut.py` does not
-pass it until the user decides.
+the one owner of game-side options.
+
+> You can default it to performance preset
+
+(the user, 2026-12-06, Fedora, after the base-vs-preset pictures.) `play` now defaults to
+`--preset performance`, so the Desktop and menu shortcuts run it; `--preset none` plays unmodded.

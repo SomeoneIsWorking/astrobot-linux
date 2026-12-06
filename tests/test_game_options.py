@@ -17,9 +17,12 @@ def parse(*argv: str):
 
 
 class GameOptionsTest(unittest.TestCase):
-    def test_no_preset_and_no_switch_is_the_unmodded_game(self) -> None:
-        self.assertEqual(game_options.from_args(parse("play")), game_options.GameOptions())
+    def test_serve_without_preset_or_switch_is_the_unmodded_game(self) -> None:
         self.assertEqual(game_options.from_args(parse("serve")), game_options.GameOptions())
+
+    def test_play_defaults_to_the_performance_preset(self) -> None:
+        self.assertEqual(game_options.from_args(parse("play")), game_options.PRESETS["performance"])
+        self.assertEqual(game_options.from_args(parse("play", "--preset", "none")), game_options.GameOptions())
 
     def test_play_performance_preset_maps_to_its_switches(self) -> None:
         self.assertEqual(game_options.from_args(parse("play", "--preset", "performance")),

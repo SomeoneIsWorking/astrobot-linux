@@ -164,8 +164,9 @@ Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) star
 (`env-assets/play-logs/<time>/root/`, removed when the game ends) holding copies of the executable,
 with the game fixes applied, and of our renderer; the root's `_sd_mem` and `_trophy` (and
 `_HangTrace` when the install has one) link to the install's, so the player's save is the one
-played. `--preset performance` applies that set of game mods (below; off by default, and the
-shortcut does not pass it). `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
+played. `--preset performance` (the default for `play`, so the shortcuts use it; the user, 2026-12-06:
+"You can default it to performance preset") applies that set of game mods (below); `--preset none`
+plays the unmodded game. `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
 `env-assets/saves/NAME` instead. With our renderer FSR 3.1 frame generation is on
 (`--no-frame-generation` turns it off); `--fsr-upscale` replaces the game's temporal upscale with FSR
 3.1 and `--render-scale FRACTION` renders smaller, as for `serve`.

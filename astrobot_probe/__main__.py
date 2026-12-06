@@ -86,7 +86,8 @@ def add_play(sub) -> None:
     play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false",
                       help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
                       "generation, one generated frame between two rendered ones)")
-    game_options.add_preset_argument(play)
+    # The user, 2026-12-06: "You can default it to performance preset".
+    game_options.add_preset_argument(play, default="performance")
     play.add_argument("--fsr-upscale", dest="upscale", action="store_true",
                       help="with our renderer: AMD FSR 3.1 upscaling in place of the game's temporal upscale "
                       "(render size to 2432x1368; the final output pass scales to the screen)")
