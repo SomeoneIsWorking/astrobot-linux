@@ -797,3 +797,66 @@ Gates on `aerial-4`, on the PC:
   `SlotVector<Image>` reads +80, `ObtainBuffer` +44). There is no single site to remove.
 
 The in-level game census is still owed. See "Game census attempt" above.
+
+### Stage 2: buffer lookups on the workers (2026-12-06, in progress, fork WIP c7598801, not landed)
+
+What was built (fork `docs/DRAW-RESOLVE.md`, "Buffer lookups on the workers"), `KYTY_DRAW_RESOLVE=1`, default off:
+
+- The worker calls `FindBufferShared` for each V# range, reading `g_structure_log`'s generation first.
+  It also records `MemoryTracker::CleanSignature`: the range's region-serial sum, taken at a moment
+  when no page was CPU-dirty and no region lock was held.
+- The CP takes the buffer in `FindBuffers` when no register or unregister entry is logged over the
+  range. This is keyed on the draw's ranges, not on any structure change: about 12.8k stale out of
+  1.37M ranges (about 1%), against 11% of draws in the census.
+- `RebindBuffers` binds read bindings through `ObtainResolvedRead`. That needs the range's
+  `RangeSignature` to still equal the clean signature: an O(regions) compare that replaced the exact
+  dirty-bit scan, which cost about 1.2k instructions per draw.
+- `g_structure_log` is now appended after the page-table change.
+
+Why the CPU check does not use `TakeDirtiedRanges`:
+
+- It has a single consumer, the BDA synchronization (`KYTY_BDA_DIRTY_LOG`).
+- Its epoch and ranges advance before the bits change, so a worker can see the new epoch while still
+  seeing the page clean. The certification would then miss the fault.
+- The region serial plus the region lock state close that window: every transition holds the lock
+  from its serial bump to its last bit change.
+
+Gates so far on `aerial-4`:
+
+| Gate | Result |
+| --- | --- |
+| Verify | 0 mismatches over 2.24M checks |
+| Resolution digest | `4b7588c68e63f42d`, equal on and off |
+| Op digest | `3f6b09863474f605` |
+| TSan replay (resolution on) | 67 reports, none in stage 1/2 code (deferred-copy list, `pm4Handlers`, `agc`, and others already listed). `draw_resolve_concurrency_tests` clean |
+
+Adoption (resolution on):
+
+- 1.344M ranges taken by `FindBuffers`.
+- About 0.90M bound as reads, about 6 per draw.
+- About 0.42M not clean: CPU-dirty, so they took the normal path.
+
+Instructions per draw on the GPU thread, 3 runs each, back to back:
+
+| Build | instr/draw |
+| --- | --- |
+| Stage 1 | 33.86-33.89k |
+| Stage 2, off | 34.78-34.82k |
+| Stage 2, on | 33.04-33.19k |
+
+Against stage 1, stage 2 on saves about 0.8k per draw, and stage 2 off costs about 0.9k more.
+
+The off cost is not resolved. The profile diff attributes about 300 instructions to splitting
+`StorageDescriptor` and `NameStorageBuffer` out of `NativeStorageBuffer`. The rest is spread thin as
+inlining shifts. The off path executes nothing new apart from null checks.
+
+Next step after the reboot:
+
+1. Measure the last change, which is in the WIP commit: both split helpers are now
+   `[[gnu::always_inline]]`. It is built in `build/wt-resolve-build` and not yet measured. Measure
+   stage 1 (`build/wt-resolve-s1`), stage 2 off and stage 2 on, 3 runs each.
+2. Take an on-mode profile for the worker resolution cost. Earlier it was about 1.4k per draw across
+   the 6 DrawPrep threads, before `CleanSignature`.
+3. If off still exceeds stage 1 by more than the spread, find the remaining codegen cost before
+   landing.
+4. Then land stage 2: squash the WIP, bump the pin, and fill in this record.
