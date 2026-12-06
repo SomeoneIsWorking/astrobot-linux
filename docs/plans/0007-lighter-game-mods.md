@@ -389,3 +389,14 @@ Coordinator's candidates, to verify statically and then measure on the PC agains
 preset: the six cubemap capture views (update cadence), the sun shadow cascades (`--shadow-cascades
 2` rechecked on the PC with the pass census, and cascade cadence), draw or LOD distance of the main
 view's lists, and other quality-only passes or a cheaper per-platform quality tier.
+
+## Grass density does not thin the visible blades (2026-12-06, Fedora)
+
+The user, on the `viewcull` pictures (base against the preset arm with `--grass-density 1/2`):
+
+> No I don't think you even reduced the density, like I said I'm looking at the grass blades with no
+> difference
+
+So `--grass-density` drops something in the grass buckets (about 950 G-buffer grass items against
+1,686 at full density), but not what draws the blade field beside the path. To find what draws the
+visible blades and thin those, with a same-spot picture at 1/2.
