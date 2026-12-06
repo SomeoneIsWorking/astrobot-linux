@@ -69,3 +69,9 @@ of them gate progress is open except where noted.
 | microphone | libSceAudioIn | not checked |
 
 Other imports: `scePadInit`, `scePadOpen`, `scePadClose`. The game imports no other DualSense call.
+
+## Request (2026-12-06, Fedora)
+
+> Please check also the if the game needs anything other than Gyro and adaptive triggers, we have
+> gyro and we faked adaptive triggers but it might still need microphone, touch pad or haptics or
+> something else we didn't consider
