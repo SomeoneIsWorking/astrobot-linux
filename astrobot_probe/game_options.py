@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
 
-from . import game_fixes, grass_density, lod_bias, render_scale, shadows, view_cull
+from . import fsr_jitter, game_fixes, grass_density, lod_bias, render_scale, shadows, view_cull
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,7 @@ class GameOptions:
     screen_cull_pixels: int | None = None
     no_grass_shadow: bool = False
     grass_density: Fraction | None = None
+    fsr_jitter: bool = False
 
 
 # Plan 0007: draws are the PC's bound; these keep distant collectibles and all the grass.
@@ -80,11 +81,19 @@ def add_switch_arguments(parser: argparse.ArgumentParser) -> None:
                         "measure steps report grass items listed per present (1 counts without thinning)")
 
 
+def add_upscale_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--fsr-upscale", dest="upscale", action="store_true",
+                        help="with our renderer: AMD FSR 3.1 upscaling in place of the game's temporal upscale "
+                        "(render size to 2432x1368; the final output pass scales to the screen), with the game's "
+                        "jitter widened to FSR's range and phase count in the run's copy of the executable")
+
+
 def from_args(args: argparse.Namespace) -> GameOptions:
-    """The preset `args.preset` names (none by default), with every switch `args` gives replacing its setting."""
+    """The preset `args.preset` names (none by default), with every switch `args` gives replacing its setting;
+    FSR upscaling (`args.upscale`) brings FSR's jitter."""
     options = PRESETS[args.preset] if getattr(args, "preset", None) else GameOptions()
     given = {name: getattr(args, name) for name in FIELDS if getattr(args, name, None) is not None}
-    return dataclasses.replace(options, **given)
+    return dataclasses.replace(options, **given, fsr_jitter=bool(getattr(args, "upscale", False)))
 
 
 def apply(executable: Path, options: GameOptions) -> int | None:
@@ -95,6 +104,8 @@ def apply(executable: Path, options: GameOptions) -> int | None:
         sizes = render_scale.scale_executable(executable, options.render_scale)
         print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}, "
               f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
+    if options.fsr_jitter:
+        print(f"FSR jitter: whole render pixel, {fsr_jitter.widen_jitter(executable)} phases", flush=True)
     if options.lod_ratio_bias is not None or options.lod_level_bias is not None:
         biases = lod_bias.bias_executable(executable, options.lod_ratio_bias, options.lod_level_bias)
         print(f"LOD bias: {biases}", flush=True)

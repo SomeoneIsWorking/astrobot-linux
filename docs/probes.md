@@ -168,8 +168,9 @@ played. `--preset performance` (the default for `play`, so the shortcuts use it;
 "You can default it to performance preset") applies that set of game mods (below); `--preset none`
 plays the unmodded game. `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
 `env-assets/saves/NAME` instead. With our renderer FSR 3.1 frame generation is on
-(`--no-frame-generation` turns it off); `--fsr-upscale` replaces the game's temporal upscale with FSR
-3.1 and `--render-scale FRACTION` renders smaller, as for `serve`.
+(`--no-frame-generation` turns it off); `--fsr-upscale` (also on `serve`) replaces the game's temporal
+upscale with FSR 3.1 and widens the game's jitter to FSR's (`fsr_jitter`, plan 0010), and
+`--render-scale FRACTION` renders smaller, as for `serve`.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if

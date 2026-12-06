@@ -20,7 +20,7 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import config, executable, grass_density, lod_bias, render_scale, shadows, view_cull
+from astrobot_probe import config, executable, fsr_jitter, grass_density, lod_bias, render_scale, shadows, view_cull
 
 REPO = Path(__file__).resolve().parent.parent
 VARIANT = "AstroBot-NonRT-SoftAssert"
@@ -159,6 +159,47 @@ class GuestSnippet:
 
     def u8(self, offset: int) -> int:
         return self.renderer[offset][0]
+
+# Native harness for the jitter code (rdi view block, esi width, edx height, ecx cl, r8 out, r9 entry):
+# calls the entry and stores xmm0's x and y at r8. Stubs stand in for the game's functions and
+# return 3.0 (taa_jitter_current) or 4.0 (taa_jitter_previous) in lane 0.
+JITTER_HARNESS = bytes.fromhex("534c89c341ffd1c5f9d6035bc3" "b800004040c5f96ec0c3" "b800008040c5f96ec0c3")
+JITTER_STUBS = (13, 23)
+VIEW_BLOCK = 0x380
+JITTER_ENABLE, JITTER_INDEX, JITTER_PREVIOUS, JITTER_BASES, JITTER_SCALE = 0x368, 0x36C, 0x370, 0x374, 0x37C
+
+
+class JitterCode:
+    """The appended jitter code, read from a patched executable, run on a fake view block."""
+
+    def __init__(self, code: bytes):
+        self.memory = mmap.mmap(-1, len(JITTER_HARNESS) + len(code),
+                                prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+        base = ctypes.addressof(ctypes.c_char.from_buffer(self.memory))
+        params = fsr_jitter.PARAMS.pack(*(base + stub for stub in JITTER_STUBS))
+        self.memory.write(JITTER_HARNESS + params + code[fsr_jitter.PARAMS.size:])
+        self.code = base + len(JITTER_HARNESS)
+        self.run = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_void_p, ctypes.c_void_p)(base)
+        self.view = ctypes.create_string_buffer(VIEW_BLOCK)
+        self.out = ctypes.create_string_buffer(8)
+
+    def jitter(self, entry: int, index: int, previous: int, width: int, height: int, clip: bool = False,
+               enable: bool = True, scale: float = 1.0) -> tuple[float, float]:
+        self.view[JITTER_ENABLE] = bytes((enable,))
+        struct.pack_into("<iiiif", self.view, JITTER_INDEX, index, previous, 2, 3, scale)
+        self.run(ctypes.addressof(self.view), width, height, clip, ctypes.addressof(self.out), self.code + entry)
+        return struct.unpack("<2f", self.out.raw)
+
+
+def halton(index: int, base: int) -> float:
+    """FSR 3.1's Halton (ffx_fsr3upscaler.cpp)."""
+    f, result = 1.0, 0.0
+    while index > 0:
+        f /= base
+        result += f * (index % base)
+        index //= base
+    return result
 
 
 @unittest.skipIf(installed_executable() is None, "no AstroHybrid install")
@@ -460,6 +501,63 @@ class ExecutableModsTest(unittest.TestCase):
         listed = dict(zip(grass_density.PASSES, (listed for listed, _, _ in build.counts())))
         self.assertEqual(listed, {name: {"TransparentGrassShadow": 2, "GrassZPrepass": 1}.get(name, 0)
                                   for name in grass_density.PASSES})
+
+    def test_fsr_jitter_changes_only_its_three_calls_and_the_phase_count(self) -> None:
+        self.assertEqual(fsr_jitter.widen_jitter(self.copy), 12)
+        self.assertEqual(fsr_jitter.phase_count(1280), 28)
+        relink = executable.RELINK_OFFSET
+        allowed: set[int] = set()
+        with executable.Executable(self.copy) as image:
+            starts = set()
+            for site, _, entry in fsr_jitter.CALLS:
+                address = executable.symbol(site)
+                starts.add(image.rip_target(address, 1, 5) - entry)
+                allowed |= set(range(image.offset(address) + 1, image.offset(address) + 5))
+            self.assertEqual(len(starts), 1)
+            start = starts.pop()
+            self.assertEqual(image.read(start, fsr_jitter.PARAMS.size + len(fsr_jitter.CODE)),
+                             fsr_jitter.PARAMS.pack(executable.symbol("taa_jitter_current") + relink,
+                                                    executable.symbol("taa_jitter_previous") + relink) + fsr_jitter.CODE)
+            count = executable.symbol(fsr_jitter.PHASE_COUNT)
+            self.assertEqual(image.read(count, 6), bytes.fromhex("b90c00000090"))
+            allowed |= set(range(image.offset(count), image.offset(count) + 6))
+            allowed |= set(range(image.offset(start), image.offset(start) + fsr_jitter.PARAMS.size + len(fsr_jitter.CODE)))
+            # The code segment's program header grows over the appended code.
+            allowed |= {at + field for at, entry in executable.program_headers(image.file)
+                        if entry[0] == executable.PT_LOAD and entry[3] == relink for field in range(0x20, 0x30)}
+        self.assertOnlyChanged(allowed)
+
+    def test_fsr_jitter_spans_the_render_pixel_with_fsr_halton(self) -> None:
+        fsr_jitter.widen_jitter(self.copy)
+        with executable.Executable(self.copy) as image:
+            site = executable.symbol(fsr_jitter.CALLS[0][0])
+            start = image.rip_target(site, 1, 5) - fsr_jitter.CURRENT_AT
+            code = JitterCode(image.read(start, fsr_jitter.PARAMS.size + len(fsr_jitter.CODE)))
+        for index in range(28):
+            x, y = code.jitter(fsr_jitter.CURRENT_AT, index, index - 1, 1280, 720)
+            self.assertAlmostEqual(x * 1280, halton(index + 1, 2) - 0.5, places=5)
+            self.assertAlmostEqual(y * 720, halton(index + 1, 3) - 0.5, places=5)
+            x, y = code.jitter(fsr_jitter.PREVIOUS_AT, index + 1, index, 1920, 1080, scale=0.5)
+            self.assertAlmostEqual(x * 1920, (halton(index + 1, 2) - 0.5) * 0.5, places=5)
+            self.assertAlmostEqual(y * 1080, (halton(index + 1, 3) - 0.5) * 0.5, places=5)
+        self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 1280, 720, enable=False), (0.0, 0.0))
+        self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 0, 720)[0], 0.0)
+        self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, -1, 0, 1280, 720),
+                         (struct.unpack("<f", struct.pack("<f", -0.5 / 1280))[0],
+                          struct.unpack("<f", struct.pack("<f", -0.5 / 720))[0]))
+        self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 1280, 720, clip=True)[0], 3.0)
+        self.assertEqual(code.jitter(fsr_jitter.PREVIOUS_AT, 3, 2, 1280, 720, clip=True)[0], 4.0)
+
+    def test_fsr_jitter_code_is_its_source_assembled(self) -> None:
+        if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
+            self.skipTest("no GNU as, objcopy and nm")
+        built = self.folder / "fsr_jitter.o"
+        subprocess.run(["as", "--64", "-o", str(built), str(fsr_jitter.SOURCE)], check=True)
+        labels = {name: int(value, 16) for value, _, name in (line.split() for line in subprocess.run(
+            ["nm", str(built)], check=True, capture_output=True, text=True).stdout.splitlines())}
+        self.assertEqual((labels["current"], labels["previous"]), (fsr_jitter.CURRENT_AT, fsr_jitter.PREVIOUS_AT))
+        subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
+        self.assertEqual(built.read_bytes(), bytes(fsr_jitter.PARAMS.size) + fsr_jitter.CODE)
 
     def test_grass_density_code_is_its_source_assembled(self) -> None:
         if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):

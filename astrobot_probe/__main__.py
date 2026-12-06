@@ -64,6 +64,7 @@ def add_serve(sub) -> None:
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
     game_options.add_preset_argument(run)
     game_options.add_switch_arguments(run)
+    game_options.add_upscale_argument(run)
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -88,9 +89,7 @@ def add_play(sub) -> None:
                       "generation, one generated frame between two rendered ones)")
     # The user, 2026-12-06: "You can default it to performance preset".
     game_options.add_preset_argument(play, default="performance")
-    play.add_argument("--fsr-upscale", dest="upscale", action="store_true",
-                      help="with our renderer: AMD FSR 3.1 upscaling in place of the game's temporal upscale "
-                      "(render size to 2432x1368; the final output pass scales to the screen)")
+    game_options.add_upscale_argument(play)
     play.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
                       help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
                       "1280x720), in the run root's copy of the executable; the output stays 3840x2160")
@@ -105,6 +104,8 @@ def run_play(args) -> int:
     if args.level and not args.save:
         raise SystemExit("--level needs --save: the player's own install is never changed")
     renderer = renderer_file(args)
+    if args.upscale and renderer is None:
+        raise SystemExit("--fsr-upscale needs our renderer (--renderer ours)")
     if SESSION_FILE.exists():
         # The player's game takes the machine from a probe session.
         try:
@@ -113,7 +114,7 @@ def run_play(args) -> int:
             SESSION_FILE.unlink(missing_ok=True)
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
                               frame_generation=args.frame_generation and renderer is not None,
-                              upscale=args.upscale and renderer is not None)
+                              upscale=args.upscale)
     if renderer is not None and not renderer.is_file():
         raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
     out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
@@ -208,6 +209,8 @@ def renderer_env(args, out: Path) -> dict[str, str]:
     """The game's extra variables: our renderer takes `ctl shot` requests on the session's socket."""
     env = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out)),
            "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if renderer_file(args) else {}
+    if args.upscale and not renderer_file(args):
+        raise SystemExit("--fsr-upscale needs our renderer (--renderer ours)")
     if args.hidden:
         if not renderer_file(args):
             raise SystemExit("--hidden needs our renderer (--renderer ours)")
@@ -234,7 +237,8 @@ def run_serve_locked(args) -> int:
     out = REPO / "scratch" / "runs" / f"{time.strftime('%Y%m%d-%H%M%S')}-session"
     config = game_config.load(args.game, args.install, variant=args.variant, width=args.width,
                               height=args.height, fps_limit=args.fps_limit,
-                              fullscreen=False if args.windowed else None, extra_env=renderer_env(args, out))
+                              fullscreen=False if args.windowed else None, extra_env=renderer_env(args, out),
+                              upscale=args.upscale)
     out.mkdir(parents=True)
     overlays = {name: Path(path) for name, path in args.overlay}
     # Driving goes through the pad control in our libScePad.
