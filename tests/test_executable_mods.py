@@ -527,7 +527,7 @@ class ExecutableModsTest(unittest.TestCase):
                         if entry[0] == executable.PT_LOAD and entry[3] == relink for field in range(0x20, 0x30)}
         self.assertOnlyChanged(allowed)
 
-    def test_fsr_jitter_spans_the_render_pixel_with_fsr_halton(self) -> None:
+    def test_fsr_jitter_is_the_ndc_offset_of_fsr_halton_over_the_render_pixel(self) -> None:
         fsr_jitter.widen_jitter(self.copy)
         with executable.Executable(self.copy) as image:
             site = executable.symbol(fsr_jitter.CALLS[0][0])
@@ -535,16 +535,16 @@ class ExecutableModsTest(unittest.TestCase):
             code = JitterCode(image.read(start, fsr_jitter.PARAMS.size + len(fsr_jitter.CODE)))
         for index in range(28):
             x, y = code.jitter(fsr_jitter.CURRENT_AT, index, index - 1, 1280, 720)
-            self.assertAlmostEqual(x * 1280, halton(index + 1, 2) - 0.5, places=5)
-            self.assertAlmostEqual(y * 720, halton(index + 1, 3) - 0.5, places=5)
+            self.assertAlmostEqual(x * 1280 / 2, halton(index + 1, 2) - 0.5, places=5)
+            self.assertAlmostEqual(y * 720 / 2, halton(index + 1, 3) - 0.5, places=5)
             x, y = code.jitter(fsr_jitter.PREVIOUS_AT, index + 1, index, 1920, 1080, scale=0.5)
-            self.assertAlmostEqual(x * 1920, (halton(index + 1, 2) - 0.5) * 0.5, places=5)
-            self.assertAlmostEqual(y * 1080, (halton(index + 1, 3) - 0.5) * 0.5, places=5)
+            self.assertAlmostEqual(x * 1920 / 2, (halton(index + 1, 2) - 0.5) * 0.5, places=5)
+            self.assertAlmostEqual(y * 1080 / 2, (halton(index + 1, 3) - 0.5) * 0.5, places=5)
         self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 1280, 720, enable=False), (0.0, 0.0))
         self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 0, 720)[0], 0.0)
         self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, -1, 0, 1280, 720),
-                         (struct.unpack("<f", struct.pack("<f", -0.5 / 1280))[0],
-                          struct.unpack("<f", struct.pack("<f", -0.5 / 720))[0]))
+                         (struct.unpack("<f", struct.pack("<f", -1.0 / 1280))[0],
+                          struct.unpack("<f", struct.pack("<f", -1.0 / 720))[0]))
         self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 1280, 720, clip=True)[0], 3.0)
         self.assertEqual(code.jitter(fsr_jitter.PREVIOUS_AT, 3, 2, 1280, 720, clip=True)[0], 4.0)
 

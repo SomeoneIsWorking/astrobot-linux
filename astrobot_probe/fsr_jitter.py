@@ -1,12 +1,14 @@
 """FSR's jitter for FSR upscaling: the game's TaaLite jitter widened to the whole render pixel, in a copy
 of the executable.
 
-The game's jitter spans ±0.5 of a 3840x2160 pixel whatever the render size (decomp
-`docs/notes/drs.md`, "TaaLite's jitter"): `taa_jitter_current` and `taa_jitter_previous` divide the
-Halton offset by 3840 and 2160 on the base PS5 path. FSR 3.1 takes its jitter from TaaLite's
-constants and expects its own sequence, ±0.5 render pixel over `8 * (output width / render width)^2`
-phases; with a quarter of that range it leaves a fixed fine hatch on edges. Code appended after the
-game's (`fsr_jitter.s`) computes the same Halton offset over the render size the callers pass, and
+The jitter functions return an NDC offset, and TaaLite's constants and the projection take half of
+it as UV (decomp `docs/notes/drs.md`, "TaaLite's jitter"). On the base PS5 path
+`taa_jitter_current` and `taa_jitter_previous` divide the Halton offset by 3840 and 2160, so the
+image moves by ±0.25 of a 3840x2160 pixel whatever the render size, ±0.07 render pixel at 1280x720.
+FSR 3.1 takes its jitter from TaaLite's constants and expects its own sequence, ±0.5 render pixel
+over `8 * (output width / render width)^2` phases; with a fraction of that range it leaves a fixed
+fine hatch on edges. Code appended after the game's (`fsr_jitter.s`) returns twice the Halton
+offset over the render size the callers pass, the NDC offset of a whole render pixel, and
 the three callers that feed TaaLite and the camera projection (`taalite_jitter_current_call`,
 `taalite_jitter_previous_call`, `view_jitter_call`) call it instead; its other callers keep
 the game's. The phase count (`taa_jitter_phase_count`) becomes FSR's for the smallest
@@ -26,11 +28,11 @@ SOURCE = Path(__file__).with_name("fsr_jitter.s")
 PARAMS = struct.Struct("<2Q")
 # fsr_jitter.s assembled (GNU as) after its parameter block; tests.test_executable_mods checks it.
 CODE = bytes.fromhex(
-    "84c97406ff25e6ffffff448b8f6c030000eb1184c97406ff25dbffffff448b8f"
-    "70030000c5f857c0c5f057c980bf680300000074434189d085f6741b8b8f74030000e838000000c5e22adec5ea5ec3c5"
-    "fa59877c0300004585c0741c8b8f78030000e818000000c4c1622ad8c5ea5ecbc5f2598f7c030000c4e37921c11cc3c5"
-    "e857d24489c885c07823ffc0ba0000803fc5f96edac5da2ae199c5e25edcf7f9c5d22aeac4e261b9d585c07fecba0000"
-    "00bfc5f96edac5ea58d3c3")
+    "84c97406ff25e6ffffff448b8f6c030000eb1184c97406ff25dbffffff448b8f70030000c5f857c0c5f057c980bf6803"
+    "000000744b4189d085f6741f8b8f74030000e840000000c5e22adec5ea5ec3c5fa59877c030000c5fa58c04585c07420"
+    "8b8f78030000e81c000000c4c1622ad8c5ea5ecbc5f2598f7c030000c5f258c9c4e37921c11cc3c5e857d24489c885c0"
+    "7823ffc0ba0000803fc5f96edac5da2ae199c5e25edcf7f9c5d22aeac4e261b9d585c07fecba000000bfc5f96edac5ea"
+    "58d3c3")
 CURRENT_AT = PARAMS.size
 PREVIOUS_AT = PARAMS.size + 0x13
 CALL_REL32 = 0xE8

@@ -18,7 +18,7 @@ previous:                           # called in place of taa_jitter_previous
     jmp [rip+jitter_previous]
 1:  mov r9d, [rdi+0x370]
 
-jitter:                             # UV: (Halton(index + 1) - 0.5) * scale / render size; x lane 0, y lane 1
+jitter:                             # NDC: 2 (Halton(index + 1) - 0.5) * scale / render size; x lane 0, y lane 1
     vxorps xmm0, xmm0, xmm0
     vxorps xmm1, xmm1, xmm1
     cmp byte ptr [rdi+0x368], 0
@@ -31,6 +31,7 @@ jitter:                             # UV: (Halton(index + 1) - 0.5) * scale / re
     vcvtsi2ss xmm3, xmm3, esi
     vdivss xmm0, xmm2, xmm3
     vmulss xmm0, xmm0, [rdi+0x37c]
+    vaddss xmm0, xmm0, xmm0
 2:  test r8d, r8d
     jz 3f
     mov ecx, [rdi+0x378]
@@ -38,6 +39,7 @@ jitter:                             # UV: (Halton(index + 1) - 0.5) * scale / re
     vcvtsi2ss xmm3, xmm3, r8d
     vdivss xmm1, xmm2, xmm3
     vmulss xmm1, xmm1, [rdi+0x37c]
+    vaddss xmm1, xmm1, xmm1
 3:  vinsertps xmm0, xmm0, xmm1, 0x1c
     ret
 
