@@ -345,3 +345,39 @@ Possible fixes, with their owners:
   flips never wait for it. Owner: the presenter.
 - Measure what reaches the screen through VK_KHR_present_wait (the device has it), not CPU
   present times.
+
+### Frame generation cost on the 4K path (2026-12-06, Fedora)
+
+Fork `perf/fg-4k`:
+- `presentTiming.h`, a `Present 10s` line while frame generation is on: GPU time of the presenter's
+  frame generation command buffer and of each present (timestamps in the presenter's command
+  buffers), and when each present reached the screen (VK_KHR_present_wait), as vblanks on screen per
+  generated and real frame.
+- Frame generation also runs in the hidden window, without presents, so its cost shows in hidden runs.
+- A game frame already at the picture size goes to FSR and to the present as it is: no 4K-to-4K
+  copy. FSR copies its previous frame into its own image, so it is safe to hand it the frame.
+
+Remaining full-size work per rendered frame: the game frame's copy into the presenter's frame pool
+and one swapchain draw per present. There is no HUD-less copy or format conversion. Plain builds
+(no PGO), Aerial Garden from `level-20261205`, `play` with the window shown and `serve --hidden`
+unpaced, FSR to 4K with frame generation:
+
+| Arm | render | rendered/s (shown) | rendered/s (hidden) | GPU busy | frame generation GPU ms p50 | real frame on screen 1/2/3+ vblanks |
+|---|---|---|---|---|---|---|
+| before | 1920x1080 | 26.3 | 25.0 | 99 % | 8.50 | 172/77/12 |
+| no copy | 1920x1080 | 26.3 | 25.0 | 99 % | 8.28 | 171/85/5 |
+| no copy, `--render-scale 5/6` | 1600x896 | 28.1 | 26.0 | 97 % | 7.15 | 239/42/1 |
+| no copy, `--render-scale 3/4` | 1440x808 (DRS climbs to 1824x1024) | 28.4 | 27.2 | 97-98 % | 6.60 | 195/79/9 |
+
+The copy cost 0.2-0.3 ms of GPU time per rendered frame. Frame generation at 3840x2160 costs 6.6 to
+8.3 ms per rendered frame; its prepare step scales with the render size. Each present costs 0.14 ms.
+The GPU spends about 38 ms per rendered frame at 1080p (99 % busy at 26/s) and about 35 ms at 900p:
+the 4K costs (FSR's upscale, the 4K post chain, frame generation) do not shrink with the render
+size. At 3/4 the game's DRS raises the level (1824x1024) into the headroom, because its budget does
+not see the presenter's frame generation work. 30 rendered/s is not reached at any of these sizes.
+Every generated frame stays one vblank and the real frame takes the slack (shown intervals p50
+16.7 ms, sd 5-10 ms; the CPU-side `present interval` overstated it at sd 20 ms).
+
+Pictures (`scratch/post4k/shots/size-*.png`, 1080p, 900p and 810p into 4K, hidden stills):
+900p is close to 1080p on distant detail. At 810p grass blade edges turn ragged and show broken
+fragments.
