@@ -1,7 +1,7 @@
 ---
 id: 0006
 title: Game runs on the Ally with nothing else running
-status: in-progress
+status: dropped
 created: 2026-12-05
 ---
 
@@ -192,3 +192,12 @@ connection, and are unmounted when the batch ends. `ally_game_data.py --check FO
 the dump through the overlay and unmounts. On 2026-12-06 an agent had copied about 6 GB of the
 missing non-gfx data (odx, pfx, prefab, anim, sound) to the Ally's copy before this existed; it
 stays there as part of the local layer. Nothing was deleted from the Ally.
+
+## Dropped (2026-12-06, Fedora)
+
+> You can also delete all the work on Ally, I don't need it anymore
+
+Asked what to delete, the user chose Astro Bot's work only. Deleted on the Ally: `~/agents/astrobot`
+(12 GB), the 6.2 GB of game data agents copied into `~/ROM/PS5/Astro Bot` that day, and the
+`kyty-build` and `astrobot-build` podman images. Runs and builds for this project happen on the PC;
+`--on ally` tooling has nothing to run on until this plan is revived.
