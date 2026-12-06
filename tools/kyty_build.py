@@ -21,9 +21,10 @@ machine's memory.
 
 Second machine (--on ally, worktree and plain builds only): the source is synced to the Ally and
 built there in a podman container with the same toolchain (tools/kyty-build.Containerfile, image
-localhost/kyty-build:f45), under the Ally's heavy-job lock (~/agents/.heavy.lock) so a build never
-overlaps a measurement run; the built kyty_gpu.so (or each --target) is copied back into the local
-build directory. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
+localhost/kyty-build:f45) with at most 6 jobs and no lock (the projects sharing the Ally agree their
+share by message); the built kyty_gpu.so (or each --target) is copied back into the local build
+directory, with a --sanitize build's runtime (libclang_rt.*.so) beside it: the binaries' $ORIGIN
+run path finds it there on the Ally, which has no Clang. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
 
 A checkout with the FidelityFX SDK (FSR) gets that submodule checked out sparse (the folders the build
 uses) when it is missing, and builds its shaders with the DXC release the SDK pins, which
@@ -150,18 +151,19 @@ def build(source: Path, directory: Path, options: list[str], jobs: int, targets:
 ALLY = "ally"
 ALLY_IMAGE = "localhost/kyty-build:f45"
 ALLY_BUILDS = "agents/astrobot/builds"
-# Runs under bash on the Ally: $1 build root (relative to home), $2 command line inside the container.
+# Runs under bash on the Ally: $1 build root (relative to home), $2 command line inside the container,
+# $3 the build tree's folder under the root (one per local build directory, as here).
 ALLY_SCRIPT = r'''
 set -eu
 root=$HOME/$1
-exec 9>"$HOME/agents/.heavy.lock"; flock 9
-mkdir -p "$root/build" "$root/dxc"
-podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/build:/build:z" -v "$root/dxc:/dxc:z" -w /build \
+mkdir -p "$root/$3" "$root/dxc"
+podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/$3:/build:z" -v "$root/dxc:/dxc:z" -w /build \
   ''' + ALLY_IMAGE + r''' bash -c "$2"
 '''
 
 
-def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
+def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str],
+                  sanitize: str | None) -> Path:
     """Syncs the source to the Ally, builds there in the toolchain container, copies the outputs back."""
     root = f"{ALLY_BUILDS}/{source.name}"
     subprocess.run(["ssh", ALLY, "mkdir", "-p", f"{root}/src"], check=True)
@@ -173,14 +175,21 @@ def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, 
         subprocess.run(["rsync", "-a", "--delete", f"{dxc.install(pin).parent.parent}/", f"{ALLY}:{root}/dxc/"],
                        check=True)
         options = [*options, "-DFFX_DXC=/dxc/bin/dxc"]
-    inside = " && ".join([shlex.join(configure_command(Path("/src"), Path("/build"), options)),
-                          shlex.join(["cmake", "--build", "/build", "--target", *targets, "--parallel", str(jobs)])])
-    subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside])], input=ALLY_SCRIPT, text=True,
+    steps = [shlex.join(configure_command(Path("/src"), Path("/build"), options)),
+             shlex.join(["cmake", "--build", "/build", "--target", *targets, "--parallel", str(jobs)])]
+    runtime = f"libclang_rt.{'tsan' if sanitize == 'thread' else sanitize}.so"
+    if sanitize:
+        steps.append(f'cp "$(clang++ -print-file-name={runtime})" /build/')
+    inside = " && ".join(steps)
+    subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside, directory.name])], input=ALLY_SCRIPT, text=True,
                    check=True)
     directory.mkdir(parents=True, exist_ok=True)
-    outputs = ["kyty_gpu.so"] if targets == ["kyty_gpu"] else targets
+    # The renderer target builds a module; the others (test programs, the CP bench) executables.
+    outputs = [f"{name}.so" if name == "kyty_gpu" else name for name in targets]
+    if sanitize:
+        outputs = [*outputs, runtime]
     for name in outputs:
-        subprocess.run(["scp", "-q", f"{ALLY}:{root}/build/{name}", str(directory / name)], check=True)
+        subprocess.run(["scp", "-q", f"{ALLY}:{root}/{directory.name}/{name}", str(directory / name)], check=True)
     return directory / "kyty_gpu.so" if targets == ["kyty_gpu"] else directory
 
 
@@ -221,7 +230,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--target", action="append", default=[], metavar="NAME",
                         help="build this target instead of kyty_gpu (repeatable), e.g. "
                         "shader_recompiler_compute_tests")
-    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: all CPUs here, 8 on the Ally)")
+    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: all CPUs here, 6 on the Ally)")
     parser.add_argument("--sanitize", choices=("thread",),
                         help="worktree builds: build with ThreadSanitizer into build/<worktree name>-tsan-build "
                         "(the CP bench's kyty_cp_replay and test programs; the runtime is linked shared)")
@@ -262,9 +271,10 @@ def main(argv: list[str]) -> int:
     else:
         directory, options = BUILD, plain
     if args.on == "ally":
-        if options is not plain:
+        if args.instrumented or (options is not plain and not args.sanitize):
             raise SystemExit("--on ally builds worktrees and plain builds only (no PGO or instrumented builds)")
-        print(build_on_ally(source, directory.resolve(), options, args.jobs or 8, targets))
+        print(build_on_ally(source, directory.resolve(), options, min(args.jobs or 6, 6), targets,
+                            args.sanitize))
         return 0
     print(build(source, directory.resolve(), options, args.jobs or os.cpu_count(), targets))
     return 0

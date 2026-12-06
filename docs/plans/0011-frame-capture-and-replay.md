@@ -1035,3 +1035,50 @@ about 2% of all ranges. At about 280 instructions per adopted binding, that is u
 It is not worth doing ahead of stage 3. Most not-clean bindings are ranges the game really
 rewrote between preparation and commit (per-frame constants); those are uploaded on the CP as
 before.
+
+### Stage 3: read descriptors and shader-data offsets on the workers (2026-12-06, fork 0003dc02 + review fixes dfb29e28)
+
+The worker that resolves a draw's buffers now also builds each plain read binding's storage
+descriptor and offset adjustment, with the code the command processor uses
+(`ReadBindingDescriptor`, `UniformViewWalk`), and packs the adjustments into its planned shader
+data. The command processor adopts a resolved read binding only through those. The fork's
+`docs/DRAW-RESOLVE.md` has the details.
+
+- **Cost:** about 0.45k fewer instructions per draw. On the bench (aerial-4, PC), 32.45-32.69k with
+  it (7 runs) against 32.89-33.14k without it (6 runs); other agents' load disturbed a third of the
+  runs, which are left out. In game (PC, 2 runs each), CP instructions per present were 163.0 and
+  165.3 M against 166.9 and 167.3 M (-1.7%). The projection was 1.5-2.5k.
+- **Review (independent, read-only).** No path adopts a worker descriptor or offset that differs
+  from the serial one. Fixed before landing:
+  - the resolution digest did not see stage 3. It now folds every plain read binding on both paths
+    (the guest address the shader reads, the adjustment as packed, the range). On aerial-4 it is
+    `4486fe6a394e5209`, equal across runs and with and without the stage's switch;
+  - the uniform-view walk had two copies (worker and `RebindBuffers`); now one. Both machines have
+    4-byte storage and uniform offset alignments, so no run on them could tell the copies apart;
+  - the prefetch skip followed the worker's descriptors instead of stage 2's adoption.
+- **Gates:**
+  - op digest `3f6b09863474f605` unchanged;
+  - resolve verify: 0 mismatches, 2-3 raced by a fault;
+  - `KYTY_DRAW_PREP_BINDINGS_VERIFY=exit` completes;
+  - TSan: `memory_tracker_tests` and `draw_resolve_concurrency_tests` clean, and the TSan replay's
+    reports are outside stage 1-3 code. 971 of its 1,087 reports are "signal-unsafe call inside a
+    signal" from the CPU write-fault handler (`MemoryTracker::InvalidateRegion`); they were not in
+    earlier runs' 53, and why is not traced.
+- **Fault builds:** one that packed `offset ^ 4` and widened descriptors gave 1,066,148 verify
+  mismatches. One that corrupted one binding per worker thread changed the digest
+  (`802a7f33f40d2990`, only its reads part). Corrupting every adopted binding loses the GPU device
+  before a digest is printed.
+- **No switch:** `KYTY_DRAW_RESOLVE_PAYLOAD` is gone; the normal lookup is the only other path.
+
+**Bench and builds on the Ally (2026-12-06).**
+- `tools/kyty_build.py --on ally` takes TSan builds (`--sanitize thread`) and brings their runtime
+  back. Each local build directory has its own build tree there. It takes no lock and runs at most
+  6 jobs (the Ally rules), and copies back what each target builds (`kyty_gpu.so`, executables).
+- `tools/cp_replay.py replay --on ally` syncs the capture once and the build's replay binaries, and
+  copies each run folder back. It needs the Ally's desktop session. There, only `--feed free`
+  completes: the capture feed stalls in its first frames (no GPU fault logged), and a free-feed
+  replay takes about 120 s against 5 s on this PC. The default stays `--on pc`. Bench numbers
+  compare only within one machine.
+- On 2026-12-06 the Ally's avahi had renamed itself `bazzite-5.local` after a name conflict, so the
+  `ally` alias (`bazzite.local`) stopped resolving. The coordinator pointed the alias at
+  192.168.1.112 with `HostKeyAlias bazzite.local`.

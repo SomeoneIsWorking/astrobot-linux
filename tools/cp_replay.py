@@ -9,8 +9,16 @@ events.zst, env.txt, frames.csv (the game's CP frames before, during and after t
 capture.json, done, the session's CpCapture/CpGaps lines (game-lines.txt) and, when the capture
 fails, the game log's last 400 lines (game-tail.txt).
 
-replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another
-under the game lock: a replay holds the capture's whole guest memory (7.6 GiB for aerial-4) as the
+replay: runs build/<worktree>-build/kyty_cp_replay on the capture --times times, one after another.
+--on ally: on the second machine (`ssh ally`), so this PC keeps its CPU and memory; it needs the
+Ally's desktop session (the replay's hidden window), and there only --feed free completes for now (the
+capture feed stalls in its first frames; aerial-4 replays in about 120 s there against 5 s here).
+The capture's inputs are synced once to ~/agents/astrobot/cp-replay/captures/<name>/ (replay
+folders and the renderer caches stay on each machine), the build's kyty_cp_replay, kyty_gpu.so and
+any sanitizer runtime beside them to ~/agents/astrobot/cp-replay/builds/<build name>/, and each
+run's folder is copied back; KYTY_* and TSAN_OPTIONS from the environment are passed on (a TSan
+build's reports go to the run folder as tsan.<pid>). No lock is taken there; --profile runs on this
+PC only. --on pc (the default): here, under the game lock: a replay holds the capture's whole guest memory (7.6 GiB for aerial-4) as the
 game does, so it cannot run beside a game on this PC's 16 GB; each into <capture>/replay-<label>-<n>/ (--label,
 default the feed; frames.csv, replay.json, log.txt), with the renderer's caches in <capture>/replay-cache/ (the first replay of a
 capture compiles its pipelines; later ones start warm). --profile records each run with perf
@@ -34,7 +42,9 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -51,6 +61,24 @@ from astrobot_probe import game_lock, profile  # noqa: E402
 MAIN = Path(subprocess.run(["git", "-C", str(REPO), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                            capture_output=True, text=True, check=True).stdout.strip()).parent
 CAPTURES = MAIN / "env-assets" / "cp-captures"
+ALLY = "ally"
+ALLY_ROOT = "agents/astrobot/cp-replay"
+# Runs under bash on the Ally: $1 binary, $2 capture, $3 run folder (all relative to home), $4 feed,
+# $5 timeout (s), $6 TSAN_OPTIONS without log_path, then NAME=VALUE environment entries. Prints the
+# replay's exit status last.
+ALLY_RUN = r"""
+set -u
+binary=$HOME/$1; capture=$HOME/$2; out=$HOME/$3; feed=$4; limit=$5; tsan=$6; shift 6
+# The replay's renderer opens a hidden window on the Ally's desktop session.
+export XDG_RUNTIME_DIR=/run/user/$(id -u)
+socket=$(ls "$XDG_RUNTIME_DIR" | grep -m1 -xE 'wayland-[0-9]+')
+[ -n "$socket" ] || { echo "no desktop session on the Ally"; exit 1; }
+export WAYLAND_DISPLAY=$socket
+rm -rf -- "$out"; mkdir -p "$out" "$capture/replay-cache"
+env -C "$capture/replay-cache" "$@" "TSAN_OPTIONS=$tsan log_path=$out/tsan" \
+  timeout -s KILL "$limit" "$binary" "$capture" --out "$out" --feed "$feed" > "$out/log.txt" 2>&1
+echo "exit $?"
+"""
 # instructions:u per sample of a profiled replay (about 50 k samples on the GPU thread for 30 frames).
 PROFILE_PERIOD = 100_003
 
@@ -125,7 +153,54 @@ def capture(args) -> int:
     return 0 if done.exists() and done.read_text().startswith("ok") else 1
 
 
+def sync_to_ally(name: str, build: Path) -> tuple[str, str]:
+    """The capture's inputs and the build's replay binaries on the Ally; their folders there."""
+    capture = f"{ALLY_ROOT}/captures/{name}"
+    binaries = f"{ALLY_ROOT}/builds/{build.name}"
+    subprocess.run(["ssh", ALLY, "mkdir", "-p", capture, binaries], check=True)
+    subprocess.run(["rsync", "-a", "--exclude", "replay-*", "--exclude", "compare.txt",
+                    f"{CAPTURES / name}/", f"{ALLY}:{capture}/"], check=True)
+    # $ORIGIN is on the binaries' run path: kyty_gpu.so and a TSan runtime load from beside them.
+    files = [build / "kyty_cp_replay", build / "kyty_gpu.so", *sorted(build.glob("libclang_rt.*.so"))]
+    subprocess.run(["rsync", "-a", "--delete", *map(str, files), f"{ALLY}:{binaries}/"], check=True)
+    return capture, binaries
+
+
+def replay_on_ally(args, label: str) -> int:
+    if args.profile:
+        sys.exit("--profile runs on this PC only (--on pc): the report reads the binaries recorded here")
+    capture, binaries = sync_to_ally(args.name, (MAIN / args.build).resolve())
+    environment = [f"{key}={value}" for key, value in sorted(os.environ.items()) if key.startswith("KYTY_")]
+    tsan = " ".join(part for part in os.environ.get("TSAN_OPTIONS", "").split()
+                    if not part.startswith("log_path="))
+    status = 0
+    for n in range(args.times):
+        name = f"replay-{label}-{n}"
+        out = CAPTURES / args.name / name
+        if out.exists():
+            shutil.rmtree(out)
+        remote_out = f"{capture}/{name}"
+        command = ["bash", "-s", "--", f"{binaries}/kyty_cp_replay", capture, remote_out, args.feed,
+                   str(int(args.timeout_s)), tsan, *environment]
+        result = subprocess.run(["ssh", ALLY, shlex.join(command)], input=ALLY_RUN, text=True,
+                                capture_output=True)
+        found = re.search(r"^exit (\d+)$", result.stdout, re.M)
+        if found is None:
+            sys.exit(f"{name}: the Ally run did not start: {result.stdout.strip()} {result.stderr.strip()}")
+        returncode = int(found[1])
+        subprocess.run(["rsync", "-a", f"{ALLY}:{remote_out}/", f"{out}/"], check=True)
+        summary = [line for line in (out / "log.txt").read_text(errors="replace").splitlines()
+                   if line.startswith("kyty_cp_replay:")]
+        if returncode == 137:
+            summary.append(f"killed after {args.timeout_s:.0f} s")
+        print(f"{name}: exit {returncode} (ally): {summary[-1] if summary else 'see log.txt'}", flush=True)
+        status |= returncode
+    return status
+
+
 def replay(args) -> int:
+    if args.on == "ally":
+        return replay_on_ally(args, args.label or args.feed)
     directory = CAPTURES / args.name
     binary = (MAIN / args.build / "kyty_cp_replay").resolve()
     status = 0
@@ -290,6 +365,8 @@ def main(argv: list[str]) -> int:
                      help="record the replay with perf (instructions:u, call chains) and write profile.txt: "
                           "the GPU thread's functions in instructions per draw")
     rep.add_argument("--profile-lines", type=int, default=40, help="profile lines printed (all are in profile.txt)")
+    rep.add_argument("--on", choices=("pc", "ally"), default="pc",
+                     help="where the replay runs (default: pc, here under the game lock; ally: the second machine)")
     rep.add_argument("--feed", choices=("capture", "free"), default="capture",
                      help="capture (default): deltas paced by the game's progress; free: as fast as admitted")
     cmp = commands.add_parser("compare", help="game against replays, one table")
