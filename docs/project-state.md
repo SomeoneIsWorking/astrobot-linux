@@ -14,6 +14,7 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 | Start a level directly | verified | `serve --level underwater_aerial_garden` (the game's `-lvl`), `StartLevel aerial_garden` at 0:23 game time |
 | Cancel a step in progress | verified | `ctl cancel`; an interrupted `ctl` cancels its step |
 | Motion input by command | verified | `ctl tilt`, fork 53b5ddf634; the crash-site rock prompt passed (issue 0001) |
+| Controller and mic features the game reads, against ours | partial | issue 0002 audit from imports, call sites and level data; a mic blower not yet seen in the running game |
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
 | GPU time and draws per pass and pipeline in a measured window | verified | `serve --gpu-time`, `tools/gpu_time.py`; batch `gpu-time`, plan 0001 step 2: busy 21.6 ms p50 of a 30 ms frame, G-buffer geometry-bound |

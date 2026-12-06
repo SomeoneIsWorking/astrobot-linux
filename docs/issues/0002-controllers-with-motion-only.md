@@ -15,12 +15,12 @@ triggers, no DualSense haptics, no built-in microphone, possibly no touchpad?
 
 - Wrong, written 2026-12-04 without checking: "adaptive triggers and haptics are output to the
   controller; the game does not read them back." On 2026-12-06 the frog-glove punch (L2/R2) did not
-  fire with a DS4 while our `scePadGetTriggerEffectState` reports an empty state; what the game
-  reads is being traced.
+  fire with a DS4 because our `scePadGetTriggerEffectState` reported an empty state (issue 0014,
+  fixed).
 - The shipped libScePad reads host controllers through SDL, including their motion sensors, and
   maps the touchpad from the host as well (keyboard and mouse included).
-- Not yet checked: which of the user's controllers it is, whether the game needs the microphone
-  or touchpad anywhere to progress, and whether SDL motion reaches the game on that controller.
+- The controllers: a DualShock 4 over Bluetooth and a Z01 pad pairing as a DS4 with gyro only.
+  Microphone and touch pad needs are in the audit below; gyro on the Z01 is issue 0006.
 
 ## Check
 
@@ -51,24 +51,45 @@ DualSense feature the game calls (trigger effect state, haptics, light bar, touc
 motion) is to be audited from the guest's imports and call sites, each marked as emulated or
 missing, with the progress it blocks.
 
-## Audit (2026-12-06, from the executable's imports)
+## Audit (2026-12-06, from the executable, its call sites and the level data)
 
-The game imports ten libScePad functions (NIDs in `elf-input/eboot.elf`), plus libSceAudioIn.
-Status of each in our libScePad (`external/AnyPS5`); the call sites are not yet decompiled, so which
-of them gate progress is open except where noted.
+Imports named from the NIDs in `Build/RunHybrid/AstroBot.registry.json`; call sites are the
+`call` instructions to each import stub in `eboot.elf`; guest addresses and the gameplay behind
+them are in the decomp's `docs/notes/input.md` (astrobot-decomp 558b61a). "Ours" is what the
+player's `play` runs: our libScePad (`external/AnyPS5`), Kyty's input relay
+(`external/KytyPS5/src/hybrid/kytyGpuBridge.cpp`), and the install's own AudioIn, AudioOut and
+UserService.
 
-| feature | game calls | ours |
-|---|---|---|
-| trigger effects | `scePadSetTriggerEffect` | effect relayed to the host pad (DualSense only) |
-| trigger effect state | `scePadGetTriggerEffectState` | emulated from the effect and trigger travel since AnyPS5 d30dd3a2b2; was 0, which blocked the glove punch (issue 0014) |
-| vibration | `scePadSetVibration` | emulated (host rumble) |
-| light bar | `scePadSetLightBar` | emulated (host LED where present) |
-| touchpad | `scePadRead` touch data, `scePadGetControllerInformation` | emulated from the host touchpad, keyboard and mouse |
-| motion | `scePadRead` sensors, `scePadSetTiltCorrectionState` | emulated from host sensors when `ASTROHYBRID_PAD_MOTION=1` |
-| haptics, pad speaker | not libScePad: audio out to the pad | not checked |
-| microphone | libSceAudioIn | not checked |
+| feature | guest calls (call sites) | gameplay | ours | blocks progress | fix |
+|---|---|---|---|---|---|
+| trigger effect state | `scePadGetTriggerEffectState`, 96 sites (0xfe3e6c .. 0x6db9858) | frog-glove punch and other gadgets wait on the state a DualSense reports | emulated from the effect and the trigger travel since AnyPS5 d30dd3a2b2 (issue 0014, user-verified) | no longer | done |
+| trigger effects | `scePadSetTriggerEffect`, 115 sites | resistance on L2/R2 | relayed to a DualSense; rumble fallback otherwise | no: output | none |
+| vibration | `scePadSetVibration` (0xfe9c6c) | rumble | host rumble | no: output | none |
+| haptics, pad speaker | `sceAudioOut2PortCreate` x6, `PortGetState` x3 (`os_ppr_audio_out.c`, 0xecc000..0xecf000); `HapticsPipeline.cpp` | audio-driven haptics | install's AudioOut routes pad vibration ports to rumble (`AudioOut2RumbleFromPadFrames`); create failures go to the game's error path (`js` after each call) | no: output; the game runs with sound on the PC | none |
+| light bar | `scePadSetLightBar` (0xfe9cc1) | colour | host LED where present; no read-back import | no: output | none |
+| controller type | `scePadGetControllerInformation` (0xfe942e) | reads `connected` and the touch pad resolution only; device class and connection type unread | `PAD_DEVICE_CLASS_STANDARD`, local | no: nothing branches on DualSense | none |
+| microphone | libSceAudioIn: `HqOpen`/`Open`/`Input`/`Close` (0x1011a90 .. 0x1011df5), `GetSilentState`, `IsPadEmbeddedMic` (0x1012289, 0x1012309, 0x66e674b, 0x66e693b) | blowing: `mic_blower_trigger` in Clock Tower, Giants Garden (`level_mic`), Horror Time (`sub_area_mic`), Graveyard (castle pinwheel platforms), Kratos; PS5 Builder blow steps | install's AudioIn opens a port even with no capture device (silence), never sets the mute bit, and answers `IsPadEmbeddedMic` 0 | not expected: with a port, an unusable mic (muted or not the pad's own) feeds full input (1.0) instead of the level, in every consumer read (0x4b75dce, 0x28114d8, 0x2d54f87, 0x63d8bf5), gated only on bit 31 of the word at player input +0xac (the pad's intercepted bit where else read); the game's own "Mic support: Change mic input operation to button operation." option is the fallback | none now; check one blower in the running game (below). Returning 1 from `IsPadEmbeddedMic` would switch the game to the host mic, which on this PC has no source but the HDMI output monitor |
+| touch pad | `scePadRead` touch data (0xfe9813), `TouchGesture.cpp`; pad +0x300 resolution | touch control types: `BallRollingControlType::kTouchpad` (no shipped level places ball rolling), `LocoRocoPlayerInputType::kTouchpad` (level data does not set it; code default not read), `GyroCalibrationInputType::kTouchpadClick` (calibration off) | DS4: SDL touchpad fingers and click through Kyty (`window.cpp` touchpad events, `TouchPad`) and the relay into libScePad's touch points; keyboard Backspace/Tab and the mouse also press it | not found: no shipped level object sets a touch control type. The Z01 pad has no touch pad | none |
+| motion | `scePadRead` sensors and orientation; `scePadSetTiltCorrectionState(handle, 1)` (0xfe9345, failure only logged); no orientation reset import | gyro steering and tilting: hub lifts (`HubBotGroupActionLiftControlType::kGyro` on every placed lift), ship, spring, jetpack, pogo, LocoRoco; calibration prompt off (`prein.xml` `CalibrationInput` None); accelerometer shake only in ball rolling | emulated from host sensors with `ASTROHYBRID_PAD_MOTION=1` (the launcher's Motion Controls, on); Z01 gyro via Painted Wall's virtual DS4 is issue 0006 (open) | no: the game's "Controller Tilt Assist: Replaces the motion sensor function with the left stick." option covers it | issue 0006's check with the Z01 |
+| accessibility settings | `sceUserServiceGetAccessibilityTriggerEffect`/`Vibration` (0x2b7aa8, 0x2b7a7f) | system trigger effect and vibration switches | both answer 1 (on) | no | none |
+| camera, VR | not imported (no library name in the executable) | none | n/a | no | none |
+| mouse | `sceMouseInit`/`Open`/`Read` (0x10a530c .. 0x10a55ab) | not traced | n/a | not found | none |
+| trophies, share, remote play, network | libSceNpTrophy2 context and handle calls only (no `Unlock` import), libSceShare, `sceRemoteplayTerminate`, libSceNet | trophies, screenshots, speedrun leaderboards ("A network error has occurred..." only uploads) | stubs | no: no prompt in the game's text requires them | none |
 
-Other imports: `scePadInit`, `scePadOpen`, `scePadClose`. The game imports no other DualSense call.
+No text in the game asks to connect a DualSense or to calibrate the motion sensor; its
+controller-related text is the two accessibility options above and "MOTION SENSOR FUNCTION RESET"
+(`ps5_builder_gyro_reset`).
+
+What could stop the player, in order:
+
+1. A mic blower that neither fires by itself nor takes the button: then turn on Mic support in the
+   game's accessibility menu. To check: a session at one blower (Graveyard castle pinwheels or
+   Giants Garden `level_mic`) on the Ally, standing in it without the option, then with it.
+2. Gyro with the Z01 (issue 0006, open): Controller Tilt Assist moves tilting to the left stick.
+3. Touch pad with the Z01: none found in the shipped levels; the DS4's touch pad reaches the game.
+
+Open in the decomp: what writes player input +0xac; the two options' code paths;
+`LocoRocoPlayerInputType`'s default; the consumers of `TouchGesture`.
 
 ## Request (2026-12-06, Fedora)
 
