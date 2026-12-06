@@ -381,3 +381,36 @@ Every generated frame stays one vblank and the real frame takes the slack (shown
 Pictures (`scratch/post4k/shots/size-*.png`, 1080p, 900p and 810p into 4K, hidden stills):
 900p is close to 1080p on distant detail. At 810p grass blade edges turn ragged and show broken
 fragments.
+
+### A pacer for the real frame: tried, not landed (2026-12-06, Fedora)
+
+Fork `feat/fg-pacer` 89c81dd2 (not landed) presents the generated frame at once and the real frame
+from a pacer thread, half a rendered frame later. The delay follows AMD's frame interpolation
+swapchain: the mean of the last 10 rendered intervals, halved, less 0.1 sd and 0.1 ms. The real frame
+the pacer holds is presented first whenever a new frame or layer arrives. Plain builds, `play` with
+the window shown, Aerial Garden from `level-20261205`; display times from `Present 10s`:
+
+| Path | Arm | rendered/s | shown interval sd | p99 | generated on screen 1/2 vblanks (<½) | real on screen 1/2/3+ (<½) |
+|---|---|---|---|---|---|---|
+| FSR to 4K, 1080p render | before | 26.0 | 8.1-8.7 ms | 35-50 ms | 233/0 (24-29) | 161-164/83-95/5-11 |
+| FSR to 4K, 1080p render | pacer | 24.7-25.2 | 6.4-7.3 ms | 34 ms | 204-206/38-47 (0-5) | 207-231/36-52/1-3 |
+| default path, `--preset none` | before | 28.8-29.0 | 3.4-3.8 ms | 33.4 ms | 285-288/0-1 (0-1) | 259-265/23-26/0-1 |
+| default path, `--preset none` | pacer | 27.1-28.6 | 5.5-6.5 ms | 33.4 ms | 242-261/2-4 (20-25) | 245-249/41-48/0-2 |
+
+On the 4K path at 26 rendered/s the pacer splits the slack between the two frames (fewer 2- and
+3-vblank real frames, p99 50 -> 34 ms). On the default path near 30/s it makes pacing worse: a
+CPU-timed present lands at an arbitrary phase of a fixed 60 Hz FIFO display, so 20-25 presents in
+10 s are replaced within half a vblank and more real frames stay two vblanks (sd 3.6 -> 5.5-6.5
+ms). It also costs about 1 rendered frame/s on both paths. AMD's pacing assumes a VRR or tearing
+present; this display has no VRR. Not landed. A pacer for this display would have to present on
+vblanks it predicts from the display times, not on a CPU delay.
+
+### Parked (2026-12-06)
+
+The user offered to drop the upscaler. FSR to 4K stays as it is, opt-in (`--fsr-upscale`), and
+these are parked:
+- a reactive mask for transparent surfaces and particles (petal ghosting): the game's forward or
+  transparent pass's alpha, or a separate target; FSR's auto-reactive generation as a fallback;
+- the remaining grass-edge sawtooth at 1080p to 4K;
+- letting the game's DRS see frame generation's GPU time, so it stops raising the level into
+  headroom that frame generation is using (at 3/4 scale it climbs to 1824x1024).
