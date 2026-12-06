@@ -141,3 +141,29 @@ says.
 - So every consumer takes its unusable-mic path and feeds 1.0, full blowing, whenever bit 31 of
   player input +0xac is clear. Elsewhere that bit is the pad's intercepted flag.
 - Still unseen in the running game: what writes +0xac.
+
+## Blower check on the Ally (2026-12-06 18:50-19:01)
+
+The check is not done: neither blower level reached a blower.
+- **`ps5_builder_gpu`** (`tools/measure.py --level ps5_builder_gpu`, full data through
+  `tools/ally_game_data.py`, no input). It crashes about 1 s after the level starts, before the
+  blow step (issue 0016, reproduced with the full data).
+- **`time_stopper_ghost_world`** (`-lvl`, the game logs it as `StartLevel horror_time`). Two runs.
+  - Both logged `Level has started: time_stopper_ghost_world` with no `LevelDocument` or
+    `LoadLevelResources` line for the level.
+  - The second run's shots were all the same flat blue frame, from frame 930 to 2282, with the
+    stick held forward in between (evidence in
+    `env-assets/ally-logs/20261206-micghost2-time_stopper_ghost_world/`).
+  - The first run's route waited on the wrong log line, so it took no shots.
+  - Astro never appeared, so no walk to the candles or the `sub_area_mic` trigger was possible.
+
+Static, from the executable: the word at player input +0xac is a pad button mask.
+- Its reader at 0x66f5a72 tests the same button index against +0xb0 and +0xac with `bt`, and
+  stores the results side by side at +0x188 and +0x189.
+- Bit 31 of a pad's buttons is `SCE_PAD_BUTTON_INTERCEPTED`. Our libScePad sets it only while the
+  IME keyboard dialog holds the pad (`external/AnyPS5/core/libs/prx/libScePad/src/PadState.cpp`,
+  `kInterceptedButton`).
+- In play the bit is clear, so the `mic_blower_trigger` test at 0x4b75dc7..0x4b75e04 takes the
+  full-input path.
+
+A blower blowing on its own in the running game is still not observed.

@@ -1,5 +1,5 @@
 ---
-title: ps5_builder_gpu Access to Invalid Handle on the Ally (partial data, unconfirmed)
+title: ps5_builder_gpu Access to Invalid Handle when booted with -lvl
 status: open
 ---
 
@@ -23,8 +23,14 @@ missing-file assert before the handle assert, but the level's shared bg and char
 still not all present, so a missing asset is the likely cause until the crash reproduces with the
 full data.
 
-## Next
+## Reproduced with the full data (2026-12-06 18:50, Ally)
 
-Boot `ps5_builder_gpu` with the full game data, either on the PC's data mount from the Ally run
-tooling or on the PC when it is free. If the assert persists, trace it from `Handle.h:223` in the
+`tools/measure.py --batch micblow --level ps5_builder_gpu`, with the Ally's copy laid over this PC's
+data through `tools/ally_game_data.py`, no input. Same result: no missing-file assert, `Level has
+started`, then exactly 12,769 `CB(0)[parent:7]` lines, the `Handle.h:223` "Access to Invalid
+Handle" assert, and `game exit -11`. The identical line count says the crash is deterministic,
+not a missing asset. Log: `env-assets/ally-logs/20261206-micblow-ps5_builder_gpu-fulldata/game.log`.
+
+Open: whether the crash comes from booting the level directly with `-lvl`, or also happens on
+the way in from the hub, which the player uses. Next is to trace it from `Handle.h:223` in the
 decomp.
