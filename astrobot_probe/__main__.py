@@ -111,14 +111,20 @@ def run_play(args) -> int:
             request(SESSION_FILE, "/stop", {})
         except urllib.error.URLError:
             SESSION_FILE.unlink(missing_ok=True)
+    out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
+    # With our renderer `ctl --play shot` and `memory` work as in a session.
+    probes = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out)),
+              "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if renderer is not None else {}
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
                               frame_generation=args.frame_generation and renderer is not None,
-                              upscale=args.upscale and renderer is not None)
+                              upscale=args.upscale and renderer is not None, extra_env=probes)
     if renderer is not None and not renderer.is_file():
         raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")
-    out = PLAY_LOGS / time.strftime("%Y%m%d-%H%M%S")
+    if not FORK_PAD.is_file():
+        raise SystemExit(f"no pad library at {FORK_PAD}: build it with tools/anyps5_build.py")
     out.mkdir(parents=True)
-    overlays = {config.variant: config.run_folder / config.variant}
+    # Our libScePad adds the pad control's input to the player's pad (`ctl --play press`, `stick`, ...).
+    overlays = {config.variant: config.run_folder / config.variant, "libs/libScePad.prx": FORK_PAD}
     if renderer is not None:
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
@@ -126,8 +132,9 @@ def run_play(args) -> int:
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
     game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
-    game = GameRun(config, None, out / "game.log")
-    session = Session(game, StepRunner(game, None, out), out)
+    pad = PadControl(out / "pad.sock")
+    game = GameRun(config, pad.path, out / "game.log")
+    session = Session(game, StepRunner(game, pad, out), out)
     watchdog = FreezeWatchdog(game, out)
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(number, lambda *_: session.request_stop())

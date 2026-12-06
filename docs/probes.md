@@ -171,7 +171,11 @@ plays the unmodded game. `--renderer installed` runs the renderer the install sh
 (`--no-frame-generation` turns it off); `--fsr-upscale` replaces the game's temporal upscale with FSR
 3.1 and `--render-scale FRACTION` renders smaller, as for `serve`.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
-channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
+channel; talk to it with `ctl --play …`: status, log, measure, and with our renderer shot and
+memory (its frame capture socket and guest memory map are in that folder). Like a session, `play`
+overlays our `libScePad.prx` and serves its pad control (`pad.sock`), so `press`, `stick`, `tilt`,
+`wait_reads` and routes drive the player's game too; the injected input is added to the player's
+own pad, which keeps working. SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
 `play` dies. The session file goes before the game is stopped, since Painted Wall kills the scope a
 few seconds after its close. `play` first stops a running probe session (`serve`), and `serve` refuses to start
