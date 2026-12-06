@@ -132,8 +132,3 @@ A death alone does not hang the GPU; the hang needs breadcrumbs to name its draw
 The failing submit's args differ in every recorded loss (DispatchDirect 4096,1,1 at 16:55;
 DrawIndex and DispatchDirect at 22:31; EopWrite, EopOnlyFlip and EopWriteBack at 03:04). They are the
 first submits to see the loss, not the work that hung, so they share no op.
-
-### Ally frozen during a run, 2026-12-06 17:45: not a GPU hang
-
-Memory exhaustion, filed in issue 0010 (11): the Ally's kernel log has no ring timeout; the OOM
-killer killed the game at 18:01:29.
