@@ -267,3 +267,11 @@ Upscaling to 4K (step B): the scene stays at 2432x1368 through three post passes
 (decomp `docs/notes/drs.md`), two of them sized by it; only the final output pass samples by UV.
 FSR to 3840x2160 therefore needs the game's post-processing to run at 3840x2160 (its size changed in
 the executable, like the render size), not a 4K copy for the final pass.
+
+## The goal of upscaling: crisp 4K (2026-12-06, Fedora)
+
+> FSR upscaling is supposed to give 4k crisp view out of 1080p (or lower) not for framerate
+> specifically.
+
+(the user.) So the target is FSR writing a 3840x2160 image from a 1080p or lower render, with the
+game's post passes and final pass run at 4K (option B above), not FSR stopping at TaaLite's 2432x1368.
