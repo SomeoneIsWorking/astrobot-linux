@@ -266,3 +266,29 @@ over fps); fps 35.8/36.0 -> 36.0/37.5, inside the cull arm's 4.1 % spread; GPU b
 The first pictures look the same (Astro's, the canopies' and the grass's shadows are there). The
 boot has had GPU ring resets since 02:13 (issue 0009), so by issue 0011's rule this batch is not a
 valid measurement; the replay census is the evidence for the pass shares.
+
+## What bounds fps on the PC (2026-12-06, Fedora)
+
+Coordinator: "Before any new switch, settle which one bounds fps now. One batch, 2 runs per arm:
+base vs --render-scale 1/2 (GPU work cut, CP unchanged) vs --shadow-cull-pixels 16 +
+--no-grass-shadow + --grass-density 1/2 (CP cut, GPU roughly unchanged)."
+
+Batch `bound` (`measure.py --on pc`, default renderer at fork 4799e848, every arm with
+`KYTY_CP_GAP_STATS=1 KYTY_GPU_TIMING=1` and a `KYTY_PACE_LOG`; the probe now reports the `CpGaps`
+line of the measure window):
+
+| arm | fps | CP instr/present | GPU busy | draws/frame | CP wall / commit / head waits ms/frame | CP idle + GPU waits | GPU busy / starved ms/frame (timestamps) | guest Done wait ms/frame |
+|---|---|---|---|---|---|---|---|---|
+| base | 35.9, 36.0 | 134.4, 131.4 M | 83, 89 % | 5,126 / 5,044 | 28.0 / 19.0 / 2.6 | 0.0 + 0.0 | 19.6 / 5.2 | 6.7 |
+| render scale 1/2 | 36.0, 37.0 | 132.5, 135.2 M | 84, 83 % | 5,073 / 5,058 | 27.9 / 19.8 / 2.3 | 0.0 + 0.0 | 15.7 / 5.9 | 6.9 |
+| cull 16 + no grass shadow + grass 1/2 | 40.1, 38.2 | 117.3, 118.6 M | 80, 84 % | 3,928 / 3,928 | 24.9 / 16.6 / 2.4 | 0.0 + 0.0 | 15.0 / 5.2 | 7.0 |
+
+The command processor bounds fps. Its thread is never idle and never waits for the GPU (idle,
+starved, gpuwait, submitwait and blocked together under 0.3 ms of a 28 ms frame); commit takes
+68 % of it, DrawPrep head waits 9 % and write-protection 4 %. Halving the render size cut the GPU's
+busy time by 4 ms and moved nothing; cutting 23 % of the draws (11 % of the CP's instructions)
+raised fps by 9 % (the slower run, 38.2, is above the faster base run, 36.0). The GPU idles 5 ms a
+frame waiting for work and the game thread 7 ms waiting in `sceAgcSuspendPoint` for the command
+processor. Per-pass GPU time is not needed while this holds. The PC boot has had GPU ring resets
+since 02:13 (issue 0009), so by issue 0011's rule the batch is not a valid measurement; its
+conclusion rests on the within-batch contrast, not on absolute fps.
