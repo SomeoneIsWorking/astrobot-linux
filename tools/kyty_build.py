@@ -94,17 +94,24 @@ def configure(source: Path, build: Path, options: list[str]) -> None:
 
 def checkout_sdk(source: Path) -> None:
     """Checks out the fork's FidelityFX SDK submodule at its pinned commit, sparse (SDK_PATHS), when the
-    fork has it and it is not checked out yet."""
+    fork has it; an existing checkout is moved to the pinned commit."""
     folder = source / SDK
     if f"path = {SDK}" not in ((source / ".gitmodules").read_text() if (source / ".gitmodules").is_file() else ""):
         return
-    if folder.is_dir() and any(folder.iterdir()):
-        return
     git = ["git", "-C", str(source)]
-    url = subprocess.run([*git, "config", "-f", ".gitmodules", f"submodule.{SDK}.url"], check=True,
-                         capture_output=True, text=True).stdout.strip()
     commit = subprocess.run([*git, "ls-tree", "HEAD", SDK], check=True, capture_output=True,
                             text=True).stdout.split()[2]
+    if folder.is_dir() and any(folder.iterdir()):
+        checked_out = subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], check=True,
+                                     capture_output=True, text=True).stdout.strip()
+        if checked_out != commit:
+            print(f"moving {SDK} from {checked_out[:12]} to {commit[:12]}", flush=True)
+            subprocess.run(["git", "-C", str(folder), "fetch", "--quiet", "--filter=blob:none", "origin", commit],
+                           check=True)
+            subprocess.run(["git", "-C", str(folder), "checkout", "--quiet", commit], check=True)
+        return
+    url = subprocess.run([*git, "config", "-f", ".gitmodules", f"submodule.{SDK}.url"], check=True,
+                         capture_output=True, text=True).stdout.strip()
     print(f"checking out {SDK} at {commit[:12]} (sparse)", flush=True)
     if folder.is_dir():
         folder.rmdir()
