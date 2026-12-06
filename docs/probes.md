@@ -26,7 +26,8 @@ anything else, so a test run never costs the desktop session (the player's `play
 
 `--hidden` (our renderer) never shows the window: the fork's `KYTY_GPU_HIDDEN` keeps the SDL window
 unmapped and skips the swapchain present, so frames are rendered and `ctl shot` still captures them,
-with nothing on the screen and no compositor pacing.
+with nothing on the screen and no compositor pacing. It is silent too: `SDL_AUDIODRIVER=dummy`
+consumes the game's audio at the device rate without playing it.
 
 `--render-scale 2/3` renders the game smaller: the render size of each of the game's five
 dynamic-resolution levels is scaled (1920x1080 becomes 1280x720) in the session's copy of the

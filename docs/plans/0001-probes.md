@@ -245,3 +245,8 @@ reapplied on reconnect. Until then the gain is set by hand (2026-12-06: 0 on the
 
 Passed to painted-wall: the strength lives in Painted Wall's layered config (global default,
 per-game override), not as a separate setting.
+
+> your run has audio but no window, if you want to run no window, it should be no audio too
+
+`--hidden` also selects SDL's dummy audio driver (`docs/probes.md`); a hidden run opens no sound
+stream (checked 2026-12-06 with `pactl list sink-inputs`).
