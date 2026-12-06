@@ -314,7 +314,7 @@ class ExecutableModsTest(unittest.TestCase):
             for start_name, resume in resumes.items():
                 start = executable.symbol(start_name)
                 code = image.read(start, 7)
-                self.assertEqual(code[0], shadows.JMP_REL32)
+                self.assertEqual(code[0], executable.JMP_REL32)
                 self.assertEqual(start + 5 + int.from_bytes(code[1:5], "little", signed=True), resume)
                 allowed |= set(range(image.offset(start), image.offset(start) + 7))
             # The dither block is the cascade's last: its own end jumps to the same place.
@@ -333,7 +333,7 @@ class ExecutableModsTest(unittest.TestCase):
             self.assertEqual(image.rip_target(append, 1, 5) - at, grass_density.APPEND_AT - grass_density.PART_AT)
             at -= grass_density.PART_AT
             self.assertEqual(image.read(part + 5, 4) + image.read(append + 5, 3),
-                             grass_density.NOPS[4] + grass_density.NOPS[3])
+                             executable.NOPS[4] + executable.NOPS[3])
             code = image.read(at, grass_density.PARAMS.size + len(grass_density.CODE))
             headers = executable.program_headers(image.file)
         self.assertEqual(code[grass_density.PARAMS.size:], grass_density.CODE)

@@ -35,7 +35,8 @@ GPU is healthy (after a ring reset, reboot first):
 2. FSR 3.1 frame generation (plan 0010; fork `feat/fsr-linux`, review fixes in): the GPU hang of
    22:31 (issue 0009) with fault breadcrumbs on, the HUD burst proof, one present per vblank. Then
    it lands on by default in `play`; the upscaler (stash `upscaler-wip`) follows.
-3. Grass black flash (issue 0013, both renderers; fork `fix/grass-flash`): `scratch/grass-flash/live_ab.py`.
+3. Grass black flash (issue 0013): fixed by the grass field sync in `astrobot_probe/game_fixes.py`,
+   applied to every `serve` and `play` run root; 0 flashes in 127 s of the scripted route (19 in 81 s before).
 4. DrawPrep head waits (fork `fix/draw-prep-idle`, records `records/draw-prep-idle`): one batch
    off / wake-scale / wake-scale + Linux slice; land the placement fixes and counters, drop switches
    without a gain.

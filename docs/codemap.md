@@ -3,7 +3,7 @@
 - `astrobot_probe/__main__.py`: command line; `serve` composes a session, `ctl` is its client, `play` starts the game for the player.
 - `astrobot_probe/session.py`: one live game session behind a local HTTP control channel.
 - `astrobot_probe/config.py`: where the dump and install are, the launcher's default game settings, and the renderer switches a run asks for (frame generation).
-- `astrobot_probe/run_root.py`: the per-session launcher tree, its private save memory, library overlays.
+- `astrobot_probe/run_root.py`: the launcher tree of a session or a `play` launch, its save memory (a private copy or the player's own), file overlays.
 - `astrobot_probe/game.py`: one game process: launch, log capture, frame counter, log waits, stop.
 - `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
 - `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
@@ -12,6 +12,7 @@
 - `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
 - `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
 - `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, `--no-grass-shadow`, the game's sun shadow settings capped and its grass caster passes left out in a session copy of the executable.
+- `astrobot_probe/game_fixes.py`, `game_fixes.s`: corrections of the game's own code, always applied to the run root's executable by `serve` and `play`: the grass field sync (issue 0013).
 - `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.
 - `tools/grass_materials.py` (with `grass_materials_gdb.py`): a running level's grass-bucket materials, ids and object sizes, to classify canopies.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
@@ -20,7 +21,7 @@
 - `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
 - `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
 - `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
-- `tests/`: focused tests (`uv run --frozen python -m unittest tests.<module>`); `test_executable_mods` patches a copy of the installed executable.
+- `tests/`: focused tests (`uv run --frozen python -m unittest tests.<module>`); `test_executable_mods` and `test_game_fixes` patch a copy of the installed executable and run the appended code natively.
 - `routes/`: step lists that reach a scene inside a session.
 - `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.

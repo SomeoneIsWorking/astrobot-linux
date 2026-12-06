@@ -147,10 +147,13 @@ the session ends.
 ## The player's own launches (`play`, `watchdog`)
 
 Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) start the game with
-`astrobot_probe play`: the player's install and save, the launcher's settings, no private root,
-and our renderer (`build/kyty`, the fork's PGO build) in front of the install's: its link and its
-alias go in `build/play-libs/`, first on `LD_LIBRARY_PATH`, then the install's `libs/`. `--renderer
-installed` runs the renderer the install ships.
+`astrobot_probe play`: the player's install and save, the launcher's settings, and our renderer
+(`build/kyty`, the fork's PGO build). Like a session it runs from a root of its own
+(`env-assets/play-logs/<time>/root/`, removed when the game ends) holding copies of the executable,
+with the game fixes applied, and of our renderer; the root's `_sd_mem` and `_trophy` (and
+`_HangTrace` when the install has one) link to the install's, so the player's save is the one
+played. `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
+`env-assets/saves/NAME` instead.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
@@ -178,6 +181,15 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   installed `Tools/linux/astrohybrid.py` copied fresh, every other `RunHybrid` entry linked, and its
   own `_sd_mem` (empty, as on first launch, or copied from `env-assets/saves/<name>`). The shader
   and pipeline caches stay shared with the player.
+- The root always holds a copy of the executable, and `game_fixes` patches it before the game starts
+  (`serve` and `play`; `game fixes applied: sync state at guest 0x...` on stdout). The fixes are
+  corrections of the game's own code, always on:
+  - grass field sync (issue 0013, decomp `docs/notes/foliage.md` "Who runs what"): the G-buffer
+    grass list waits for the draw thread's G-buffer stage prepare and the grass depth prepass list
+    for Draw Shadow's field prepare of the same frame. Each producer publishes the consumer worker's
+    kick count when its prepare is done or skipped; the consumer spins with `pause`, yielding
+    through the game's `scePthreadYield` import, until the count is its own. Without it the pass
+    sometimes binds the previous frame's field and the grass around Astro flashes black.
 - Overlays (`--overlay NAME FILE`, and our `libScePad.prx` always) put our build of a file in the root. The
   executable finds libraries by RUNPATH `$ORIGIN/libs`, and `$ORIGIN` is its real path in the
   install, so the overlay's folder goes on `LD_LIBRARY_PATH`. Check with

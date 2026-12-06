@@ -21,7 +21,7 @@ from __future__ import annotations
 import struct
 from pathlib import Path
 
-from .executable import Executable, symbol
+from .executable import Executable, jump, symbol
 
 MAP_SIZES = (1024, 1536)
 SELECT_SITES = ("a", "b", "c")
@@ -43,7 +43,6 @@ JOB_BLOCK_START = bytes.fromhex("488b85a8fbffff")  # mov rax, [rbp-0x458]
 CASCADE_NEXT = bytes.fromhex("488b8d68fbffff")  # mov rcx, [rbp-0x498]
 LEA_RCX_RIP = bytes.fromhex("488d0d")
 BUCKET_LEA_WITHIN = 0x20
-JMP_REL32 = 0xE9
 
 # The retail size constant code (59 bytes): fixed bytes, then the name of each disp32 that follows.
 SIZE_CONSTANT_RETAIL = (
@@ -193,5 +192,5 @@ def skip_grass_shadows(executable: Path) -> dict[str, int]:
             resumes[start_name] = resume
         for start_name, resume in resumes.items():
             start = symbol(start_name)
-            image.write(start, bytes((JMP_REL32,)) + disp32(resume - start - 5) + b"\x66\x90")  # jmp resume; 2-byte nop
+            image.write(start, jump(start, resume, len(JOB_BLOCK_START)))
         return resumes

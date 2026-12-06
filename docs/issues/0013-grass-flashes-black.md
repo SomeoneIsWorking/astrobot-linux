@@ -1,6 +1,6 @@
 ---
 title: Grass flashes black every couple of seconds with our renderer
-status: open
+status: closed
 ---
 
 The user, 2026-12-05, Fedora PC, watching the agent's `play` check (our renderer, fork 033ca0fa,
@@ -173,3 +173,49 @@ Counters taken on every frame of those runs:
 Ruled out: non-finite or huge values in any grass input the renderer feeds from guest memory or
 from the field simulation. Still open: something the renderer gets wrong between correct inputs and
 the shaded blade.
+
+## Cause: the game's own prepare/list-run race (2026-12-06, Fedora)
+
+Run-time traces (gdb on the Linux relink, `scratch/grass-flash/watch/`) and the decomp
+(`docs/notes/foliage.md` "Interaction field pair" and "Who runs what") show the field pair is picked
+right and every input is finite; the passes disagree on which field is current. Diag run diag13:
+19 flashes in 81 s, 39 frames where the prepass and the colour pass bound different fields.
+
+DrawThread (`draw_thread_loop` 0x2a9fd0) kicks its workers with `scePthreadCondSignal` before it runs
+the G-buffer stage prepare (`gbuffer_stage_prepare`), and nothing makes Draw Extra Geometry's
+stage 9 grass list run wait for that prepare; Draw Geometry's stage 0 prepass list and Draw Shadow's
+field prepare (`grass_field_prepare_sim`) start on the same kick round with nothing between them
+either. On the Linux relink the colour ids are written about 1.1 ms after the kick and the G-buffer
+list runs about 2.1 ms after it; a draw thread delayed by about a millisecond loses the race, and the
+colour pass binds the previous frame's field. `ASTROHYBRID_GAME_SPEED` is not involved (diag14 with
+it off: 24 flashes in 80 s).
+
+## Fix: grass field sync in the game's code (2026-12-06, Fedora)
+
+`astrobot_probe/game_fixes.py` patches the run root's executable for `serve` and `play` (always on;
+`docs/probes.md`): each producer publishes the consumer worker's kick count once its prepare is done
+or skipped, and each consumer waits for its own count before it runs the list. Tests:
+`tests.test_game_fixes` runs the appended code natively (publish, wait and release on the
+producer's store), `tests.test_run_root` the `play` root.
+
+Proof, the scripted hidden route (`diag_run4.py`, diag renderer `KYTY_DIAG_BLACK`, 11 loops, 127 s,
+`scratch/grass-flash/fix1`): 0 black spikes, 0 desync frames (diag13: 19 and 39 in 81 s), and the
+simulation never stored into the same field twice running (diag13: 98 repeats), at the same 16.7 fps
+as diag13 and diag14.
+
+Cost (`tools/measure.py --on pc --repeat 2 --hidden`, level-quick, the same frozen copy of
+`build/kyty/kyty_gpu.so`; base from main, fix from the fix branch, two batches back to back):
+
+| arm | fps p50 per run | CP instr/present (M) | GPU busy % |
+|---|---|---|---|
+| base | 34.0, 33.7 | 130.1, 131.6 | 86, 88 |
+| fix | 33.9, 34.4 | 131.5, 131.3 | 81, 79 |
+
+fps and CP instructions are inside the spread (1.5%, 1.2%).
+
+`play` (2026-12-06): the game ran from `env-assets/play-logs/20261206-034007/root/` with all five
+sites patched in its memory, the sync counters advancing on the title screen at 60 fps, and the
+root's `_sd_mem`, `_trophy` and `_HangTrace` linked to the install's; the root went when it ended.
+
+Separate and older: the landing banners ("LET'S GO!", "RESCUE TIME") have their right part drawn
+as a black box, with the fix (`fix1/black-2382.png`) and before it (`diag13/black-2412.png`).

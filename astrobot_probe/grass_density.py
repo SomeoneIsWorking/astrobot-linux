@@ -28,7 +28,7 @@ import struct
 from fractions import Fraction
 from pathlib import Path
 
-from .executable import RELINK_OFFSET, Executable, symbol
+from .executable import RELINK_OFFSET, Executable, jump, symbol
 
 PASSES = ("OpaqueGrass", "GrassZPrepass", "AlphaToCoverageGrass", "TransparentGrass", "OpaqueGrassShadow",
           "TransparentGrassShadow")
@@ -60,9 +60,7 @@ APPEND_SITE = "display_list_build_append_count"
 APPEND_CODE = bytes.fromhex("ff46684883433018")  # inc dword [rsi+0x68]; add qword [rbx+0x30],0x18
 CALL_BUILD = ("display_list_build_named_call", "display_list_build")
 CALL_NAMED = ("pass_job_list_build_call", "display_list_build_named")
-JMP_REL32 = 0xE9
 CALL_REL32 = 0xE8
-NOPS = {3: bytes.fromhex("0f1f00"), 4: bytes.fromhex("0f1f4000")}
 COUNTER = struct.Struct("<QQQ8x")
 
 
@@ -103,10 +101,6 @@ def params(density: Fraction, counters: int) -> bytes:
                        relink(CALL_BUILD[0]) + 5, relink(CALL_NAMED[0]) + 5, counters + RELINK_OFFSET,
                        threshold(density), len(PASSES), len(exempt), 0, *hashes, *[0] * (8 - len(hashes)),
                        *exempt, *[0] * (EXEMPT_MAX - len(exempt)))
-
-
-def jump(site: int, target: int, length: int) -> bytes:
-    return bytes((JMP_REL32,)) + (target - site - 5).to_bytes(4, "little", signed=True) + NOPS[length - 5]
 
 
 def thin_grass(executable: Path, density: Fraction) -> int:

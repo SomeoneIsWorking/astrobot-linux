@@ -21,6 +21,10 @@ PF_X = 1
 PF_W = 2
 DATA_ALIGN = 64
 CODE_ALIGN = 16
+JMP_REL32 = 0xE9
+# Multi-byte NOPs (Intel SDM), by length, to pad a hook jump to the instructions it replaces.
+NOPS = {0: b"", 1: bytes.fromhex("90"), 2: bytes.fromhex("6690"), 3: bytes.fromhex("0f1f00"),
+        4: bytes.fromhex("0f1f4000"), 5: bytes.fromhex("0f1f440000"), 6: bytes.fromhex("660f1f440000")}
 
 
 def symbols(pattern: re.Pattern[str], path: Path = SYMBOLS) -> list[tuple[int, re.Match[str]]]:
@@ -35,6 +39,11 @@ def symbols(pattern: re.Pattern[str], path: Path = SYMBOLS) -> list[tuple[int, r
 
 def symbol(name: str, path: Path = SYMBOLS) -> int:
     return symbols(re.compile(re.escape(name)), path)[0][0]
+
+
+def jump(site: int, target: int, length: int) -> bytes:
+    """`jmp target` at `site`, padded with a NOP to `length` bytes, the instructions it replaces."""
+    return bytes((JMP_REL32,)) + (target - site - 5).to_bytes(4, "little", signed=True) + NOPS[length - 5]
 
 
 def program_headers(file: BinaryIO) -> list[tuple[int, tuple[int, ...]]]:
