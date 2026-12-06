@@ -329,3 +329,23 @@ resets from 02:13, so these batches are invalid by issue 0011's rule; the bench 
 
 Not removable as they stand: `MaybeFlushIdleGpu`'s timeline query (time-limited, and it decides
 the idle submit), `UploadShaderData`'s dedup copy (the alternative reads the stream ring back).
+
+### DrawRun reuse on the replay and in play (2026-12-06)
+
+Coordinator: "A play log showed 'DrawRun 10s (on): 12771 draws, 7864 eligible, 0 key matches, 0
+continued' — the cross-frame recall exists and never hits. Find out why on the bench".
+
+It does hit. Lines with 0 key matches are each session's first two 10-s windows (loading, about
+14k draws); in play the same session (`scratch/runs/20261205-210242-session`) prints 1.54 M draws,
+1.45 M eligible, 1.10 M key matches, 1.18 M continued (76%) per 10 s. The replay of aerial-4 with
+`KYTY_DRAW_RUN_KEY_DIAG=1`: 74% continued, 4.3 k of 5.8 k recall matches recalled, 7.4 k pipeline
+swaps per 2 s. Recall is not cross-frame: it continues an earlier record of the same command
+buffer, tick and rendering instance (drawRun.h); `XFrameReuse` is the cross-frame store for
+texture sets, off since its 2026-10-07 A/B (-1.0% fps).
+
+So binding preparation is already skipped for the structure of three draws in four; the ~14 k
+instructions per draw left in `PrepareGraphicsBindings` are the per-draw data every draw,
+continued or not, resolves: V# buffers (`RebindBuffers`, `ObtainBuffer`), shader-data and
+flattened-SRT uploads, BDA. Of the key differences, vertex program alone (7.5 k per 2 s) and pixel
+T# words alone (5.8 k, 5.5 k of them with the same pipeline) are the largest; draws whose key
+differs but whose pipeline and structure are the same are 2%.
