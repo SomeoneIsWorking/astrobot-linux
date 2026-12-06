@@ -222,3 +222,17 @@ Design: "restart from the save" means the game comes back in the level the playe
 last checkpoint, without the player navigating menus. `play` records the level the player is in
 (the game log's level loads) and a restart for the player passes through the title's Continue and
 the game's own level start (`StartLevel`, decomp) into that level. Not built yet.
+
+## Requests (2026-12-06, Fedora)
+
+> I'm switching to XBOX controller so Gyro is going away also, switching because this controller's
+> left stick doesn't go all the way to the right, can you tone down the vibration on xbox controller?
+> it's a bit too heavy
+
+> If you launch using painted-wall the next time, stick calibration should be possible but I
+> realized, painted-wall doesn't have vibration strength so maybe we can add it
+
+`play --vibration PERCENT` (default 50) sets `APS5_PAD_VIBRATION_PERCENT`, which our libScePad
+applies to the game's rumble and audio-haptic rumble before the host pad gets it. Painted Wall
+launches the game through `play`, so it gets the default too; a vibration strength setting in
+Painted Wall itself belongs to the painted-wall project.
