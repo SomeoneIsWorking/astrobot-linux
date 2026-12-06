@@ -15,7 +15,10 @@ Profile-guided optimization:
 Worktrees of the fork (agents' branches): --source <worktree> builds it into its own build dir
 (default build/<worktree name>-build, plain release without PGO so two branches compare alike),
 --target picks other targets (e.g. test programs). --sanitize thread builds a worktree with
-ThreadSanitizer into build/<worktree name>-tsan-build (CP bench and test programs). Every build holds
+ThreadSanitizer into build/<worktree name>-tsan-build (CP bench and test programs). --diagnostics
+builds a worktree with the command processor's per-draw diagnostics compiled in
+(KYTY_CP_DIAGNOSTICS, e.g. KYTY_CP_COMMIT_STATS=steps-instr) into build/<worktree name>-diag-build;
+every other build leaves them out, as the product does. Every build holds
 build/.build.lock, so builds from several agents run one at a time instead of exhausting this
 machine's memory.
 
@@ -234,6 +237,9 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--sanitize", choices=("thread",),
                         help="worktree builds: build with ThreadSanitizer into build/<worktree name>-tsan-build "
                         "(the CP bench's kyty_cp_replay and test programs; the runtime is linked shared)")
+    parser.add_argument("--diagnostics", action="store_true",
+                        help="worktree builds: compile in the CP per-draw diagnostics (KYTY_CP_DIAGNOSTICS) "
+                        "into build/<worktree name>-diag-build")
     parser.add_argument("--on", choices=("pc", "ally"), default="pc",
                         help="where to compile (default: this PC; ally: worktree and plain builds, see above)")
     args = parser.parse_args(argv)
@@ -260,6 +266,11 @@ def main(argv: list[str]) -> int:
         link = f"{flags} -Wl,-rpath,{runtime}"
         options = [*plain, f"-DCMAKE_C_FLAGS={flags}", f"-DCMAKE_CXX_FLAGS={flags}",
                    f"-DCMAKE_EXE_LINKER_FLAGS={link}", f"-DCMAKE_SHARED_LINKER_FLAGS={link}"]
+    elif args.diagnostics:
+        if not worktree:
+            raise SystemExit("--diagnostics builds worktrees only (--source <worktree>)")
+        directory = args.build_dir or REPO / "build" / f"{source.name}-diag-build"
+        options = [*plain, "-DKYTY_CP_DIAGNOSTICS=ON"]
     elif worktree or args.build_dir:
         directory = args.build_dir or REPO / "build" / f"{source.name}-build"
         options = plain
@@ -271,7 +282,7 @@ def main(argv: list[str]) -> int:
     else:
         directory, options = BUILD, plain
     if args.on == "ally":
-        if args.instrumented or (options is not plain and not args.sanitize):
+        if args.instrumented or (options is not plain and not args.sanitize and not args.diagnostics):
             raise SystemExit("--on ally builds worktrees and plain builds only (no PGO or instrumented builds)")
         print(build_on_ally(source, directory.resolve(), options, min(args.jobs or 6, 6), targets,
                             args.sanitize))

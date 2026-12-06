@@ -1200,3 +1200,34 @@ Fable decoded aerial-4's events once.
 5. Item 2 stays parked; (a) may subsume it.
 6. Then (a): a staged plan against these numbers (prefix adoption from the start, per-unit slots,
    the second G-buffer DCB as the first unit, shadows after), for the user to decide.
+
+### The CP frame outside commits, in level (2026-12-06, fork 0566624b)
+
+One PC run on the Aerial Garden route (`level-measure.json`) with `KYTY_CP_GAP_STATS=1`
+(`tools/measure.py --keep-game-log`, scratch/measure/cpgap): 31.0 fps, 165.4 M CP instructions per
+present. The three in-level 10 s windows, in ms per frame:
+
+| window | wall | commit | gap |
+|---|---|---|---|
+| 1 | 36.07 | 26.10 | 9.97 |
+| 2 | 35.37 | 25.61 | 9.77 |
+| 3 | 31.71 | 22.70 | 9.01 |
+
+The gap, by exclusive time (window 1, then windows 2 and 3):
+
+| part | ms/frame | per frame | what it is |
+|---|---|---|---|
+| head waits (deep, start, shallow) | 2.96 (2.55, 2.40) | | the CP waits for the DrawPrep worker that holds the head |
+| compute dispatches | 1.69 (1.65, 1.60) | ~520 | rebind 0.73, emit 0.33, other 0.27, bind 0.26, program 0.06, pipeline 0.03; serial, not prepared by the workers |
+| program lookup (nested) | 0.61 (0.57, 0.56) | ~270 | SRT materialization 0.37, prepare 0.15, key 0.06, permutation 0.02 |
+| protection calls | 0.95 (1.17, 0.93) | 24-31 | about 35 us per mprotect call on the CP thread |
+| draw ops outside the commit | 0.84 (0.81, 0.73) | ~5,500 | slot bookkeeping, about 0.15 us per draw |
+| resolver loop | 0.80 (0.78, 0.74) | | the op loop's own time between ops, about 0.1 us per op |
+| service commands | 0.58 (0.74, 0.53) | ~610 | mapping changes, readbacks, deferred labels |
+| EOP, WRITE_DATA, waits, DMA, event writes, flip | 0.81 (0.79, 0.80) | | |
+| the rest | 0.73 (0.77, 0.67) | | starved 0.2, head self 0.14, slices 0.1, flushes 0.08, faults 0.06, GC 0.06 |
+
+The gap without head waits is 6.6-7.2 ms: the 7.5 ms that `compare.txt` left unexplained. It is
+not one thing. The largest parts are the compute dispatches with their program lookups (about
+2.2-2.3 ms, a quarter of the CP's per-call cost per dispatch, at about 4.3 us each, like a draw), and
+the mprotect calls (about 1 ms).

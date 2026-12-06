@@ -15,8 +15,9 @@ what it found. The window is shown unless --hidden.
 
 Outputs, under scratch/measure/<batch>/: each run's route output (<label>.json) and its first
 picture (<label>.png) and every picture the route takes (<label>-<screenshot>-<frame>.png), with
-`-- --gpu-time MODE` its measure window's GPU time (<label>-gpu.json, tools/gpu_time.py), and removes
-the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
+`-- --gpu-time MODE` its measure window's GPU time (<label>-gpu.json, tools/gpu_time.py), with
+--keep-game-log the game's log (<label>-game.log: the renderer's periodic lines, such as
+KYTY_CP_GAP_STATS), and removes the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
 repeats; a difference between arms inside the larger spread is not a result.
 
   uv run --frozen python tools/measure.py --batch mods --repeat 2 \\
@@ -216,6 +217,8 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     for path in result["gpu"]:
         subprocess.run(["scp", "-q", f"{HOST}:{path}", str(out / f"{label}-gpu.json")])
     if run := re.search(r"^run folder (/\S+-session)$", remote, re.M):
+        if args.keep_game_log:
+            subprocess.run(["scp", "-q", f"{HOST}:{run[1]}/game.log", str(out / f"{label}-game.log")])
         ssh("rm", "-rf", "--", run[1], check=True)
     result["ring_timeouts"] = int(hangs[1]) if hangs else None
     if game:
@@ -252,6 +255,8 @@ def run_pc(lock_fd: int, label: str, args, serve_args: list[str], out: Path) -> 
     for path in result["gpu"]:
         shutil.copyfile(path, out / f"{label}-gpu.json")
     if run := re.search(r"^session ended: (/\S+-session) ", serve_log.read_text(), re.M):
+        if args.keep_game_log and (Path(run[1]) / "game.log").is_file():
+            shutil.copyfile(Path(run[1]) / "game.log", out / f"{label}-game.log")
         shutil.rmtree(run[1])
     if serve.returncode and not result["error"] and result["fps"] is None:
         result["error"] = f"serve exited {serve.returncode}: see {serve_log}"
@@ -308,6 +313,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--tdp", type=int, default=30, choices=[0, *range(5, 31)], metavar="WATTS",
                         help="Ally only: TDP for each run, 5-30 W, 0 to leave it (default: 30, the user's choice)")
     parser.add_argument("--hidden", action="store_true", help="keep the game's window unmapped")
+    parser.add_argument("--keep-game-log", action="store_true",
+                        help="copy each run's game.log to <label>-game.log before its session folder goes")
     parser.add_argument("--save", default="level-20261205",
                         help="save snapshot to start from (env-assets/saves; default: level-20261205, a profile past "
                         "the intro videos, which a fresh profile plays and this install cannot decode)")
