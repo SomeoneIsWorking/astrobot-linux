@@ -1,7 +1,7 @@
 ---
 id: 0014
 title: Frog-glove punch on L2/R2 does not fire
-status: open
+status: closed
 created: 2026-12-06
 ---
 
@@ -40,3 +40,9 @@ and a shot during the press shows the glove extending.
 Not yet shown in the game: the Ally was busy with another agent's back-to-back measurement runs
 (the probe allows one game at a time), so the check above has not run. `guest_pad` passes (Ally,
 2026-12-06).
+
+## Verified (2026-12-06, Fedora)
+
+AnyPS5 d30dd3a2b2 built on the PC and the game restarted with it; the user:
+
+> I can confirm it works now

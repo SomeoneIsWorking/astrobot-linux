@@ -209,3 +209,16 @@ vertex shaders in the recompiler):
 Shader translation may trade exactness for speed (precision relaxed where the guest does not need
 it, cheaper equivalent math) as long as the same-spot picture shows no difference a player would
 notice; a visible change needs the user's say.
+
+## Instruction (2026-12-06, Fedora)
+
+After a restart to install the glove-punch fix left the player at the world map instead of the
+level they were in:
+
+> Okay, you didn't drop us back to where we were but I got back there and I can confirm it works
+> now, next time when I ask you to restart from the save, please restart from the save directly
+
+Design: "restart from the save" means the game comes back in the level the player was in, from its
+last checkpoint, without the player navigating menus. `play` records the level the player is in
+(the game log's level loads) and a restart for the player passes through the title's Continue and
+the game's own level start (`StartLevel`, decomp) into that level. Not built yet.
