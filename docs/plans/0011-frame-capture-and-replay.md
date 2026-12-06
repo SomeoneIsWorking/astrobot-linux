@@ -349,3 +349,29 @@ continued or not, resolves: V# buffers (`RebindBuffers`, `ObtainBuffer`), shader
 flattened-SRT uploads, BDA. Of the key differences, vertex program alone (7.5 k per 2 s) and pixel
 T# words alone (5.8 k, 5.5 k of them with the same pipeline) are the largest; draws whose key
 differs but whose pipeline and structure are the same are 2%.
+
+### Do a draw's per-draw inputs repeat frame to frame? (2026-12-06)
+
+Coordinator: "per draw, do the V# buffer ranges and shader-data/flattened-SRT contents repeat frame
+to frame ... If the repeat fraction is low, stop and report numbers instead of building."
+
+Measured on one replay of aerial-4 with throwaway instrumentation in `RebindBuffers` (not kept): a
+call is identified by its program and its ordinal among that program's calls in the frame (under
+1% of calls had no counterpart in the previous frame); frames 9-29, about 9,100 calls (both
+stages) and 47,900 V# bindings per frame.
+
+- Every input of the call equal to the previous frame's (V# address and size of every binding, the
+  user-data words of the shader data, the flattened SRT bytes): 0.6% of calls, 2.6% of
+  `RebindBuffers` cycles. The flattened SRT alone repeats in 38% of calls, the shader data's
+  user-data words in 0.6%.
+- Per V# binding: 14.5% have the previous frame's address and size, 1.4% the one of two frames
+  back, 23.6% of three frames back (from 3% to 35% frame to frame), 55% keep their size at a new
+  address and 5.5% change size. Calls whose every binding was seen in one of the last three frames:
+  2.3% (8.2% of cycles).
+- A binding that moved resolves to the same host buffer as the previous frame's in 14% of cases,
+  so passing the movement as a dynamic offset of an unchanged descriptor fits few of them.
+
+Verdict: the per-draw inputs are per-frame allocations of the game (new addresses each frame,
+written by the CPU in that frame, so they need their synchronization and lookup anyway); a memo of
+resolved bindings would hit about 1% of calls and a source-keyed dynamic-offset scheme about 14% of
+moved bindings. Not built.
