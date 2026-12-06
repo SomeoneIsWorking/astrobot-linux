@@ -24,8 +24,8 @@ machine's memory.
 
 Second machine (--on ally, worktree and plain builds only): the source is synced to the Ally and
 built there in a podman container with the same toolchain (tools/kyty-build.Containerfile, image
-localhost/kyty-build:f45) with at most 6 jobs and no lock (the projects sharing the Ally agree their
-share by message); the built kyty_gpu.so (or each --target) is copied back into the local build
+localhost/kyty-build:f45) with at most 6 jobs, holding the Ally's heavy-job lock (~/agents/.heavy.lock,
+which game runs hold too): it refuses, saying why, while a game or another heavy job runs there; the built kyty_gpu.so (or each --target) is copied back into the local build
 directory, with a --sanitize build's runtime (libclang_rt.*.so) beside it: the binaries' $ORIGIN
 run path finds it there on the Ally, which has no Clang. Both machines run Fedora 45 (glibc 2.44), so the result runs on either.
 
@@ -156,9 +156,22 @@ ALLY_IMAGE = "localhost/kyty-build:f45"
 ALLY_BUILDS = "agents/astrobot/builds"
 # Runs under bash on the Ally: $1 build root (relative to home), $2 command line inside the container,
 # $3 the build tree's folder under the root (one per local build directory, as here).
+# The build holds the heavy-job lock game runs take (measure.py), so a compile never overlaps a game
+# run: both together exhausted the Ally's memory and froze it (2026-12-06 17:45, issue 0010).
 ALLY_SCRIPT = r'''
 set -eu
 root=$HOME/$1
+exec 9>"$HOME/agents/.heavy.lock"
+if ! flock -n 9; then
+  echo "the Ally's heavy-job lock is held (a game run or another heavy job); not building now:" >&2
+  pgrep -af 'AstroBot|RunHybrid|podman run|cmake --build' | grep -v pgrep | cut -c1-160 >&2 || true
+  exit 75
+fi
+if pgrep -f 'AstroBot-NonRT|RunHybrid/' > /dev/null; then
+  echo "a game runs on the Ally outside the heavy-job lock; not building now:" >&2
+  pgrep -af 'AstroBot-NonRT|RunHybrid/' | cut -c1-160 >&2
+  exit 75
+fi
 mkdir -p "$root/$3" "$root/dxc"
 podman run --rm --userns=keep-id -v "$root/src:/src:z" -v "$root/$3:/build:z" -v "$root/dxc:/dxc:z" -w /build \
   ''' + ALLY_IMAGE + r''' bash -c "$2"
@@ -184,8 +197,11 @@ def build_on_ally(source: Path, directory: Path, options: list[str], jobs: int, 
     if sanitize:
         steps.append(f'cp "$(clang++ -print-file-name={runtime})" /build/')
     inside = " && ".join(steps)
-    subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside, directory.name])], input=ALLY_SCRIPT, text=True,
-                   check=True)
+    built = subprocess.run(["ssh", ALLY, shlex.join(["bash", "-s", "--", root, inside, directory.name])],
+                           input=ALLY_SCRIPT, text=True, check=False)
+    if built.returncode == 75:
+        raise SystemExit("refused: a game or heavy job runs on the Ally (reason above); build when it ends")
+    built.check_returncode()
     directory.mkdir(parents=True, exist_ok=True)
     # The renderer target builds a module; the others (test programs, the CP bench) executables.
     outputs = [f"{name}.so" if name == "kyty_gpu" else name for name in targets]

@@ -69,6 +69,13 @@ need, also I can't control the game on Ally, maybe not an issue"
   headless gamescope (paintedwall) is always running there (kwin restarted 16:59 and 17:00). Game
   mode is now the absence of `kwin_wayland`.
 
+- 11 (2026-12-06): the Ally froze for about 16 minutes (17:45-18:01; ping answered, ssh timed out in
+  the banner exchange). An agent started a 6-job renderer compile (`kyty_build.py --on ally`) while
+  its measure run had the game in Aerial Garden; the two exhausted the Ally's 11.6 GB, and at
+  18:01:29 the OOM killer killed the game (`Out of memory: Killed process ... (AstroBot-NonRT-)`). No
+  ring timeout was logged. `kyty_build.py --on ally` now holds the Ally's heavy-job lock that game
+  runs hold, and refuses, printing the processes, while the lock is held or a game runs.
+
 The user, 2026-12-05 (Fedora): "Too much time going into measurement". Work iterates on the CP
 bench (`shader_recompiler_compute_tests --cp-recorder-bench`, seconds, exact instructions per draw)
 and code reading; the game is run once to confirm a finished change, not per step.

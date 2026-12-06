@@ -133,9 +133,7 @@ The failing submit's args differ in every recorded loss (DispatchDirect 4096,1,1
 DrawIndex and DispatchDirect at 22:31; EopWrite, EopOnlyFlip and EopWriteBack at 03:04). They are the
 first submits to see the loss, not the work that hung, so they share no op.
 
-### Ally frozen during a run, 2026-12-06 17:45
+### Ally frozen during a run, 2026-12-06 17:45: not a GPU hang
 
-At 17:44 a measure run (Aerial Garden, FG on, fork e806e4f2 plain build) and a 6-job renderer
-compile (`kyty_build.py --on ally`) ran on the Ally at once; the Ally stopped answering ssh at about
-17:45 (ping still answered). Not yet known whether this was memory exhaustion from the overlap or a
-GPU hang: the Ally's `journalctl -k -b -1` after its reboot decides it.
+Memory exhaustion, filed in issue 0010 (11): the Ally's kernel log has no ring timeout; the OOM
+killer killed the game at 18:01:29.
