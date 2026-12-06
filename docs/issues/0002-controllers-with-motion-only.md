@@ -167,3 +167,19 @@ Static, from the executable: the word at player input +0xac is a pad button mask
   full-input path.
 
 A blower blowing on its own in the running game is still not observed.
+
+## Report (2026-12-06, Fedora, Xbox controller)
+
+> Game's main menu is sending constant heavy vibration to my xbox controller
+
+> heavy vibration again
+
+Traced at the title with `APS5_PAD_TRACE=1` (its `[pad]` line now carries the output): `rumble 0/0
+audio 255/255 triggers mode 3/3 fallback 128/128`. The game's DualSense haptics audio held the
+audio-driven rumble at full. Asked how haptics should feel on a rumble pad: "weaker or no haptic but
+I'm not sure". Our libScePad (`PadRumbleEnvelope`) now drives the motors from changes in the haptic
+level at half strength, so a steady hum fades within about a second (trace after: `audio 0/0`).
+Resistance trigger effects (modes 1, 2, 4, 5) no longer fall back to trigger rumble; vibration
+effects (3, 6) still do. The first two attempts were never loaded: `anyps5_build.py libScePad`
+links only the unpatched library, and `play` overlays the NID-patched one, which the default build
+makes.
