@@ -405,3 +405,307 @@ list once per binding (about 20% of its own instructions); fork 4799e848 walks i
 bindings. 33.82 k -> 33.63 k instr/draw (ranges 33.76-33.88 k vs 33.55-33.74 k, three runs
 each), digest `3f6b09863474f605` unchanged. No game batch: 0.6% is inside the game's
 CP-instruction spread (0.5-1.8%) and the PC boot still has the 02:13 and 03:04 ring resets.
+
+## Resolver restructure: draws resolved on the DrawPrep workers (design, 2026-12-06, not built)
+
+The user (2026-12-06, relayed by the coordinator): "I don't think you are actually doing real dev
+work, it feels like you are just tweaking knobs." Coordinator: "design a resolver restructure that
+removes the single-thread bound, in plan 0011 (new section), concretely against the code ...
+Report the design for review before building."
+
+Fork paths are shortened: `r/` is `src/graphics/host_gpu/renderer/`, `hg/` is `src/graphics/host_gpu/`.
+
+### Where the resolver's instructions go, per pass
+
+Replay of aerial-4 with throwaway pass trampolines around `DrawPrep::Engine::Commit` (worktree at
+fork d21204bb, not kept; the trampolines and `CpGaps::Tsc` add about 1 k per draw). Inclusive
+instructions per draw; draws per replay from the `CpPass` lines: G-buffer (5 colour targets)
+2,434, shadow (depth-only 2048²) 1,599, prepass (depth-only 1920x1080) 411, forward (one colour
+target, format 97) 320, other 271.
+
+| function | all draws | G-buffer | shadow | forward | prepass |
+|---|---|---|---|---|---|
+| draw commit (`CommitBody`) | 31.0 k | 40.1 k | 15.2 k | 50.9 k | 22.2 k |
+| `ExecutePreparedDraw` | 25.9 k | 34.2 k | 11.0 k | 43.6 k | 17.4 k |
+| `PrepareGraphicsBindings` | 11.3 k | 14.9 k | 3.3 k | 20.8 k | 7.0 k |
+| `RebindBuffers` | 7.3 k | 10.1 k | 2.5 k | 10.7 k | 4.8 k |
+| `ObtainBuffer` (memo, lean miss, full miss) | 5.1 k | 6.5 k | 2.8 k | 6.1 k | 4.0 k |
+| `ObtainBufferNow` (full misses: stream copies, creation) | 1.6 k | 1.9 k | 1.0 k | 1.3 k | 1.2 k |
+| `CommitBindings` | 4.2 k | 5.6 k | 2.1 k | 6.5 k | 2.6 k |
+| `PrepareBindings` | 2.4 k | 3.0 k | 0.4 k | 4.3 k | 0.8 k |
+| `PrepareDrawRenderState` | 2.3 k | 2.4 k | 1.6 k | 3.7 k | 1.8 k |
+| `RebindImages` | 1.9 k | 2.6 k | 0.03 k | 2.4 k | 0.4 k |
+| `FindBuffers` | 1.5 k | 1.7 k | 0.7 k | 2.7 k | 1.5 k |
+| `AcquireVertexBuffersInto` + `PrepareIndexBuffer` | 2.1 k | 2.6 k | 2.0 k | 2.3 k | 2.3 k |
+| `PrepareBda` | 1.2 k | 0 | 0 | 4.4 k | 0 |
+| `AcquireRenderTargets` | 0.9 k | 0.6 k | 0.07 k | 3.3 k | 0.5 k |
+| `DrawRunRecordDraw` + `DrawRunTargets` | 1.4 k | 2.1 k | 0.3 k | 1.8 k | 0.6 k |
+| encoder `Open`/`Close` | 1.1 k | 1.2 k | 0.9 k | 1.4 k | 0.9 k |
+| memmove (uploads, descriptor copies) | 2.4 k | 3.0 k | 0.7 k | 2.0 k | 1.4 k |
+
+G-buffer and forward draws are binding work. Shadow draws are mostly fixed cost: state,
+vertex and index lookups, encoding and the commit's own code. No pass has a large redundant
+cost of its own. The cost is the same per-draw resolution in every pass, so the lever is
+where that resolution runs.
+
+### What must stay in guest order and what is per-draw computation
+
+The resolver (GPU thread) runs, for each draw, in `ExecutePreparedDraw` (r/renderDraw.cpp):
+`PrepareBindings`, then `PrepareGraphicsBindings` (`FindBuffers`, `PrepareBda`, `RebindImages`,
+`RebindBuffers` → `NativeStorageBuffer` → `ObtainBuffer`, `UploadShaderData`), then
+`AcquireRenderTargets`, `PrepareDrawRenderState`, `CommitBindings` and the draw packet.
+
+**In guest order, on the command processor (CP):**
+
+- **CPU-dirty state.** The decision to upload, and clearing the bit. Only the GPU thread clears
+  CPU-dirty bits (hg/memoryTracker.h `QueryDirtyRelaxed`). This covers stream copies of
+  CPU-written ranges (the full misses, about 1.4 per draw), hot-page settles and BDA
+  synchronization (`PrepareBda`, forward draws only).
+- **GPU-written state.** Marking a storage binding's written ranges (`ResolveWrittenRanges`,
+  write ticks, `BufferDirtyAdd`) and render-target and image GPU ownership. Each of these appends
+  to the coherence log (hg/coherenceLog.h).
+- **Structure changes.** `CreateBuffer`, `ResolveOverlaps`, joins and retirements (the
+  `std::map` `m_buffers`, `UnregisterEpoch`); image creation and registration
+  (`InitializeImage`, `DetileToImage`, `TryAsyncFullUpload`).
+- **Image layouts and barriers.** `Image::RecordedTransitions`, the upload barrier batch
+  (`BufferCache::UploadBatch`), attachment transitions and the rendering instance
+  (`AcquireRenderTargets`, `BeginRendering`/`EndRendering`).
+- **Per-recording shadows.** The push-descriptor shadow (`CommandBuffer::PushDescriptors`), the
+  `DynamicState` shadow, and the `DrawRun` records and continuation.
+- **Tick-keyed allocation.** Stream-buffer space for shader data and its dedup (keyed by
+  `CurrentTick`), and the upload DMA.
+- **Per-op housekeeping.** `TextureCache::TouchImage` (LRU ticks), `MaybeFlushIdleGpu`, and the
+  guest-visible ops (labels, `WRITE_DATA`, queries, flips).
+
+**Per-draw computation:** a pure function of the draw's snapshot and preparation, plus reads of
+cache state that the CP can re-check cheaply.
+
+- **Buffer lookups.** The hit path is `BufferCache::FindBuffer`: one `m_page_table.Find`, the
+  `m_slot_buffers` record and `IsInBounds`. Read-binding memo hits, and the lean-miss
+  `QueryCpuDirtyRelaxed` page test as a hint.
+- **Image lookups.** `TextureCache::FindTexture` hits and `Image::FindView` on existing views.
+- **Vertex and index buffers** (`AcquireVertexBuffersInto`, `PrepareIndexBuffer`).
+- **Shader data.** Packing `shader_data` and the memory offsets (`RebindBuffers`'
+  `pack_memory_offset`), mip-statistics fields, and the flattened SRT copy.
+- **Descriptor contents.** `vk::DescriptorBufferInfo` and `DescriptorImageInfo` for every binding
+  (`CommitBindings` up to the shadow compare).
+- **Dynamic state and draw arguments.** Their values (`PrepareDrawRenderState` up to the shadow).
+- **Encoding.** The packets themselves (`CommandStream::Encoder::Open`/`Close`, `PutDescriptorWrites`).
+
+This group is about 19-20 k of the 33.6 k instructions per draw on aerial-4 (59%):
+
+| work | k instructions per draw |
+|---|---|
+| `PrepareBindings` | 2.4 |
+| `FindBuffers` | 1.5 |
+| `RebindBuffers` without the full misses | 5.7 |
+| `RebindImages` without image creation | 1.0 |
+| `CommitBindings` without the shadow | 3.7 |
+| `PrepareDrawRenderState` without the shadow | 1.8 |
+| vertex and index buffers | 2.1 |
+| encoding | about 1 |
+
+The per-pass shares are G-buffer 60%, forward 59% and shadow 47%.
+
+### How the workers do it: speculative resolution in the DrawPrep slot
+
+This is the existing model, one step further. Today a DrawPrep worker
+(`DrawPrep::Engine::Workers`, r/drawPrep/drawPrep.h) prepares programs, SRT and the binding plan
+(r/drawPrep/bindingPlan.h). The plan is certified at commit by `Validate`, through
+`CertificateHolds` (the read set, the coherence-log interval since `coherence_generation`,
+`VirtualRangesGeneration`, `PipelineGeneration`). The bindingPlan.h contract forbids workers from
+calling into the caches. This design replaces that rule with the following: a worker may *read*
+the caches through a snapshot view, never write them. Its writes become an action list that the
+CP applies.
+
+The worker extends `PreparedDraw` with a `Resolution`:
+
+- **Journal.** What the resolution branched on:
+  - its guest ranges: every looked-up binding and vertex/index range, and the image ranges;
+  - the coherence generation it read before its first cache read;
+  - the structure-log position (below);
+  - the tracker's `FaultMutationEpoch`;
+  - the hot pages it treated as dirty.
+- **Actions.** The CP-only side effects, in the order the serial code would take them:
+  - "upload range R into buffer B if still CPU-dirty";
+  - "mark written ranges W of binding i" (with the shader-write retick);
+  - "touch image I";
+  - "transition image I to layout L";
+  - "shader-data block k needs stream space".
+
+  A draw that would create a buffer or image, join buffers or take any path the worker cannot
+  express carries a `Serial` action. The whole draw then runs today's code on the CP, as a slot
+  without a plan does now.
+- **Fragment.** The draw's packets encoded into a per-slot byte buffer in the
+  `CommandStream` format: push descriptors, bind vertex and index buffers, dynamic state, and the
+  draw. The few words only the CP knows are relocations: stream-buffer offsets of the shader
+  data, the push-descriptor shadow decision, and the sequence and hash fields `Close` writes.
+
+At commit the CP, in `Engine::Commit` on the existing path, does the following:
+
+1. It validates the journal:
+   - `Coherence::g_log.Check(gen, Generation(), ranges)`, which `CertificateHolds` already does
+     for the read set;
+   - the structure log over the same ranges;
+   - `FaultMutationEpoch` unchanged, or else the epoch's dirtied-range log
+     (`TakeDirtiedRanges`, `KYTY_BDA_DIRTY_LOG`) does not meet the draw's clean ranges.
+
+   A failure means today's serial code runs for this draw: exact by construction, as it is now
+   for a failed certificate.
+2. It applies the actions with today's functions, so each decision is still taken by the one owner
+   in guest order. An upload action re-runs the exact CPU-dirty test only for the ranges the
+   worker saw dirty, and becomes a no-op if an earlier commit uploaded them.
+3. It appends the fragment. The push-descriptor and dynamic-state shadows are compared against
+   the fragment's payloads (a compare, not a rebuild). The fragment goes into the ring as one
+   reserved block (`Ring::Reserve` plus memcpy, about 0.3 k for 300-600 bytes) or as a reference
+   packet that the recorder reads in place, retired when the recorder passes it.
+
+The cache structures the workers read, and what each needs:
+
+| structure | today | for concurrent reads |
+|---|---|---|
+| `m_slot_buffers` (`Common::SlotVector<Buffer>`, common/slotVector.h) | dense records in fixed 1024-entry chunks under a preallocated chunk table: addresses never move | make `DenseRecord::state` atomic (release on insert/erase); defer destruction of erased `Buffer`s until no worker resolves a slot older than the erase (the window position is the epoch: a slot at position p started after every commit before p) |
+| `m_page_table` (`MultiLevelPageTable`, r/cache/multiLevelPageTable.h) | fixed first level, buckets allocated once and never freed | publish the bucket pointer with release and read with acquire; entries (8-byte `BufferId`) as relaxed atomics |
+| `Buffer` fields a lookup reads (`CpuAddress`, `Size`, the Vulkan handle, `IsInBounds`) | immutable after creation (joins make new buffers) | none; mutable fields (stream score, touched ticks) are not read by workers |
+| `m_buffers` (`std::map`) | read by `ResolveOverlaps`, `IsRegionRegistered`, only on miss and overlap paths | not read by workers: any path that needs it is a `Serial` action |
+| `m_binding_memo`, `m_range_memo` | GPU-thread memos, epoch-checked | not shared: each worker keeps its own memo of the same layout (a hint; the journal certifies) |
+| tracker dirty bits | lock-free mirrors; other threads only set CPU-dirty and clear GPU-dirty bits | worker reads are hints, as `QueryDirtyRelaxed` documents for non-GPU threads; a page seen dirty stays dirty until the CP clears it, and a page seen clean is certified by the fault epoch or its range log |
+| `TextureCache` image map, `m_slot_images`, views | GPU thread | the same SlotVector change for `m_slot_images`; the address/format lookup under a seqlock-style structure generation; view creation as an action (`Serial` in the first stage) |
+| `StreamBuffer` (shader data) | ring keyed by the current tick | the CP hands each worker a chunk ahead (pre-reserve); the worker fills it; the chunk's tick is the highest commit tick that referenced it, so it is retired as the ring retires now. Dedup works within a chunk (today's dedup is within a tick) |
+| coherence log | ring of `{generation, range, source}`, checked by intervals | a new structure source (buffer create, join, retire; image create, register) in the same log, not a second log: one implementation of "did anything touching these ranges change since g" |
+
+Why this is not the 5% of the "(b) lookups on DrawPrep workers" estimate above: that variant
+moved only the lookups and left descriptor building, packing, render state and encoding on the CP,
+and validated each lookup separately (about 90 instructions, the price of a memo hit). Here the
+whole per-draw computation moves, and the CP validates once per draw, against an interval of a log
+that usually holds nothing touching the draw's ranges.
+
+### How it extends what exists instead of adding a path
+
+- DrawPrep stays the one place where draws are prepared ahead (`Publish`, the window,
+  `CommitPublished`/`CommitHead`); `Resolution` is a further stage of the same slot, made by the
+  same worker after `Prepare` and the plan, under the same `coherence_generation`.
+- `Validate`/`CertificateHolds` grows the journal checks; a failed check falls back exactly as a
+  failed certificate does today (serial `ExecutePreparedDraw`).
+- The binding plan's items are the inputs of the resolution (V# ranges, user dwords, samplers,
+  texture memo hashes, pipeline). The plan stops at "what to look up" and the resolution continues
+  to "what was found and what to encode".
+- The CP keeps the single-writer rule of CP-PARALLEL-COMMIT.md for every item in its list
+  (registers, caches, coherence, scheduler, per-recording shadows, guest-visible ordering). This is
+  the last design that document lists ("speculative decisions on the DrawPrep workers, certified
+  at commit"), widened from programs to bindings.
+- PARALLEL-RESOLVER.md (unit speculation with journals, write logs and image-layout stitching at
+  unit boundaries) is the same journal and write-log idea at a coarser grain. Per draw needs no
+  units, no lockstep-op splitting, no stitching (layouts stay with the CP in order) and no change to
+  the sequencer or op ring. Its stages 0-1 measurements (units and lockstep positions) are not
+  needed. Its ceiling argument (GPU 27 ms) is out of date: the `bound` batch measured GPU busy
+  19.6 ms per frame, starved 5.2 ms, and render scale 1/2 did not change the frame rate.
+
+### Expected gain
+
+- **CP work per draw.** About 33.6 k minus 19-20 k moved, plus 1.5-2.5 k added (journal check
+  about 0.3-1 k, action dispatch 0.5 k, fragment append 0.3 k, shadow compares 0.3 k). That is
+  about 15-17 k per draw, 2.0-2.2x the resolver's throughput on the bench when every draw is
+  adopted.
+- **In the game.** The resolver is busy about 29 ms per frame (5,000 draws at about 5.8 µs under
+  load, CP-PARALLEL-COMMIT.md), so it would drop to about 13-15 ms. The frame bound then moves to
+  the GPU (19.6 ms busy, about 50 fps on the PC) and the recorder close behind (replay at about 45%
+  of today's resolver busy time, about 13 ms). Parallel recorders, one tick each, are exact
+  (CP-PARALLEL-COMMIT.md) and become the next step once the recorder's `Ring::WaitPublished`
+  share nears zero.
+- **Worker cost.** About 19-20 k per draw times 5,000 draws, about 17 ms of CPU per frame at the
+  resolver's rate. Lookups on another core miss the caches the resolver keeps warm today, so
+  plan for 1.5x, about 25 ms, which three or four workers can absorb. The two hot workers of today
+  are not enough.
+- **The Ally** is GPU bound (issue 0005) and gains at most its idle gaps.
+
+### Risks
+
+- **Adoption rate.** Every commit between a worker's read and the draw's own commit can invalidate
+  it.
+  - Shadow and G-buffer draws write render targets, not buffers. Whether their image GPU-ownership
+    entries are logged per draw or only on a state change decides how many draws fail. Stage 0
+    counts this.
+  - A buffer creation logs its range, so it fails only the speculations that looked up that range,
+    not the window.
+  - Hot pages saturate `CpuMutationEpoch`, which is why the journal uses `FaultMutationEpoch` plus
+    the hot pages seen. The bench has no guest CPU writes during the replay, so the fault-epoch
+    path is exercised only in the game.
+- **Window depth.** The default `KYTY_DRAW_PREP_WINDOW` is 32 draws. Resolution adds per-slot
+  work, so the window may need to grow (up to the 1024 cap) to keep workers ahead. Each slot then
+  carries a fragment (about 0.5-1 KB) and a journal.
+- **Lifetime of what workers read.** Erased buffers and images must outlive every worker that can
+  still see them (the deferred free above). Missing one is a use-after-free that no digest catches.
+  TSan runs on the bench are part of every stage.
+- **Thread placement.** The resolver-offload attempt failed because workers inherited the CP's
+  reserved core (CP-PARALLEL-COMMIT.md, "Checking it"). Workers keep
+  `PlaceCurrentThread(ThreadRole::Host)`.
+- **Recorder.** At 2x resolver throughput the recorder may become the bound before the GPU does.
+
+### Test strategy
+
+The bench's op digest (`3f6b09863474f605`) folds what the command processors decode
+(`CommandProcessor::FoldOpDigest`: op kinds, payloads, register snapshots), not what the resolver
+produces. An unchanged digest proves the replay was fed the same work. It does not prove this
+restructure resolved it the same way. The gates are:
+
+1. **Op digest unchanged.** Same input.
+2. **Verify mode** (`KYTY_DRAW_PREP_RESOLVE_VERIFY=1`, following `KYTY_DRAW_PREP_BINDINGS_VERIFY`):
+   for every adopted draw the CP also runs the serial path into a scratch encoder and compares
+   per draw:
+   - the fragment's packets (relocations resolved), byte for byte;
+   - the action list, against the side effects the serial code took (uploads, written ranges,
+     touches, transitions).
+
+   The serial result is the one used. The gate is zero mismatches over the replay, with the
+   mismatch counters printed in `replay.json`.
+3. **A resolution digest.** A new per-draw fold over what the resolver decided, kept beside the
+   op digest:
+   - bound buffers as (guest range, offset, range);
+   - image identities and views;
+   - shader-data bytes;
+   - dynamic state and draw arguments.
+
+   It must be equal between `KYTY_DRAW_PREP_RESOLVE=0` and `=1`, and between runs. It is
+   deterministic where the recorded host stream is not (`06cd478599c94d0e`-style splits), because
+   it leaves out command-buffer splits and timing packets.
+4. **Instructions per draw** on the GPU thread (`frames.csv`, three replays per arm, against the
+   spread), plus the workers' instructions per draw from `--profile`.
+5. **One game batch** per stage that changes the CP's cost, plus a screenshot comparison at the
+   level-walk route's spots.
+
+### Staged commits, each provable on the bench
+
+0. **Counters only, no behaviour change.**
+   - Count per replay how often an in-window commit would invalidate a speculative resolution:
+     coherence entries per committed draw and their sources, buffer and image creations per draw,
+     fault-epoch changes.
+   - Count the draws whose resolution would need a `Serial` action.
+   - Proof: digest unchanged, instructions per draw within spread, and an adoption estimate
+     written here before stage 1.
+1. **Concurrent-read groundwork.**
+   - Atomic `SlotVector` dense states and the deferred free.
+   - Page-table publication.
+   - The structure source in the coherence log.
+   - Per-worker buffer memo.
+
+   No worker reads the caches yet. Proof: digest unchanged, instructions per draw within spread,
+   focused tests for `SlotVector` and `MultiLevelPageTable` concurrency, TSan replay clean.
+2. **Buffer bindings resolved by workers.** Worker-side `FindBuffers` and `RebindBuffers` read
+   paths, with journal and actions for read bindings only. Written bindings, BDA and misses stay
+   `Serial`; the CP still builds descriptors from the resolved values. Proof:
+   - verify mode with zero mismatches;
+   - resolution digest equal;
+   - instructions per draw down by the moved lookups (expected 4-6 k).
+3. **Shader data and descriptors.**
+   - Pre-reserved stream chunks.
+   - Worker packing of `shader_data` and the flattened SRT.
+   - `CommitBindings` payloads built by the worker.
+
+   Proof as for stage 2; expected a further 4-5 k.
+4. **Images, vertex and index buffers, dynamic state.** Expected a further 4-5 k.
+5. **Fragments.** Worker-encoded packets with relocations; the CP appends them. Expected a further
+   1-2 k, plus the shadow-compare change. Each stage's verify mode stays as a test mode.
+6. **Written bindings as actions.** Mark-written actions, so storage-writing draws are adopted
+   too. Then a game batch for the whole change, and parallel recorders if the recorder is the next
+   bound.
