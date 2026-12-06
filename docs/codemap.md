@@ -12,6 +12,7 @@
 - `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
 - `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
 - `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, `--no-grass-shadow`, the game's sun shadow settings capped and its grass caster passes left out in a session copy of the executable.
+- `astrobot_probe/game_options.py`: the game-side options `serve` and `play` share: mod switches and presets (`--preset performance`) parsed into one `GameOptions`, applied with the game fixes to the run root's executable.
 - `astrobot_probe/view_cull.py`: `serve --screen-cull-pixels`, the game's screen ratio cull of small model parts switched on in the camera views in a session copy of the executable.
 - `astrobot_probe/game_fixes.py`, `game_fixes.s`: corrections of the game's own code, always applied to the run root's executable by `serve` and `play`: the grass field sync (issue 0013).
 - `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.

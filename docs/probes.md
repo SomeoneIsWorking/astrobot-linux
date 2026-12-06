@@ -35,7 +35,11 @@ executable, from the decomp's `drs_size_*` symbols (`render_scale`). The tiled-l
 levels reads the scaled widths. The output stays 3840x2160.
 
 More mods patch the same copy, each from its decomp symbols, and each refuses an executable whose
-patched code is not the retail code:
+patched code is not the retail code. `game_options` owns them for `serve` and `play` alike: it
+parses the switches and presets into one set of options and applies them after the game fixes.
+`--preset performance` (serve and play; play takes presets only) is `--screen-cull-pixels 8
+--shadow-cull-pixels 16 --no-grass-shadow` (plan 0007); a switch given beside a preset replaces that
+setting.
 
 - `--lod-ratio-bias -0.05` and `--lod-level-bias 1` switch on the game's own LOD biases, which the
   retail game leaves off (`lod_bias`, decomp `docs/notes/lod.md`). The ratio bias is added to each
@@ -160,7 +164,8 @@ Painted Wall's entry and the Desktop shortcut (`tools/install_shortcut.py`) star
 (`env-assets/play-logs/<time>/root/`, removed when the game ends) holding copies of the executable,
 with the game fixes applied, and of our renderer; the root's `_sd_mem` and `_trophy` (and
 `_HangTrace` when the install has one) link to the install's, so the player's save is the one
-played. `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
+played. `--preset performance` applies that set of game mods (below; off by default, and the
+shortcut does not pass it). `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
 `env-assets/saves/NAME` instead.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …` (status, log, shot, memory, measure). SIGTERM, SIGINT or
@@ -320,3 +325,4 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 |---|---|
 | `routes/title.json` | the title, taking input |
 | `routes/crashsite.json` | new game (or slot 1 of a save), intro, the crash site's rock prompt |
+| `routes/level-walk.json` | `level-quick.json` (the measure default), then six pictures 20 pad reads apart while Astro walks forward (pop-in of distant parts) |

@@ -1,0 +1,19 @@
+[
+ {"wait_log": "StartLevel aerial_garden", "timeout_s": 300},
+ {"wait_log": "Level has started: underwater_aerial_garden", "timeout_s": 300},
+ {"wait_reads": 900},
+ {"measure": "level", "frames": 300},
+ {"screenshot": "quick-end"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-1"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-2"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-3"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-4"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-5"},
+ {"stick": [128, 0], "reads": 20},
+ {"screenshot": "walk-6"}
+]

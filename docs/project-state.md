@@ -36,8 +36,8 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
 3. GPU hangs (issue 0009): the 22:31 FG hang, 23:08 MODE1 reset and 03:04 device loss are open.
 4. Draw count is the PC's bound (plan 0007): `serve --screen-cull-pixels` turns on the game's own
    small-part cull in the camera views (8: +2.6 % fps, distant coins kept; 16: +5.8 %, distant coins
-   gone); a performance preset (screen cull 8, shadow cull 16, no grass shadow, optional grass 1/2:
-   +12.5 % measured with it) is ready to offer the user.
+   gone); `play --preset performance` (screen cull 8, shadow cull 16, no grass shadow: +6.5 % fps,
+   -17 % draws) is off by default until the user decides.
 5. The "RESCUE TIME" / "LET'S GO!" banner draws part of itself as a black box (seen in issue 0013's
    captures; not yet its own issue).
 

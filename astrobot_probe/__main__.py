@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, game_fixes, grass_density, lod_bias, memory, render_scale, shadows, view_cull
+from . import capture, game_options, grass_density, memory
 from . import config as game_config
 from . import game_lock, gpu_health
 from .game import GameRun, running_games
@@ -62,40 +62,8 @@ def add_serve(sub) -> None:
                      "implies --renderer ours")
     run.add_argument("--level", help="start this level through the game's own boot argument "
                      "(app0/args.txt `-lvl NAME`), e.g. underwater_aerial_garden")
-    run.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
-                     help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
-                     "1280x720), with its tiled-lighting grid and width ratio, in a session copy of the "
-                     "executable; the output stays 3840x2160")
-    run.add_argument("--lod-ratio-bias", type=lod_bias.parse_ratio_bias, metavar="NEGATIVE",
-                     help="turn on the game's LOD ratio bias with this value in a session copy of the "
-                     "executable: added to each model's whole-model screen ratio before its LOD thresholds "
-                     "(not to per-part LODs), e.g. -0.05; also lowers the running maximum ratio other code reads")
-    run.add_argument("--lod-level-bias", type=lod_bias.parse_level_bias, metavar="N",
-                     help="turn on the game's LOD level bias: N (1..3) coarser LOD levels, clamped to the "
-                     "coarsest, for the whole-model and per-part levels of one of the game's two model "
-                     "draw-list jobs")
-    run.add_argument("--shadow-map-size", type=shadows.parse_map_size, metavar="SIZE",
-                     help="cap the sun shadow map at SIZE (1024 or 1536, the game's own smaller textures) "
-                     "wherever the renderer reads the area's DirShadowMapSize, in a session copy of the executable")
-    run.add_argument("--shadow-cascades", type=shadows.parse_cascades, metavar="N",
-                     help="cap the sun shadow cascades at N (1 or 2, from the game's 3) where the renderer "
-                     "clamps the area's DirShadowCascadeCap; drops the farthest cascades' caster draws")
-    run.add_argument("--shadow-cull-pixels", type=shadows.parse_cull_pixels, metavar="N",
-                     help=f"set the game's ShadowRatioCullingPixelCount to N (1..{shadows.CULL_PIXELS_MAX}), "
-                     "replacing the area's value (0, off, by default): shadow casters smaller than about N "
-                     "shadow-map texels are culled")
-    run.add_argument("--no-grass-shadow", action="store_true",
-                     help="leave out the grass caster passes of every sun shadow cascade (OpaqueGrassShadow, "
-                     "TransparentGrassShadow) in a session copy of the executable: grass casts no sun shadow")
-    run.add_argument("--grass-density", type=grass_density.parse_density, metavar="FRACTION",
-                     help="draw this share of the grass objects, e.g. 1/2 or 2/3, in a session copy of the "
-                     "executable: every grass pass, shadows included, leaves out the same objects each frame; "
-                     "measure steps report grass items listed per present (1 counts without thinning)")
-    run.add_argument("--screen-cull-pixels", type=view_cull.parse_pixels, metavar="N",
-                     help=f"turn on the game's screen ratio cull in the camera views (main, depth prepass, "
-                     f"cubemap) at N/{view_cull.OUTPUT_HEIGHT} (N 1..{view_cull.PIXELS_MAX}), in a session copy "
-                     f"of the executable: model parts smaller than about N pixels of the "
-                     f"{view_cull.OUTPUT_HEIGHT}-line output are left out of every pass of those views")
+    game_options.add_preset_argument(run)
+    game_options.add_switch_arguments(run)
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -118,14 +86,7 @@ def add_play(sub) -> None:
     play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false",
                       help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
                       "generation, one generated frame between two rendered ones)")
-
-
-def apply_game_fixes(config: game_config.GameConfig) -> Path:
-    """Fixes the run root's copy of the executable; returns it."""
-    executable = config.run_folder / config.variant
-    state = game_fixes.apply(executable)
-    print(f"game fixes applied: sync state at guest 0x{state:x}", flush=True)
-    return executable
+    game_options.add_preset_argument(play)
 
 
 def run_play(args) -> int:
@@ -151,7 +112,7 @@ def run_play(args) -> int:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
-    apply_game_fixes(config)
+    game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
     game = GameRun(config, None, out / "game.log")
     session = Session(game, StepRunner(game, None, out), out)
     watchdog = FreezeWatchdog(game, out)
@@ -269,35 +230,9 @@ def run_serve_locked(args) -> int:
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
-    lod = args.lod_ratio_bias is not None or args.lod_level_bias is not None
     overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
-    executable = apply_game_fixes(config)
-    if args.render_scale is not None:
-        sizes = render_scale.scale_executable(executable, args.render_scale)
-        print(f"render sizes per DRS level: {list(zip(sizes['width'], sizes['height']))}, "
-              f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
-    if lod:
-        print(f"LOD bias: {lod_bias.bias_executable(executable, args.lod_ratio_bias, args.lod_level_bias)}",
-              flush=True)
-    if args.shadow_map_size is not None:
-        print(f"sun shadow texture per DirShadowMapSize: {shadows.cap_map_size(executable, args.shadow_map_size)}",
-              flush=True)
-    if args.shadow_cascades is not None:
-        old = shadows.cap_cascades(executable, args.shadow_cascades)
-        print(f"sun shadow cascade cap: {old} -> {args.shadow_cascades}", flush=True)
-    if args.shadow_cull_pixels is not None:
-        shadows.set_cull_pixels(executable, args.shadow_cull_pixels)
-        print(f"ShadowRatioCullingPixelCount: {args.shadow_cull_pixels}", flush=True)
-    if args.screen_cull_pixels is not None:
-        print(f"camera view screen ratio: {view_cull.set_screen_cull(executable, args.screen_cull_pixels)}",
-              flush=True)
-    if args.no_grass_shadow:
-        print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
-    counters = None
-    if args.grass_density is not None:
-        counters = grass_density.thin_grass(executable, args.grass_density)
-        print(f"grass density {args.grass_density}: counters at guest 0x{counters:x}", flush=True)
+    counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
@@ -387,8 +322,8 @@ def run_ctl(args) -> int:
     return 1 if any(reply.get("error") for reply in replies) else 0
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
+def parser() -> argparse.ArgumentParser:
+    command = argparse.ArgumentParser(
         prog="astrobot_probe",
         description="Drive and measure one live Astro Bot session through the installed AstroHybrid "
         "Linux build. `serve` starts the game once (its window opens on the desktop) and keeps it "
@@ -396,11 +331,15 @@ def main(argv: list[str]) -> int:
         "folder scratch/runs/<time>-session/ holds game.log, report.txt ([perf] lines: "
         "instructions:u per present per thread, compare with perf_compare.py; [host] and [mem] "
         "lines), window pictures and the private save.")
-    sub = parser.add_subparsers(dest="command", required=True)
+    sub = command.add_subparsers(dest="command", required=True)
     add_serve(sub)
     add_play(sub)
     add_ctl(sub)
-    args = parser.parse_args(argv)
+    return command
+
+
+def main(argv: list[str]) -> int:
+    args = parser().parse_args(argv)
     if args.command == "play":
         return run_play(args)
     return run_serve(args) if args.command == "serve" else run_ctl(args)

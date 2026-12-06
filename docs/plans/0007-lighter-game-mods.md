@@ -344,3 +344,33 @@ Performance preset for the user, from this batch: `--screen-cull-pixels 8 --shad
 Adding `--grass-density 1/2` gives the measured +12.5 % at the cost of patchy grass. The PC boot has
 had GPU ring resets since 02:13 (issue 0009), so by issue 0011's rule this batch is not a valid
 measurement; the within-batch contrast and the draw counts carry it.
+
+## The performance preset, measured and offered (2026-12-06, Fedora)
+
+Coordinator: "one batch, 2 runs each: base vs preset = screen cull 8 + shadow cull 16 + no grass
+shadow (no grass density), with pictures at the same spot plus one moving clip-like sequence (a few
+frames while walking) to check popping of distant coins/props. ... Make the switches available to
+the player: one owner for game-side options that serve and play both use ..., and a `play --preset
+performance` (off by default) mapping to those switches; install_shortcut unchanged until the user
+decides."
+
+Batch `preset` (`measure.py --on pc --route routes/level-walk.json`, 2 runs per arm, default
+renderer at fork 4799e848, `KYTY_CP_GAP_STATS=1 KYTY_CP_PASS_STATS=1`; `measure` now keeps every
+picture of the route):
+
+| arm | fps | CP instr/present | G-buffer | prepass | sun shadow | all passes |
+|---|---|---|---|---|---|---|
+| base | 36.2, 36.0 | 136.1, 135.6 M | 2,422 / 2,429 | 410 / 410 | 1,608 / 1,605 | 5,175 / 5,172 |
+| performance | 37.8, 39.0 | 123.9, 125.0 M | 2,299 / 2,255 | 387 / 384 | 911 / 912 | 4,294 / 4,237 |
+
+fps +6.5 % (spreads 0.6 % and 3.1 %), CP instructions -8.5 %, draws -17 %, most of it the shadow
+casters. Pictures (`scratch/measure/preset/`, the measure window's last frame and six frames 20 pad
+reads apart while Astro walks up the path): the distant gold coins and the yellow ropes on the cliff
+stay in every frame, and nothing appears between frames that was missing before; the petals
+drifting left of the tower are gone (small parts below 8 pixels), and grass casts no shadow on the
+hillside. Six frames are not a real-time walk; popping at other distances or in other areas is not
+checked.
+
+`play --preset performance` (and `serve --preset performance`) apply it through `game_options`,
+the one owner of game-side options; it is off by default and `tools/install_shortcut.py` does not
+pass it until the user decides.

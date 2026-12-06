@@ -14,7 +14,8 @@ Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for th
 what it found. The window is shown unless --hidden.
 
 Outputs, under scratch/measure/<batch>/: each run's route output (<label>.json) and its first
-picture (<label>.png) and removes the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
+picture (<label>.png) and every picture the route takes (<label>-<screenshot>-<frame>.png), and removes
+the game's session folder; the table goes to stdout and table.txt. Spread is (max - min) / mean over the
 repeats; a difference between arms inside the larger spread is not a result.
 
   uv run --frozen python tools/measure.py --batch mods --repeat 2 \\
@@ -36,7 +37,7 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
@@ -155,7 +156,7 @@ def summarize(text: str) -> dict:
     return {"fps": float(fps[1]) if fps else None, "fps_min": float(fps[2]) if fps else None,
             "gpu_busy": float(busy[1]) if busy else None, "cp": int(cp[1]) if cp else None,
             "grass_gbuffer": grass.get(GRASS_GBUFFER), "grass_all": sum(grass.values()) if grass else None,
-            "error": errors[0] if errors else None, "picture": pictures[0] if pictures else None}
+            "error": errors[0] if errors else None, "pictures": pictures}
 
 
 def ssh(*command: str, **kwargs) -> subprocess.CompletedProcess:
@@ -206,8 +207,10 @@ def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     with route.open("wb") as file:
         ssh("cat", f"{checkout}/scratch/route-{label}.json", stdout=file)
     result = summarize(route.read_text(encoding="utf-8", errors="replace"))
-    if result["picture"]:
-        subprocess.run(["scp", "-q", f"{HOST}:{result['picture']}", str(out / f"{label}.png")])
+    for index, picture in enumerate(result["pictures"]):
+        subprocess.run(["scp", "-q", f"{HOST}:{picture}", str(out / f"{label}-{PurePosixPath(picture).name}")])
+        if index == 0:
+            shutil.copyfile(out / f"{label}-{PurePosixPath(picture).name}", out / f"{label}.png")
     if run := re.search(r"^run folder (/\S+-session)$", remote, re.M):
         ssh("rm", "-rf", "--", run[1], check=True)
     result["ring_timeouts"] = int(hangs[1]) if hangs else None
@@ -237,8 +240,11 @@ def run_pc(lock_fd: int, label: str, args, serve_args: list[str], out: Path) -> 
     serve.wait()
     log.close()
     result = summarize(route.read_text(encoding="utf-8", errors="replace") if route.exists() else "")
-    if result["picture"]:
-        (out / f"{label}.png").write_bytes(Path(result["picture"]).read_bytes())
+    for index, picture in enumerate(result["pictures"]):
+        data = Path(picture).read_bytes()
+        (out / f"{label}-{Path(picture).name}").write_bytes(data)
+        if index == 0:
+            (out / f"{label}.png").write_bytes(data)
     if run := re.search(r"^session ended: (/\S+-session) ", serve_log.read_text(), re.M):
         shutil.rmtree(run[1])
     if serve.returncode and not result["error"] and result["fps"] is None:
