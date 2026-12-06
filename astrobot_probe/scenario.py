@@ -35,7 +35,7 @@ from .grass_density import GrassCounters
 from .meter import WindowMeter
 from .pad import PadControl
 
-KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps )")
+KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
 

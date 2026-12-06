@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, game_fixes, grass_density, lod_bias, memory, render_scale, shadows
+from . import capture, game_fixes, grass_density, lod_bias, memory, render_scale, shadows, view_cull
 from . import config as game_config
 from . import game_lock, gpu_health
 from .game import GameRun, running_games
@@ -91,6 +91,11 @@ def add_serve(sub) -> None:
                      help="draw this share of the grass objects, e.g. 1/2 or 2/3, in a session copy of the "
                      "executable: every grass pass, shadows included, leaves out the same objects each frame; "
                      "measure steps report grass items listed per present (1 counts without thinning)")
+    run.add_argument("--screen-cull-pixels", type=view_cull.parse_pixels, metavar="N",
+                     help=f"turn on the game's screen ratio cull in the camera views (main, depth prepass, "
+                     f"cubemap) at N/{view_cull.OUTPUT_HEIGHT} (N 1..{view_cull.PIXELS_MAX}), in a session copy "
+                     f"of the executable: model parts smaller than about N pixels of the "
+                     f"{view_cull.OUTPUT_HEIGHT}-line output are left out of every pass of those views")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -284,6 +289,9 @@ def run_serve_locked(args) -> int:
     if args.shadow_cull_pixels is not None:
         shadows.set_cull_pixels(executable, args.shadow_cull_pixels)
         print(f"ShadowRatioCullingPixelCount: {args.shadow_cull_pixels}", flush=True)
+    if args.screen_cull_pixels is not None:
+        print(f"camera view screen ratio: {view_cull.set_screen_cull(executable, args.screen_cull_pixels)}",
+              flush=True)
     if args.no_grass_shadow:
         print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
     counters = None

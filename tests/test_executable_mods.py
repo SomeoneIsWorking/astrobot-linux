@@ -20,7 +20,7 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import config, executable, grass_density, lod_bias, render_scale, shadows
+from astrobot_probe import config, executable, grass_density, lod_bias, render_scale, shadows, view_cull
 
 REPO = Path(__file__).resolve().parent.parent
 VARIANT = "AstroBot-NonRT-SoftAssert"
@@ -192,7 +192,7 @@ class ExecutableModsTest(unittest.TestCase):
 
     def test_lod_biases_set_only_the_constructor_stores(self) -> None:
         stored = lod_bias.bias_executable(self.copy, lod_bias.parse_ratio_bias("-0.05"), 1)
-        self.assertEqual(stored, {"EnableLodRatioBias": 1, "LodRatioBias": lod_bias.f32(-0.05),
+        self.assertEqual(stored, {"EnableLodRatioBias": 1, "LodRatioBias": executable.f32(-0.05),
                                   "EnableLodLevelBias": 1, "LodLevelBias": 1.0})
         after = self.copy.read_bytes()
         enable_ratio = self.file_offset(lod_bias.RATIO_ENABLE, 6)
@@ -296,10 +296,36 @@ class ExecutableModsTest(unittest.TestCase):
                             (lod_bias.parse_level_bias, "4"), (shadows.parse_map_size, "512"),
                             (shadows.parse_map_size, "2048"), (shadows.parse_cascades, "3"),
                             (shadows.parse_cull_pixels, "0"), (grass_density.parse_density, "3/2"),
-                            (grass_density.parse_density, "0")):
+                            (grass_density.parse_density, "0"), (view_cull.parse_pixels, "0"),
+                            (view_cull.parse_pixels, "257")):
             with self.assertRaises(ValueError, msg=f"{parse.__name__}({text})"):
                 parse(text)
 
+
+    def view_defaults(self) -> dict[int, tuple[float, float]]:
+        """Runs the constructor's defaults load and its stores natively; each view's (+0x110, +0x114)."""
+        load = executable.symbol(view_cull.DEFAULTS)
+        with executable.Executable(self.copy) as image:
+            stores = view_cull.view_stores(image, load)
+            code = image.read(load, 10) + b"".join(image.read(site, 7) for site in stores)
+        renderer = ctypes.create_string_buffer(max(stores.values()) + 8)
+        body = b"\x53\x41\x56\x48\x89\xfb" + code + b"\x41\x5e\x5b\xc3"  # push rbx; push r14; mov rbx,rdi
+        memory = mmap.mmap(-1, len(body), prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+        memory.write(body)
+        ctypes.CFUNCTYPE(None, ctypes.c_void_p)(ctypes.addressof(ctypes.c_char.from_buffer(memory)))(
+            ctypes.addressof(renderer))
+        return {offset: struct.unpack_from("<ff", renderer, offset) for offset in stores.values()}
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_screen_cull_sets_every_camera_view_ratio(self) -> None:
+        self.assertEqual(self.view_defaults(), {offset: (0.0, -1.0) for offset in view_cull.VIEW_STORES})
+        stored = view_cull.set_screen_cull(self.copy, 8)
+        self.assertEqual(stored, executable.f32(8 / 2160))
+        self.assertEqual(self.view_defaults(), {offset: (0.0, stored) for offset in view_cull.VIEW_STORES})
+        ratio = self.file_offset(view_cull.DEFAULTS, 6)
+        self.assertOnlyChanged(set(range(ratio, ratio + 4)))
+        with self.assertRaises(SystemExit):
+            view_cull.set_screen_cull(self.copy, 16)
 
     def test_no_grass_shadow_jumps_over_only_the_grass_pass_jobs(self) -> None:
         with executable.Executable(self.copy) as image:

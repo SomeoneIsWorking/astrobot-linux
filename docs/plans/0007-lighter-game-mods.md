@@ -111,8 +111,8 @@ Traced (decomp `opt/foliage-density`, `docs/notes/foliage.md`):
   material in the same buckets and nothing in its data tells them apart: in the first 2/3 run
   (2026-12-05, PC) the canopies of the big tree right of the path and of a far-left tree were gone,
   leaving bare trunks; canopy materials are now kept by an exempt list (below).
-- Distance: the grass G-buffer jobs carry their own cull ratio (0.001, shared constant), but what it is
-  compared with is not traced, so there is no distance option either.
+- Distance: the grass G-buffer jobs' 0.001 (shared constant) is a world-size cull, an instance
+  half-extent in metres, not a distance (decomp `docs/notes/culling.md`); there is no distance option.
 
 
 `--no-grass-shadow`, measured (2026-12-05, Ally 30 W, `tools/measure.py --batch grass-shadow-5`,
@@ -257,7 +257,8 @@ Switches and their records:
 - `--grass-density 2/3, 1/2`: PC, CP -5 to -7 %, fps inside the spread.
 - `--shadow-cull-pixels`: not measured before this batch. `--lod-ratio-bias`: not measured.
 - No switch: the G-buffer's non-grass draws (draw distance or cull ratio of the main lists), the
-  depth prepass (`DepthPrePassMaxDistance` has no constant to scale) and the forward pass.
+  depth prepass (`DepthPrePassMaxDistance` has no constant to scale) and the forward pass. Since
+  then `--screen-cull-pixels` covers all three (below).
 
 `--shadow-cull-pixels 16`, batch `shadow-cull` (PC, `measure.py --on pc`, 2 runs each, default
 renderer at fork 4799e848): CP instructions per present 131.7/132.4 M -> 128.5/128.9 M (-2.6 %,
@@ -292,3 +293,54 @@ frame waiting for work and the game thread 7 ms waiting in `sceAgcSuspendPoint` 
 processor. Per-pass GPU time is not needed while this holds. The PC boot has had GPU ring resets
 since 02:13 (issue 0009), so by issue 0011's rule the batch is not a valid measurement; its
 conclusion rests on the within-batch contrast, not on absolute fps.
+
+## Small parts in the camera views, and a performance preset (2026-12-06, Fedora)
+
+Coordinator: "Go for the G-buffer lever. Statically first in the decomp ... Prefer a screen-size
+cull of tiny objects (least visible) over draw distance. Expose it as a probe switch through the
+existing executable-mod owner ... then one batch base vs 2-3 settings with pictures at the same spot
+(look for popping of small props near the camera) and the census draw counts. Also collect the
+opt-in set (shadow cull 16, no grass shadow, grass density) as a measured combination so we can
+offer the user a 'performance' preset with pictures afterwards."
+
+The game has the screen-size cull already (decomp `docs/notes/culling.md`): `display_list_build`
+leaves out a model part whose bounding diameter over the view height is not above the view record's
+screen ratio. The shadow views get `ShadowRatioCullingPixelCount / map size` there; the renderer
+constructor gives the main camera view, its depth prepass view and the six cubemap views -1 (off)
+from one constant, and nothing changes it. `--screen-cull-pixels N` (`view_cull`) sets that
+constant to N/2160, about N pixels of the 2160-line output. The per-instance "size test" the
+census pointed at is a world-size cull (half-extent below 0.001 m in every main-view job), not a
+screen test.
+
+Batch `viewcull` (`measure.py --on pc`, 2 runs per arm, default renderer at fork 4799e848, every
+arm with `KYTY_CP_GAP_STATS=1 KYTY_CP_PASS_STATS=1`; the probe now reports the `CpPass:` lines).
+Draws per frame from the pass ledger of the measure window; preset = `--shadow-cull-pixels 16
+--no-grass-shadow --grass-density 1/2`:
+
+| arm | fps | CP instr/present | G-buffer | prepass | sun shadow | forward | all passes |
+|---|---|---|---|---|---|---|---|
+| base | 36.0, 36.0 | 134.7, 133.5 M | 2,566 / 2,540 | 410 / 410 | 1,615 / 1,610 | 316 / 336 | 5,276 / 5,272 |
+| screen cull 4 | 36.1, 36.0 | 131.8, 132.5 M | 2,482 / 2,440 | 410 / 410 | 1,610 / 1,599 | 335 / 349 | 5,197 / 5,162 |
+| screen cull 8 | 37.0, 36.9 | 131.3, 132.6 M | 2,299 / 2,265 | 389 / 388 | 1,608 / 1,601 | 336 / 355 | 4,964 / 4,952 |
+| screen cull 16 | 38.2, 38.0 | 125.8, 126.0 M | 2,044 / 2,033 | 259 / 260 | 1,673 / 1,675 | 369 / 356 | 4,636 / 4,615 |
+| preset | 39.0, 40.4 | 118.9, 119.9 M | 2,241 / 2,332 | 281 / 280 | 911 / 876 | 323 / 380 | 4,115 / 4,237 |
+| preset + screen cull 8 | 41.0, 40.0 | 117.6, 116.4 M | 2,000 / 1,987 | 240 / 248 | 880 / 877 | 376 / 355 | 3,823 / 3,794 |
+
+fps spreads 0.0 to 0.5 % for base and the screen cull arms, 3.5 % and 2.5 % for the presets. Screen
+cull 8 is +2.6 % fps, 16 is +5.8 % (G-buffer -20 %, prepass -37 %); preset + screen cull 8 is
++12.5 % (3,800 draws). The forward pass did not shrink (its counts move run to run).
+
+Pictures (`scratch/measure/viewcull/*.png`, the measure window's first frame, same spot on the
+path): screen cull 4 and 8 show the same scene as base, including the three gold coins and the two
+thin yellow ropes on the cliff ahead right; screen cull 16 leaves out the coins and the two left
+ropes (the same parts every frame they stay that small, so they appear as Astro walks closer).
+Nothing near the camera changes in any arm: the cull is by projected size, so near props are
+large. Popping while walking was not looked at in motion. The preset's grass density 1/2 thins the
+foreground grass into visible patches.
+
+Performance preset for the user, from this batch: `--screen-cull-pixels 8 --shadow-cull-pixels 16
+--no-grass-shadow` keeps distant collectibles and all the grass; it was not run as one arm
+(screen cull 8 alone +2.6 %; the shadow pair was measured only with grass density, +9 % in the `bound` batch).
+Adding `--grass-density 1/2` gives the measured +12.5 % at the cost of patchy grass. The PC boot has
+had GPU ring resets since 02:13 (issue 0009), so by issue 0011's rule this batch is not a valid
+measurement; the within-batch contrast and the draw counts carry it.

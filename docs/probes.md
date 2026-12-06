@@ -60,6 +60,14 @@ patched code is not the retail code:
   (DirShadow `OpaqueGrassShadow` and `TransparentGrassShadow`, DirShadowDither `OpaqueGrassShadow`):
   each is one pass job block where the renderer makes its shadow jobs, and the patch jumps over it
   (decomp `docs/notes/foliage.md`). Grass casts no sun shadow; its G-buffer draws are unchanged.
+- `--screen-cull-pixels 8` (1..256) switches on the game's screen ratio cull in the camera views,
+  which the renderer constructor leaves off (-1) for the main view, its depth prepass view and the
+  six cubemap capture views (`view_cull`, decomp `docs/notes/culling.md`). Where the game builds
+  each pass's display list it then leaves out a model part whose bounding diameter, at its
+  instance's distance, covers no more than 8/2160 of the view height: about 8 pixels of the 2160-line
+  output, whatever the render scale. The shadow views use the same test with
+  `ShadowRatioCullingPixelCount`. Every pass of those views (G-buffer, prepass, forward, transparent,
+  grass) leaves out the same parts.
 
 - `--grass-density 1/2` (any share in (0, 1]) draws that share of the grass objects. Where the
   game builds each pass's display list (`display_list_build`) it takes each part's material binding
@@ -250,7 +258,8 @@ Game facts the routes rely on:
   GPU busy from `gpu_busy_percent`, amdgpu power (package on an APU) and shader clock from hwmon.
 - `[kyty]` lines are the renderer's own periodic stats logged during the window: fault cost
   (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap, and
-  the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`.
+  the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`,
+  and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too.
 - Overhead: perf counts in the kernel (counting mode, no sampling), so the game's own
   `instructions:u` do not include the meter.
 

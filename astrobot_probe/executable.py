@@ -41,6 +41,11 @@ def symbol(name: str, path: Path = SYMBOLS) -> int:
     return symbols(re.compile(re.escape(name)), path)[0][0]
 
 
+def f32(value: float) -> float:
+    """`value` rounded to the guest's 32-bit float."""
+    return struct.unpack("<f", struct.pack("<f", value))[0]
+
+
 def jump(site: int, target: int, length: int) -> bytes:
     """`jmp target` at `site`, padded with a NOP to `length` bytes, the instructions it replaces."""
     return bytes((JMP_REL32,)) + (target - site - 5).to_bytes(4, "little", signed=True) + NOPS[length - 5]

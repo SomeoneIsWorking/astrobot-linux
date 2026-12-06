@@ -20,7 +20,7 @@ import math
 import struct
 from pathlib import Path
 
-from .executable import Executable, symbol
+from .executable import Executable, f32, symbol
 
 RATIO_ENABLE = "lod_ratio_bias_enable_init"
 RATIO = "lod_ratio_bias_init"
@@ -44,10 +44,6 @@ def parse_level_bias(text: str) -> int:
     if not 1 <= value <= MAX_LEVEL:
         raise ValueError(f"LOD level bias {text} is outside 1..{MAX_LEVEL}")
     return value
-
-
-def f32(value: float) -> float:
-    return struct.unpack("<f", struct.pack("<f", value))[0]
 
 
 def f32_bits(value: float) -> int:
