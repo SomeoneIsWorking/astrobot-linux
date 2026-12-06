@@ -16,6 +16,7 @@
 - `astrobot_probe/view_cull.py`: `serve --screen-cull-pixels`, the game's screen ratio cull of small model parts switched on in the camera views in a session copy of the executable.
 - `astrobot_probe/game_fixes.py`, `game_fixes.s`: corrections of the game's own code, always applied to the run root's executable by `serve` and `play`: the grass field sync (issue 0013).
 - `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.
+- `astrobot_probe/flamingo_flock.py`, `flamingo_flock.s`: `serve --flamingo-flock`, a share of the `wildlife_flamingo_far_bg` instances left out at `display_list_build`'s instance cull by code appended after the game's; `instance_hash.inc` is the instance hash it shares with `grass_density.s`.
 - `tools/grass_materials.py` (with `grass_materials_gdb.py`): a running level's grass-bucket materials, ids and object sizes, to classify canopies.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.

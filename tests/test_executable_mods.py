@@ -20,7 +20,7 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import (config, executable, fsr_jitter, grass_density, lod_bias, post_size, render_scale, shadows,
+from astrobot_probe import (config, executable, flamingo_flock, fsr_jitter, grass_density, lod_bias, post_size, render_scale, shadows,
                             view_cull)
 
 REPO = Path(__file__).resolve().parent.parent
@@ -44,6 +44,15 @@ BOUND, AS_REJECTED = 0x100, 0x200
 FRAME, RBX, MODEL, ITEM_RECORDS, LIST_COUNT, BUCKET_HASH, MATERIAL_ID = 0x400, 0x200, 0xD8, 0x30, 0x68, 0xA0, 0x10
 SAVED_R8, SAVED_R9, SAVED_R10, PART_ORDER, BINDINGS = 0x18, 0x58, 0x68, 0xC0, 0x1A8
 PART, PART_SLOT = 0x20, 0xC
+
+
+# Native harness for the flock code (rdi rbx, rsi r14, rdx entry): r15 starts at -1; returns the stub
+# the code jumped to, plus 0x100 if r15 is zero there as the game's cull leaves it.
+FLOCK_HARNESS = bytes.fromhex("53415641574889fb4989f649c7c7ffffffffffd24585ff75050500010000415f415e5bc3b801000000c3"
+                              "b802000000c3b803000000c3")
+NEXT_INSTANCE, NO_CULL, CULL_TESTS = 1, 2, 3
+FLOCK_STUBS = {NEXT_INSTANCE: 0x24, NO_CULL: 0x2A, CULL_TESTS: 0x30}
+R15_CLEAR = 0x100
 
 
 def installed_executable() -> Path | None:
@@ -120,6 +129,33 @@ class GrassBuild:
     def counts(self) -> list[tuple[int, int, int]]:
         return [grass_density.COUNTER.unpack_from(self.counters, index * grass_density.COUNTER.size)
                 for index in range(len(grass_density.PASSES))]
+
+
+class FlockCull:
+    """The appended flock code, read from a patched executable, run on a fake display_list_build frame."""
+
+    def __init__(self, code: bytes):
+        self.memory = mmap.mmap(-1, len(FLOCK_HARNESS) + len(code),
+                                prot=mmap.PROT_READ | mmap.PROT_WRITE | mmap.PROT_EXEC)
+        base = ctypes.addressof(ctypes.c_char.from_buffer(self.memory))
+        params = list(flamingo_flock.PARAMS.unpack_from(code))
+        params[:3] = [base + FLOCK_STUBS[target] for target in (NEXT_INSTANCE, NO_CULL, CULL_TESTS)]
+        self.memory.write(FLOCK_HARNESS + flamingo_flock.PARAMS.pack(*params) + code[flamingo_flock.PARAMS.size:])
+        self.code = base + len(FLOCK_HARNESS) + flamingo_flock.CULL_AT
+        self.run = ctypes.CFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(base)
+        self.builder = ctypes.create_string_buffer(FRAME)
+        self.name = ctypes.create_string_buffer(64)
+        self.resource = ctypes.create_string_buffer(0x20)
+        struct.pack_into("<Q", self.resource, 0x10, ctypes.addressof(self.name))
+        self.instances = ctypes.create_string_buffer(8 * 0x1000)
+
+    def cull(self, index: int, name: bytes, culls: bool = True) -> int:
+        """Runs the hook for instance `index` of a model named `name`; the instance's address is its record's."""
+        self.name.value = name
+        instance = ctypes.addressof(self.instances) + 8 * index
+        struct.pack_into("<Q", self.instances, 8 * index, ctypes.addressof(self.resource))
+        struct.pack_into("<Q", self.builder, FRAME - RBX + MODEL, instance)
+        return self.run(ctypes.addressof(self.builder) + FRAME - RBX, int(culls), self.code)
 
 
 class GuestSnippet:
@@ -338,7 +374,8 @@ class ExecutableModsTest(unittest.TestCase):
                             (lod_bias.parse_level_bias, "4"), (shadows.parse_map_size, "512"),
                             (shadows.parse_map_size, "2048"), (shadows.parse_cascades, "3"),
                             (shadows.parse_cull_pixels, "0"), (grass_density.parse_density, "3/2"),
-                            (grass_density.parse_density, "0"), (view_cull.parse_pixels, "0"),
+                            (grass_density.parse_density, "0"), (flamingo_flock.parse_share, "1"),
+                            (flamingo_flock.parse_share, "-1/2"), (view_cull.parse_pixels, "0"),
                             (view_cull.parse_pixels, "257")):
             with self.assertRaises(ValueError, msg=f"{parse.__name__}({text})"):
                 parse(text)
@@ -570,11 +607,66 @@ class ExecutableModsTest(unittest.TestCase):
         subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
         self.assertEqual(built.read_bytes(), bytes(fsr_jitter.PARAMS.size) + fsr_jitter.CODE)
 
+    def test_flamingo_flock_hooks_the_instance_cull(self) -> None:
+        flamingo_flock.thin_flock(self.copy, Fraction(1, 2))
+        site = executable.symbol(flamingo_flock.SITE)
+        with executable.Executable(self.copy) as image:
+            at = image.rip_target(site, 1, 5) - flamingo_flock.CULL_AT
+            self.assertEqual(image.read(site + 5, 7), executable.NOPS[7])
+            code = image.read(at, flamingo_flock.PARAMS.size + len(flamingo_flock.CODE))
+        self.assertEqual(code[flamingo_flock.PARAMS.size:], flamingo_flock.CODE)
+        relink = executable.RELINK_OFFSET
+        self.assertEqual(flamingo_flock.PARAMS.unpack_from(code), tuple(
+            executable.symbol(name) + relink for name in ("display_list_build_next_instance",
+                                                         "display_list_build_no_cull",
+                                                         "display_list_build_cull_tests"))
+            + (32768, 0, flamingo_flock.MODEL.ljust(flamingo_flock.MODEL_MAX, b"\0")))
+        with self.assertRaises(SystemExit):
+            flamingo_flock.thin_flock(self.copy, Fraction(1, 2))
+
+    def flock_cull(self, share: Fraction) -> FlockCull:
+        copy = self.folder / f"flock-{share.numerator}-{share.denominator}"
+        copy.write_bytes(self.original)
+        flamingo_flock.thin_flock(copy, share)
+        with executable.Executable(copy) as image:
+            at = image.rip_target(executable.symbol(flamingo_flock.SITE), 1, 5) - flamingo_flock.CULL_AT
+            return FlockCull(image.read(at, flamingo_flock.PARAMS.size + len(flamingo_flock.CODE)))
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_flamingo_flock_leaves_out_only_a_share_of_the_far_flock(self) -> None:
+        half, none = self.flock_cull(Fraction(1, 2)), self.flock_cull(Fraction(0))
+        far, count = flamingo_flock.MODEL, 0x1000
+        dropped = {index for index in range(count) if half.cull(index, far) == NEXT_INSTANCE | R15_CLEAR}
+        self.assertTrue(0.46 < len(dropped) / count < 0.54, len(dropped))
+        kept = set(range(count)) - dropped
+        # A kept instance goes on to the game's own cull tests, or skips them when its bucket does not cull.
+        self.assertEqual({half.cull(index, far) for index in kept}, {CULL_TESTS | R15_CLEAR})
+        self.assertEqual({half.cull(index, far, culls=False) for index in kept}, {NO_CULL | R15_CLEAR})
+        self.assertEqual({index for index in range(count) if half.cull(index, far) == NEXT_INSTANCE | R15_CLEAR},
+                         dropped)
+        self.assertEqual({none.cull(index, far) for index in range(count)}, {NEXT_INSTANCE | R15_CLEAR})
+        # Other models, the near flamingos and names that share a prefix with the far one included, are kept.
+        for name in (b"wildlife_flamingo", b"wildlife_flamingo_far_bg2", b"wildlife_flamingo_far_b", b"", b"rock"):
+            self.assertEqual({none.cull(index, name) for index in range(64)}, {CULL_TESTS | R15_CLEAR}, name)
+
+    def test_flamingo_flock_code_is_its_source_assembled(self) -> None:
+        if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
+            self.skipTest("no GNU as, objcopy and nm")
+        built = self.folder / "flamingo_flock.o"
+        source = flamingo_flock.SOURCE
+        subprocess.run(["as", "--64", "-I", str(source.parent), "-o", str(built), str(source)], check=True)
+        labels = {name: int(value, 16) for value, _, name in (line.split() for line in subprocess.run(
+            ["nm", str(built)], check=True, capture_output=True, text=True).stdout.splitlines())}
+        self.assertEqual((labels["cull"], labels["model"]), (flamingo_flock.CULL_AT, flamingo_flock.PARAMS.size - 32))
+        subprocess.run(["objcopy", "-O", "binary", "-j", ".text", str(built), str(built)], check=True)
+        self.assertEqual(built.read_bytes(), bytes(flamingo_flock.PARAMS.size) + flamingo_flock.CODE)
+
     def test_grass_density_code_is_its_source_assembled(self) -> None:
         if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
             self.skipTest("no GNU as, objcopy and nm")
         built = self.folder / "grass_density.o"
-        subprocess.run(["as", "--64", "-o", str(built), str(grass_density.SOURCE)], check=True)
+        subprocess.run(["as", "--64", "-I", str(grass_density.SOURCE.parent), "-o", str(built),
+                        str(grass_density.SOURCE)], check=True)
         labels = {name: int(value, 16) for value, _, name in (line.split() for line in subprocess.run(
             ["nm", str(built)], check=True, capture_output=True, text=True).stdout.splitlines())}
         self.assertEqual((labels["part"], labels["append"], labels["hashes"], labels["exempt"]),

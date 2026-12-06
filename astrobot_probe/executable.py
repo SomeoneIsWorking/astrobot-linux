@@ -24,7 +24,8 @@ CODE_ALIGN = 16
 JMP_REL32 = 0xE9
 # Multi-byte NOPs (Intel SDM), by length, to pad a hook jump to the instructions it replaces.
 NOPS = {0: b"", 1: bytes.fromhex("90"), 2: bytes.fromhex("6690"), 3: bytes.fromhex("0f1f00"),
-        4: bytes.fromhex("0f1f4000"), 5: bytes.fromhex("0f1f440000"), 6: bytes.fromhex("660f1f440000")}
+        4: bytes.fromhex("0f1f4000"), 5: bytes.fromhex("0f1f440000"), 6: bytes.fromhex("660f1f440000"),
+        7: bytes.fromhex("0f1f8000000000")}
 
 
 def symbols(pattern: re.Pattern[str], path: Path = SYMBOLS) -> list[tuple[int, re.Match[str]]]:

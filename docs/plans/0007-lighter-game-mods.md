@@ -463,3 +463,27 @@ The user, 2026-12-06 (Fedora), on the G-buffer census: "Wow those flamingos and 
 excessively heavy". Next: the far flamingo flock switch, then the flowers (`veg_flower_e`,
 `veg_flower_a`, `veg_hangingplant_a`/`_b`): why each flower is its own draw when the grass is merged,
 and whether the game's own instancing or merging can take them before any thinning.
+
+### Far flamingo flock (`--flamingo-flock`)
+
+The flock is 243 level objects of `wildlife_flamingo_far_bg` in `level.lvx` with no spawner or count
+in code, so the switch thins instances: `--flamingo-flock 1/2` draws half the birds, `0` none,
+the same birds in every pass and frame (`astrobot_probe/flamingo_flock.py`, decomp
+`docs/notes/culling.md`). The flock draws only in the G-buffer (no sun shadow or prepass items at
+the measure spot), one draw per bird part.
+
+PC, `routes/level-measure.json`, 2 runs per arm (2026-12-06):
+
+| arm | fps p50 | CP instr/present | G-buffer draws/frame | sun shadow | depth prepass | all passes |
+|---|---|---|---|---|---|---|
+| base | 33.3, 35.1 | 141.1, 140.1 M | 2,666, 2,664 | 1,918, 1,914 | 455, 454 | 5,704, 5,660 |
+| 1/2 | 35.0, 35.1 | 136.1, 135.3 M | 2,448, 2,383 | 1,855, 1,914 | 461, 453 | 5,422, 5,400 |
+| 0 | 35.2, 35.8 | 132.3, 132.1 M | 2,184, 2,189 | 1,860, 1,862 | 462, 463 | 5,152, 5,178 |
+
+No flock is 480 fewer draws a frame (9 % of all passes) and 6 % fewer CP instructions per present;
+fps moves inside its spread (the GPU is about 90 % busy). In the end frames the sky over the tower
+holds the flock in base, about half the birds at 1/2 and none at 0; the near flock
+(`wildlife_flamingo`, the birds flying beside Astro) is untouched.
+
+Proposed for the performance preset, for the user to decide: `--flamingo-flock 1/2` (the sky keeps a
+flock, 250 draws and 3.5 % CP saved), or `0` for the whole 480 draws and 6 %.

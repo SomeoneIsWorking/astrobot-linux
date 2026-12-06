@@ -1,6 +1,7 @@
 # Grass thinning and counting in display_list_build, appended after the game's code by grass_density.py
 # (GNU as, x86-64). The parameter block is filled in by grass_density.py.
 .intel_syntax noprefix
+.include "instance_hash.inc"
 .text
 part_filter:    .quad 0             # display_list_build_part_filter: the part has a binding
 part_unbound:   .quad 0             # display_list_build_part_unbound
@@ -28,16 +29,7 @@ part:                               # replaces `mov r14,[rcx+rax*8]; test r14,r1
     test ecx, ecx
     js 4f
     mov rax, [rbx+0xd8]             # the request's model instance
-    shr rax, 4
-    imul eax, eax, 0x9e3779b1
-    mov edx, eax
-    shr edx, 15
-    xor eax, edx
-    imul eax, eax, 0x2c1b3c6d
-    mov edx, eax
-    shr edx, 13
-    xor eax, edx
-    shr eax, 16
+    instance_hash
     cmp eax, [rip+threshold]
     jb 4f
     shl ecx, 5
