@@ -375,3 +375,33 @@ Verdict: the per-draw inputs are per-frame allocations of the game (new addresse
 written by the CPU in that frame, so they need their synchronization and lookup anyway); a memo of
 resolved bindings would hit about 1% of calls and a source-keyed dynamic-offset scheme about 14% of
 moved bindings. Not built.
+
+### Cheaper per-frame binding path: (a) known-ring fast path or (b) lookups on DrawPrep workers (2026-12-06)
+
+Coordinator: "evaluate both statically on the bench profile, then build the better one ...
+Correctness first: no skipped sync for memory the GPU or CPU wrote since."
+
+Profile of aerial-4 at fork 26f5e134 (per draw, 139.6 k draws): `RebindBuffers` 7.7 k inclusive:
+`ObtainBuffer` 3.6 k, own code 1.8 k, `UploadShaderData` 1.2 k, memcmp 0.35 k, prefetch 0.2 k.
+Read-binding lookups over the 30 frames (the memo's totals, printed once by a throwaway hook):
+692 k cached-memo hits, 388 k stream-memo hits, 422 k lean misses (`TryLeanReadMiss`), 195 k
+full misses (`ObtainBufferNow`, mostly stream copies of CPU-dirty ranges); about 15 per draw,
+238 instructions each on average. A lean miss costs about 317 (of it `QueryCpuDirtyRelaxed` 137,
+the per-page CPU-dirty test), a memo lookup about 82 of its own.
+
+- (a) A "known CPU-written ring, already synchronized" fast path still has to prove no CPU or GPU
+  write since, which is the range signature and the per-page dirty test the lean path already
+  makes. What it could drop is the lean path's bookkeeping (about 180 per lean miss) and the miss
+  path's decision overhead; the stream copies of fresh CPU data stay. Expected at most 0.7 k/draw
+  (2%).
+- (b) Lookups on the DrawPrep workers with the CP validating: validation is the signature and
+  epoch compare a memo hit already costs (about 90 per lookup, 1.4 k/draw), and stream copies of
+  fresh data stay at commit (about 0.5 k/draw). Expected at most 1.7 k/draw (5%), and it needs the
+  buffer cache's slot vectors, memo and buffer creation readable from other threads, which are
+  GPU-thread-only now.
+
+Built instead, from the same profile: `RebindBuffers` searched the program's sorted uniform-buffer
+list once per binding (about 20% of its own instructions); fork 4799e848 walks it beside the
+bindings. 33.82 k -> 33.63 k instr/draw (ranges 33.76-33.88 k vs 33.55-33.74 k, three runs
+each), digest `3f6b09863474f605` unchanged. No game batch: 0.6% is inside the game's
+CP-instruction spread (0.5-1.8%) and the PC boot still has the 02:13 and 03:04 ring resets.
