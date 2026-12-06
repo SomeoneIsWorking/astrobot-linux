@@ -1134,3 +1134,16 @@ instructions per draw with spread; one in-game measurement after all of them. Be
 TSan rise from 53 to 1,087 reports (signal-unsafe calls from `MemoryTracker::InvalidateRegion` in
 the fault handler) is traced to its commit: a signal-unsafe call in a fault handler is a defect,
 fixed at its owner if it is ours.
+
+## Feedback (2026-12-06, Fedora)
+
+On being told an independent read was now asked whether the CP's work can be split across several
+threads instead of trimmed:
+
+> "So I've asked Fable a bigger question: can the main thread's work be split across several
+> threads, instead of trimmed?" Again sounds like something that we should've lead with 😭
+
+The restructure began with the narrow split (workers do lookups, the CP still validates, encodes
+and records every draw serially) without first profiling the CP or checking how the guest submits a
+frame. Architecture options are now assessed from the profile and the guest's submission structure
+before more per-draw trimming is built.
