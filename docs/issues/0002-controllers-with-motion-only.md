@@ -50,3 +50,22 @@ The 2026-12-04 question was answered with an unchecked assumption instead of the
 DualSense feature the game calls (trigger effect state, haptics, light bar, touchpad, microphone,
 motion) is to be audited from the guest's imports and call sites, each marked as emulated or
 missing, with the progress it blocks.
+
+## Audit (2026-12-06, from the executable's imports)
+
+The game imports ten libScePad functions (NIDs in `elf-input/eboot.elf`), plus libSceAudioIn.
+Status of each in our libScePad (`external/AnyPS5`); the call sites are not yet decompiled, so which
+of them gate progress is open except where noted.
+
+| feature | game calls | ours |
+|---|---|---|
+| trigger effects | `scePadSetTriggerEffect` | effect relayed to the host pad (DualSense only) |
+| trigger effect state | `scePadGetTriggerEffectState` | emulated from the effect and trigger travel since AnyPS5 d30dd3a2b2; was 0, which blocked the glove punch (issue 0014) |
+| vibration | `scePadSetVibration` | emulated (host rumble) |
+| light bar | `scePadSetLightBar` | emulated (host LED where present) |
+| touchpad | `scePadRead` touch data, `scePadGetControllerInformation` | emulated from the host touchpad, keyboard and mouse |
+| motion | `scePadRead` sensors, `scePadSetTiltCorrectionState` | emulated from host sensors when `ASTROHYBRID_PAD_MOTION=1` |
+| haptics, pad speaker | not libScePad: audio out to the pad | not checked |
+| microphone | libSceAudioIn | not checked |
+
+Other imports: `scePadInit`, `scePadOpen`, `scePadClose`. The game imports no other DualSense call.
