@@ -220,3 +220,49 @@ tree, round tree left of the path, big tree right of it) and the ground grass vi
 and 1/2. CP falls 5 % at 2/3 and 7 % at 1/2 (CP spread under 2 % within each arm); fps rises about
 3 frames over base in the valid runs, inside the 5 to 15 % run-to-run fps spread of these batches, so
 the fps gain is not shown. The thinning is usable; whether it pays is a GPU-time question on the Ally.
+
+## Draw census by pass, and the shadow caster cull (2026-12-06, Fedora)
+
+Coordinator: "the lever is the draw count. Next: a census from the aerial-4 replay of draws and
+resolver instructions per pass ... say which have been measured (plan/issue records) and with what
+result, and which pass has no switch yet. ... one measure batch only for the top candidate if it is
+an existing switch."
+
+Census: the aerial-4 replay with `KYTY_CP_PASS_STATS=1` and the pass key extended (throwaway build)
+by the depth and first colour view, frames 10-21, 4,993 draws and 26.3 ms commit per frame. Commit
+time stands in for the resolver's instructions (per-draw cost differs by pass).
+
+| pass (attachments) | draws/frame | share | commit ms/frame | us/draw |
+|---|---|---|---|---|
+| G-buffer (1920x1080, 5 colour + depth) | 2,378 | 47.6 % | 13.42 | 5.6 |
+| sun shadow slice A (2048x2048 depth) | 743 | 14.9 % | 1.39 | 1.9 |
+| sun shadow slice B | 549 | 11.0 % | 1.11 | 2.0 |
+| depth prepass (1920x1080 depth only) | 410 | 8.2 % | 1.84 | 4.5 |
+| forward/transparent (1920x1080, 1 colour fmt 97 + depth) | 321 | 6.4 % | 2.75 | 8.6 |
+| sun shadow slice C | 297 | 5.9 % | 0.79 | 2.7 |
+| 1920x1080, 2 colour + depth | 97 | 1.9 % | 0.86 | 8.9 |
+| half-res 960x540, 1 colour + depth | 81 | 1.6 % | 0.73 | 9.0 |
+| 1920x1080, 1 colour fmt 83 + depth | 39 | 0.8 % | 0.41 | 10.6 |
+| post, HUD and the rest (about 20 passes) | 77 | 1.5 % | 3.0 | |
+
+The three shadow slices are the cascades of one 2048 texture (decomp `shadows.md`), in first-use
+order; which slice is which cascade was not traced. Grass is not split out of the G-buffer and
+shadow passes by this key.
+
+Switches and their records:
+- `--shadow-cascades 2`: Ally, CP instructions +2.7 %, fps flat (above); not measured on the PC.
+- `--shadow-map-size 1024`: raster only, Ally fps +5 %; no draws removed.
+- `--lod-level-bias 1`: Ally fps +7 %; CP not lowered (in the three-mod batch).
+- `--no-grass-shadow`: Ally, CP -4 %, fps inside spread; grass reads a little flatter.
+- `--grass-density 2/3, 1/2`: PC, CP -5 to -7 %, fps inside the spread.
+- `--shadow-cull-pixels`: not measured before this batch. `--lod-ratio-bias`: not measured.
+- No switch: the G-buffer's non-grass draws (draw distance or cull ratio of the main lists), the
+  depth prepass (`DepthPrePassMaxDistance` has no constant to scale) and the forward pass.
+
+`--shadow-cull-pixels 16`, batch `shadow-cull` (PC, `measure.py --on pc`, 2 runs each, default
+renderer at fork 4799e848): CP instructions per present 131.7/132.4 M -> 128.5/128.9 M (-2.6 %,
+spreads 0.6 % and 0.4 %); draws per frame about 4,990 -> 4,490 (-10 %, from the DrawPrep 10 s lines
+over fps); fps 35.8/36.0 -> 36.0/37.5, inside the cull arm's 4.1 % spread; GPU busy 88/88 -> 90/94.
+The first pictures look the same (Astro's, the canopies' and the grass's shadows are there). The
+boot has had GPU ring resets since 02:13 (issue 0009), so by issue 0011's rule this batch is not a
+valid measurement; the replay census is the evidence for the pass shares.
