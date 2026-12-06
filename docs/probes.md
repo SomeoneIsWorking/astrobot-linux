@@ -169,7 +169,8 @@ played. `--preset performance` (the default for `play`, so the shortcuts use it;
 plays the unmodded game. `--renderer installed` runs the renderer the install ships; `--save NAME` plays a copy of
 `env-assets/saves/NAME` instead. With our renderer FSR 3.1 frame generation is on
 (`--no-frame-generation` turns it off); `--fsr-upscale` (also on `serve`) replaces the game's temporal
-upscale with FSR 3.1 and widens the game's jitter to FSR's (`fsr_jitter`, plan 0010), and
+upscale with FSR 3.1 writing 3840x2160, runs the game's post-processing at 3840x2160 at every
+DRS level (`post_size`) and widens the game's jitter to FSR's (`fsr_jitter`, plan 0010), and
 `--render-scale FRACTION` renders smaller, as for `serve`.
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …`: status, log, measure, and with our renderer shot and

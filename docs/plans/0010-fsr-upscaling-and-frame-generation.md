@@ -275,3 +275,40 @@ the executable, like the render size), not a 4K copy for the final pass.
 
 (the user.) So the target is FSR writing a 3840x2160 image from a 1080p or lower render, with the
 game's post passes and final pass run at 4K (option B above), not FSR stopping at TaaLite's 2432x1368.
+
+## FSR to 4K with the post passes at 4K (2026-12-06, Fedora)
+
+Each DRS level has its own render path, and levels 0 and 1 carry a reduced post flag that puts
+TaaLite's output and every post pass at 2432x1368; levels 2..4 already post at 3840x2160 (decomp
+`docs/notes/drs.md`, "Post size per DRS level"). `--fsr-upscale` (`serve` and `play`) now also
+applies `post_size`: the flag store becomes a store of 0, so every level takes the game's own 4K
+post path, and the jitter's phase count follows FSR's 4K output (32 at a 1920 render, 72 at 1280);
+stdout says `FSR to 4K: post-processing at 3840x2160 at every DRS level; jitter over the whole
+render pixel, 32 phases`. Nothing else in the post chain holds the reduced size. A pass trace at level 0
+shows TaaLite's pass reading 1920x1080 and writing 3840x2160, the post compute, the second post
+pass and the bloom's last step at 3840x2160 (its first step still from the render-size target), and
+the final output pass sampling 3840x2160 into the 3840x2160 picture 1:1. The HUD is drawn at
+3840x2160 either way.
+
+Proof, Aerial Garden from `level-20261205`, 1920x1080 render (DRS level 0 in both arms; the renderer
+logs `FSR 10s: upscaler on ... (1920x1080 -> 3840x2160) | game pass kept: none`). Pictures
+(`serve` hidden, the start spot after 1500 pad reads; `scratch/post4k/shots/`, game path left, FSR
+to 4K right, 2x crops): `grass-zoom.png` (blades sharper and more defined, a fine sawtooth still on
+some blade edges), `tower-zoom.png` (bark grain and leaf edges sharper), `far-zoom.png` and `mid-zoom.png`
+(the distant tower's bricks, glass and plants and the mid-distance enemies and turf resolved where
+the game path is soft), `text-zoom.png` (pause menu title: the same in both, the HUD is not
+upscaled). Moving petals show as faint translucent copies against the sky (no reactive mask).
+
+`play` presenting, the performance preset, the same spot, 1200 presents:
+
+| Run (`play`) | fps p50 (min) | GPU busy p50 | presents/s | rendered/s | present interval p50 / sd / p99 |
+|---|---|---|---|---|---|
+| game path | 37.0 (35.0) | 91 % | | | |
+| FSR to 4K | 34.1 (33.1) | 98 % | | | |
+| game path + frame generation | 60.0 (58.6) | 97 % | 60 | 30 | 16.4 / 16-17 / 48-49 ms |
+| FSR to 4K + frame generation | 52.0 (50.1) | 99 % | 52 | 26 | 10.3-11.0 / 20 / 50 ms |
+
+FSR to 4K and the 4K post chain cost about 8 % of the frame rate. The GPU is now the bound. With frame generation every
+rendered frame got its generated frame, but at 26 rendered frames a second the presents come in
+uneven pairs (p50 10-11 ms, sd 20 ms) where the game path holds 60 even presents. No device loss or swap in any run;
+shared memory 10.2 GiB in every arm; video memory was not read.
