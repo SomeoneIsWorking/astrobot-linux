@@ -99,6 +99,8 @@ export WAYLAND_DISPLAY=$socket
 export UV_PROJECT_ENVIRONMENT=$HOME/agents/astrobot/measure/venv
 probe() { env -C "$P" "$HOME/.local/bin/uv" run --frozen python -m astrobot_probe "$@"; }
 mkdir -p "$P/scratch"; log=$P/scratch/serve-$label.log
+# No core dumps: dumping a crashed game's 6 GB took the Ally's memory for minutes (issue 0010).
+ulimit -c 0
 probe serve $window --renderer ours --level "$level" \
   --game "$HOME/ROM/PS5/Astro Bot/astrobot" --install "$HOME/agents/astrobot/AstroHybrid-Linux" "$@" > "$log" 2>&1 &
 serve=$!

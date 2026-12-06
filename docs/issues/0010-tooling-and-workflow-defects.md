@@ -76,6 +76,11 @@ need, also I can't control the game on Ally, maybe not an issue"
   ring timeout was logged. `kyty_build.py --on ally` now holds the Ally's heavy-job lock that game
   runs hold, and refuses, printing the processes, while the lock is held or a game runs.
 
+- 12 (2026-12-06): a game that crashed on the Ally at boot (18:16:30, SIGSEGV in the game executable,
+  `spring_punch_sky_aztec` with partly copied level data) had systemd-coredump write its 6 GB core
+  for 5 minutes until its time limit, leaving the Ally with 119 MB free. `measure.py` runs the game
+  with `ulimit -c 0`, which systemd-coredump honours.
+
 The user, 2026-12-05 (Fedora): "Too much time going into measurement". Work iterates on the CP
 bench (`shader_recompiler_compute_tests --cp-recorder-bench`, seconds, exact instructions per draw)
 and code reading; the game is run once to confirm a finished change, not per step.
