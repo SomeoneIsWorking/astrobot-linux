@@ -23,25 +23,19 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 
 G002, a well optimized port (issue 0005). Aerial Garden runs about 29-31 fps on the PC with our PGO
 renderer (resolver thread the critical path, GPU close behind); the player's `play` runs our
-renderer at the screen's 4K. Work in flight, each on its own unpushed branch, in this order once the
-GPU is healthy (after a ring reset, reboot first):
+renderer at the screen's 4K with FSR 3.1 frame generation on. Landed since 2026-12-05: grass
+density option with tree crowns kept (plan 0007, off by default; CP -5/-7 % at 2/3 and 1/2, fps
+inside the spread), the grass black flash fix (issue 0013, `astrobot_probe/game_fixes.py`), DrawPrep
+placement fixes, CP capture and replay (plan 0011) and two resolver per-draw wins (fork 26f5e134,
+34.66 k -> 33.82 k instr/draw). In flight:
 
-
-1. Grass density with tree canopies kept by a material-variant list (plan 0007; astrobot-linux
-   `opt/grass-density`, decomp `opt/grass-density-2`): one batch base / 2/3 / 1/2, route that waits
-   for the grass path; explain why 1/2 cost the same as 2/3.
-2. FSR 3.1 frame generation (plan 0010; fork `feat/fsr-linux`, review fixes in): the GPU hang of
-   22:31 (issue 0009) with fault breadcrumbs on, the HUD burst proof, one present per vblank. Then
-   it lands on by default in `play`; the upscaler (stash `upscaler-wip`) follows.
-3. Grass black flash (issue 0013): fixed by the grass field sync in `astrobot_probe/game_fixes.py`,
-   applied to every `serve` and `play` run root; 0 flashes in 127 s of the scripted route (19 in 81 s before).
-4. DrawPrep head waits (fork `fix/draw-prep-idle`, records `records/draw-prep-idle`): one batch
-   off / wake-scale / wake-scale + Linux slice; land the placement fixes and counters, drop switches
-   without a gain.
-5. CP capture and replay (plan 0011): landed (fork 951cbaf1). Resolver work per draw on the
-   replay: initial-exec TLS and the upload ring's lazy GPU query landed (fork 26f5e134), 34.66 k ->
-   33.82 k instr/draw, digest unchanged. Next: why DrawRun's cross-frame recall never matches a
-   key (`0 key matches`), and a key that lets repeated draws skip binding preparation.
+1. Resolver per-draw cost on the replay bench (plan 0011): per-frame buffer inputs do not repeat
+   across frames, so the remaining levers are a cheaper new-address path in `ObtainReadBindingMemo`
+   or moving binding lookups onto the DrawPrep workers.
+2. FSR 3.1 upscaler for `play` (plan 0010, stash `upscaler-wip`), and one present per vblank.
+3. GPU hangs (issue 0009): the 22:31 FG hang, 23:08 MODE1 reset and 03:04 device loss are open.
+4. The "RESCUE TIME" / "LET'S GO!" banner draws part of itself as a black box (seen in issue 0013's
+   captures; not yet its own issue).
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 
