@@ -39,9 +39,10 @@ GPU is healthy (after a ring reset, reboot first):
 4. DrawPrep head waits (fork `fix/draw-prep-idle`, records `records/draw-prep-idle`): one batch
    off / wake-scale / wake-scale + Linux slice; land the placement fixes and counters, drop switches
    without a gain.
-5. CP capture and replay (plan 0011; fork `land/cp-replay`, astrobot-linux `feat/cp-capture`):
-   ready to land; replays match the game's instructions per draw within 1.5% with a stable op
-   digest, but not its DrawPrep head waits (the feed is five times slower than the game's frame).
+5. CP capture and replay (plan 0011): landed (fork 951cbaf1). Resolver work per draw on the
+   replay: initial-exec TLS and the upload ring's lazy GPU query landed (fork 26f5e134), 34.66 k ->
+   33.82 k instr/draw, digest unchanged. Next: why DrawRun's cross-frame recall never matches a
+   key (`0 key matches`), and a key that lets repeated draws skip binding preparation.
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 

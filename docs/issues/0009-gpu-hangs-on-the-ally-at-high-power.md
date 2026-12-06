@@ -84,3 +84,13 @@ stamp draws; with the split (the default) the PC sessions of the day did not han
 
 The user: "There was a GPU reset". A failed ring reset with a MODE1 reset is the damaging kind; the
 PC is rebooted after it.
+
+## Two more on the PC, 2026-12-06, same boot (not rebooted since the 23:08 MODE1 reset)
+
+| Time | Ring | Kernel names | Session then | Outcome |
+|---|---|---|---|---|
+| 02:13:42 | gfx_0.0.0 | the game | a game session before the resolver work's builds | ring reset succeeded |
+| 03:04:49 | gfx_0.0.0 | the game | `measure.py --on pc` batch `resolver-dma`, arm `new` run 1 (fork 26f5e134 renderer), a few seconds after `Level has started` | ring reset succeeded, "device wedged, but no recovery needed"; radv "context is lost. This context is innocent"; `vkQueueSubmit` ErrorDeviceLost at `queueSubmission.cpp:474` (tick 23139), game exit 65 |
+
+The same arm's second run and both base runs completed. A devcoredump was written but is
+root-only (`/sys/class/drm/card1/device/devcoredump/data`, mode 0600), so it was not kept.

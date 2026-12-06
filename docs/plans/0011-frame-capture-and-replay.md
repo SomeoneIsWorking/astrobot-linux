@@ -299,3 +299,33 @@ Landing (fork, branch `land/cp-replay` on astrobot f3f4844f): the two renderer s
 their own commits first (`BufferCache::ReadBackAllGpuModified` from the GPU thread's stop path;
 `PageManager` restoring host access in its destructor), then the capture and replay as one
 commit with `cp_capture_tests`.
+
+## Resolver work per draw, measured on the replay (2026-12-06)
+
+Coordinator: "cut the resolver's work per draw using the replay ... prove it on the bench:
+instr/draw down by more than the replay spread AND the op digest unchanged".
+
+`cp_replay.py replay --profile` records the GPU thread (`perf record -e instructions:u
+--call-graph fp`) and writes `profile.txt` (inclusive and own instructions per draw per function);
+`--label` names runs, `compare --labels` picks them. Per draw on aerial-4 (about 35 k over all
+frames): `ExecutePreparedDraw` 30 k inclusive; `PrepareGraphicsBindings` 14.0 k (`RebindBuffers`
+8.4 k, of it `ObtainBuffer`/`ObtainReadBindingMemo` 3.7 k; `RebindImages` 2.1 k; `FindBuffers`
+1.6 k; `PrepareBda` 1.3 k), `CommitBindings` 4.3 k, `PrepareBindings` 2.5 k,
+`AcquireVertexBuffersInto` 1.6 k, `DrawRunRecordDraw` 1.1 k; memmove 2.7 k across uploads and
+descriptor pushes.
+
+Landed (fork astrobot 26f5e134, pinned by 10c4375), three replays each, digest `3f6b09863474f605`
+unchanged:
+
+| change | instr/draw before | after |
+|---|---|---|
+| 66c9d61e initial-exec TLS for kyty_gpu.so (2187 -> 324 `__tls_get_addr` calls) | 34.66 k | 34.08 k |
+| 26f5e134 upload DMA ring queries GPU progress only when it has no room (`UploadDma::Allocate`) | 34.08 k (34.02-34.19) | 33.82 k (33.76-33.88) |
+
+Game, `measure.py --on pc`, two runs per arm: CP instr/present base 168.0/165.0 M against 161.5/
+164.3 M with the first change (batch `resolver-tls`), base 168.1/167.2 M against 163.8 M with both
+(`resolver-dma`; the other run hung, issue 0009); fps inside the spread. The boot had GPU ring
+resets from 02:13, so these batches are invalid by issue 0011's rule; the bench is the evidence.
+
+Not removable as they stand: `MaybeFlushIdleGpu`'s timeline query (time-limited, and it decides
+the idle submit), `UploadShaderData`'s dedup copy (the alternative reads the stream ring back).
