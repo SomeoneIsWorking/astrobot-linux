@@ -38,6 +38,12 @@ class GameOptionsTest(unittest.TestCase):
         self.assertEqual(game_options.from_args(parse("serve", "--no-grass-shadow", "--shadow-cascades", "2")),
                          game_options.GameOptions(no_grass_shadow=True, shadow_cascades=2))
 
+    def test_fsr_upscale_brings_fsr_jitter_in_serve_and_play(self) -> None:
+        self.assertEqual(game_options.from_args(parse("serve", "--fsr-upscale")),
+                         game_options.GameOptions(fsr_jitter=True))
+        self.assertTrue(game_options.from_args(parse("play", "--fsr-upscale")).fsr_jitter)
+        self.assertFalse(game_options.from_args(parse("play")).fsr_jitter)
+
     def test_play_takes_presets_not_switches(self) -> None:
         with self.assertRaises(SystemExit):
             parse("play", "--screen-cull-pixels", "8")

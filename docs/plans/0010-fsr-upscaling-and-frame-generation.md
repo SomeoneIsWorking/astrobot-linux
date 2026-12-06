@@ -205,7 +205,7 @@ Fork 88fcf011, de59c2c8, 9a69b1f1 on astrobot 26f5e134 (SDK pin af386c8, which b
 into `ffx_fsr3_vk`): `ASTROHYBRID_FSR=1` replaces the game's TaaLite pass with FSR 3.1, which writes
 TaaLite's 2432x1368 output; the game's post-processing and final output pass follow unchanged. The
 Windows-only SDK 2.4 DLL path (`KYTY_FFX_SDK_DIR`, in no release build) is gone. `play --fsr-upscale`
-turns it on and `play --render-scale 2/3` renders smaller; both are opt-in for now (below).
+turns it on (`serve --fsr-upscale` too) and `play --render-scale 2/3` renders smaller; both are opt-in for now (below).
 
 Two inputs were wrong at first and showed in the pictures:
 - The camera was the previous frame's: the camera module asked for the next view as soon as the
@@ -230,12 +230,30 @@ present interval (CPU side) was p50 16.5 ms, sd 2.6-5 ms, p99 20-34 ms. No devic
 timeout in any run; video memory 6966 MiB with both effects.
 
 Pictures (`serve`, the same standing spot): FSR is sharper than TaaLite and stable on still
-geometry, but edges and grass show a fine, still hatch pattern that TaaLite's softer picture does
-not. TaaLite's jitter stays within about ±0.13 render pixel (decomp `docs/notes/drs.md`), a quarter
-of the range FSR's own sequence covers, so FSR gets too few distinct sample positions to fill the
-2432x1368 output. Making FSR the player's default waits for a fix there: a game mod that widens the
-jitter to the whole render pixel when FSR replaces the pass (the jitter comes from
-`taa_jitter_current`; how it is scaled into the projection is not yet traced).
+geometry, but with the game's own jitter edges and grass show a fine, still sawtooth hatch that
+TaaLite's softer picture does not.
+
+### FSR's jitter (2026-12-06)
+
+Cause, traced in the decomp (`docs/notes/drs.md`, "TaaLite's jitter"): on the base PS5 path
+`taa_jitter_current` and `taa_jitter_previous` divide the Halton offset by 3840 and 2160 whatever
+the render size, so TaaLite and the projection get ±0.5 of a 4K pixel: ±0.17 render pixel at
+1280x720, over 16 phases. FSR wants ±0.5 render pixel over `8 * (2432 / render width)^2` phases (28
+at 1280). With `--fsr-upscale` (`serve` and `play`), `game_options` applies `fsr_jitter`: appended
+code computes the same Halton offset over the render size the callers pass, TaaLite's two calls
+and the projection's call use it (the jitter's other callers keep the game's), and the phase count
+becomes FSR's for the smallest DRS render width (`FSR jitter: whole render pixel, 28 phases` on
+stdout). The renderer's first-frames log shows the jitter at the whole render pixel (3/32, 5/32 px
+steps) and the projection offset equal to what FSR expects.
+
+Proof, `serve` hidden, Aerial Garden from `level-20261205`, `--render-scale 2/3`, 6 still frames
+after 1500 pad reads at the start spot, grass crop 700x500+2900+950 of the 3840x2160 picture:
+TaaLite is soft with no hatch; FSR with the game's jitter has the sawtooth hatch on every grass
+blade edge; FSR with its own jitter has it gone from most edges, a faint serration left on a few
+blades, and is sharper than TaaLite. Frame-to-frame difference (MAE) on a still tower crop: TaaLite
+221-280, FSR game jitter 199-253, FSR own jitter 186-242; on the grass crop wind moves the blades
+(TaaLite 1882-2800, FSR 3055-4329 either jitter). Known limit: at a DRS level whose render is wider
+than 2432 (level 4 at 2/3 is 2560) the game's pass is kept and runs with the wider jitter.
 
 Upscaling to 4K (step B): the scene stays at 2432x1368 through three post passes after TaaLite
 (decomp `docs/notes/drs.md`), two of them sized by it; only the final output pass samples by UV.
