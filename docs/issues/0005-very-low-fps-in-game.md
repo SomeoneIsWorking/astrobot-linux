@@ -350,3 +350,9 @@ Both switches were removed; the branch keeps the placement fixes and the head-wa
 Session `env-assets/play-logs/20261206-174106` (fork 0566624b, performance preset): the gorilla boss
 held 57-60 fps; the levels before it showed sharp drops. Per-level fps from that log's `[fps]` and
 `LevelDocument Loaded` lines locate them.
+
+> And respawning took a while in previous levels but here it's very quick
+
+Respawn after a death was slow in the earlier levels and quick in the gorilla boss. To find from
+the same log: what runs between a death and the next stable frame (sublevel reloads, new pipelines
+built, uploads) in booster_construction against enemy_gorilla.
