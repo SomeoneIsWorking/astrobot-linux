@@ -13,7 +13,10 @@ triggers, no DualSense haptics, no built-in microphone, possibly no touchpad?
 
 ## What is known
 
-- Adaptive triggers and haptics are output to the controller; the game does not read them back.
+- Wrong, written 2026-12-04 without checking: "adaptive triggers and haptics are output to the
+  controller; the game does not read them back." On 2026-12-06 the frog-glove punch (L2/R2) did not
+  fire with a DS4 while our `scePadGetTriggerEffectState` reports an empty state; what the game
+  reads is being traced.
 - The shipped libScePad reads host controllers through SDL, including their motion sensors, and
   maps the touchpad from the host as well (keyboard and mouse included).
 - Not yet checked: which of the user's controllers it is, whether the game needs the microphone
@@ -33,3 +36,17 @@ the `[pad]` lines while tilting it at the crash-site tilt prompt.
 Found meanwhile: the installed game logs `input relay: motion sensors not relayed` unless
 `ASTROHYBRID_PAD_MOTION=1` (the launcher's "Motion Controls" setting), which the player's launcher
 settings did not set; with it the log reads `motion sensors -> host`.
+
+## Report (2026-12-06, Fedora)
+
+> punching doesn't work, can you check?
+
+> not that, L2, R2 punching with gloves
+
+> Also I asked you before to look into things that need other PS5 controller things but ofc you
+> had to ruin this again
+
+The 2026-12-04 question was answered with an unchecked assumption instead of the check above. Every
+DualSense feature the game calls (trigger effect state, haptics, light bar, touchpad, microphone,
+motion) is to be audited from the guest's imports and call sites, each marked as emulated or
+missing, with the progress it blocks.
