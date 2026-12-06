@@ -188,3 +188,15 @@ the CP thread is below the GPU's ~20 ms; on the Ally, which is GPU-bound, they c
    picture gets softer. Not a lever for this scene.
 6. Not yet named: the guest compute (3.4 ms, no single dispatch above 0.45 ms) and the forward
    pass (1.6 ms) need their shaders identified before a lever can be named.
+
+## Instruction (2026-12-06, Fedora)
+
+On the foliage vertex shader work (cheaper translation of `vs:a93d` and the prepass and shadow
+vertex shaders in the recompiler):
+
+> see this is what I was expecting from day one, anyway, I wanna say "some quality loss is
+> acceptable" without overshotting it
+
+Shader translation may trade exactness for speed (precision relaxed where the guest does not need
+it, cheaper equivalent math) as long as the same-spot picture shows no difference a player would
+notice; a visible change needs the user's say.
