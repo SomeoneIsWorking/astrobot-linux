@@ -107,3 +107,15 @@ descriptor (DRAW-RESOLVE.md). In verify mode the corruption is only compared, ne
 adopting it hangs the GPU. A fault build that corrupts bindings for adoption is limited to one
 binding per worker thread. The landed stage 3 build (fork dfb29e28) ran cleanly before and after
 (digest, verify, bindings verify, TSan, profile replays on the same boot).
+
+## The PC with frame generation off, 2026-12-06 16:55
+
+The user's son played `play --no-frame-generation` (fork 5f0f0da9) in Aerial Garden for about 20
+minutes (63,528 frames, about 33 fps). Kernel 16:55:40: `ring gfx_0.0.0 timeout`, naming
+`AstroBot-NonRT-` pid 7736 thread 7751; the ring reset succeeded. The game then failed
+`vkQueueSubmit batch entry 1/1 failed: ErrorDeviceLost (-4), tick=1838405 debug_op=0
+debug_submit=501493 args=4096,1,1,97,0x0000000009286a00`. Fault diagnostics and breadcrumbs were
+off. Evidence: `scratch/hang-1655/`.
+
+The user (2026-12-06, Fedora): "My son says the crash happened on death". The hang came when Astro
+died.
