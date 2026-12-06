@@ -26,8 +26,6 @@ renderer (resolver thread the critical path, GPU close behind); the player's `pl
 renderer at the screen's 4K. Work in flight, each on its own unpushed branch, in this order once the
 GPU is healthy (after a ring reset, reboot first):
 
-0. Rebuild the installed renderer (`tools/kyty_build.py`, fork astrobot 1692aa3c) so `play` gets the
-   placement fixes; rebuild `build/wt-flash` (grass-flash diagnostics, branch `diag/grass-flash`).
 
 1. Grass density with tree canopies kept by a material-variant list (plan 0007; astrobot-linux
    `opt/grass-density`, decomp `opt/grass-density-2`): one batch base / 2/3 / 1/2, route that waits
