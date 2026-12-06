@@ -8,7 +8,8 @@ session: boot to the level, the route, stop.
 On the Ally, each batch gets its own checkout (~/agents/astrobot/measure/<batch>: probe, routes,
 symbol map and renderer, synced with rsync), so batches from different worktrees never overwrite
 each other's probe or stop each other's sessions; every `--renderer-file` an arm names is uploaded
-once under its content hash to a folder the batches share; each run waits for the
+once under its content hash to a folder the batches share; the game's data is the
+Ally's partial copy over this PC's dump read through ssh (tools/ally_game_data.py); each run waits for the
 heavy-job lock other agents share (~/agents/.heavy.lock), leaves game mode for the desktop and quits
 Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for the run only, restoring
 what it found. The window is shown unless --hidden.
@@ -49,6 +50,7 @@ from astrobot_probe.executable import SYMBOLS  # noqa: E402
 from astrobot_probe import game_lock, gpu_health  # noqa: E402
 
 sys.path.insert(0, str(REPO / "tools"))
+import ally_game_data  # noqa: E402
 import kyty_build  # noqa: E402
 
 HOST = "ally"
@@ -64,11 +66,12 @@ GRASS = re.compile(r"\[grass\] \S+: (\w+) listed ([\d.]+) dropped ([\d.]+) exemp
 GRASS_GBUFFER = "OpaqueGrass"
 
 # Runs under bash on the Ally; $1 batch checkout (relative to home), $2 label, $3 level, $4 route,
-# $5 profile, $6 TDP (W, or "keep"), $7 window (--hidden, or "" for a shown window), then serve arguments. Prints the kernel's GPU
+# $5 profile, $6 TDP (W, or "keep"), $7 window (--hidden, or "" for a shown window), $8 game folder (relative to
+# home), then serve arguments. Prints the kernel's GPU
 # ring timeouts during the run (issue 0009).
 REMOTE = r"""
 set -u
-P=$HOME/$1; label=$2; level=$3; route=$4; profile=$5; tdp=$6; window=$7; shift 7
+P=$HOME/$1; label=$2; level=$3; route=$4; profile=$5; tdp=$6; window=$7; game=$HOME/$8; shift 8
 exec 9>"$HOME/agents/.heavy.lock"; flock 9
 start=$(date +%s)
 power() { busctl --system "$1" org.shadowblip.PowerStation /org/shadowblip/Performance/GPU/card1 \
@@ -102,7 +105,7 @@ mkdir -p "$P/scratch"; log=$P/scratch/serve-$label.log
 # No core dumps: dumping a crashed game's 6 GB took the Ally's memory for minutes (issue 0010).
 ulimit -c 0
 probe serve $window --renderer ours --level "$level" \
-  --game "$HOME/ROM/PS5/Astro Bot/astrobot" --install "$HOME/agents/astrobot/AstroHybrid-Linux" "$@" > "$log" 2>&1 &
+  --game "$game" --install "$HOME/agents/astrobot/AstroHybrid-Linux" "$@" > "$log" 2>&1 &
 serve=$!
 until grep -qE "^serving|Error|session ended" "$log"; do
   kill -0 $serve 2>/dev/null || break
@@ -205,7 +208,8 @@ def sync_ally(checkout: str, arms: list[Arm]) -> None:
 def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
     checkout = f"{REMOTE_ROOT}/{args.batch}"
     command = shlex.join(["bash", "-s", "--", checkout, label, args.level, args.route, args.profile,
-                          str(args.tdp) if args.tdp else "keep", "--hidden" if args.hidden else "", *serve_args])
+                          str(args.tdp) if args.tdp else "keep", "--hidden" if args.hidden else "", args.game_folder,
+                          *serve_args])
     remote = subprocess.run(["ssh", HOST, command], input=REMOTE, text=True, stdout=subprocess.PIPE).stdout
     hangs = re.search(r"^ring timeouts (\d+)", remote, re.M)
     game = [line.strip() for line in remote.splitlines() if line.startswith(("game: ", "game assert: "))]
@@ -337,7 +341,8 @@ def main(argv: list[str]) -> int:
                                    encoding="utf-8")
     if args.on == "ally":
         sync_ally(f"{REMOTE_ROOT}/{args.batch}", args.arm)
-        run_batch(args, common, out, run_ally)
+        with ally_game_data.mounted(f"{REMOTE_ROOT}/{args.batch}") as args.game_folder:
+            run_batch(args, common, out, run_ally)
     else:
         # The whole batch holds the game lock, so no other session runs between its arms, and the
         # renderer build lock, so no build competes with it for the CPU.

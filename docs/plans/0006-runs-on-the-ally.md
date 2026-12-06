@@ -175,3 +175,20 @@ The user, 2026-12-05 (Fedora): "I told other agents to stop, you can use this ma
 the target machine, now takes measurement runs as well (`tools/measure.py --on pc`).
 
 The user, 2026-12-05 (Fedora): "You can also use Ally for parallel builds".
+
+## Game data over the LAN (2026-12-06, Fedora)
+
+The user, 2026-12-06: "Can't it read the game files over LAN?"
+
+The Ally's copy of the dump under `~/ROM/PS5/` is partial (about 145 GB of shared `bg/gfx`,
+`characters/gfx` and other assets missing; its disk cannot take them), so a level whose assets
+are missing asserts ("Gfx file not found", "odx not found") and crashes at boot.
+`tools/ally_game_data.py` gives each measure batch the whole dump: this PC's `sftp-server -R`
+serves the dump read-only over this PC's own ssh connection to a passive `sshfs` on the Ally
+(the Ally gets no key to this PC), and `fuse-overlayfs` there lays the Ally's local copy over that
+mount, so local files are read first and only missing ones cross the Wi-Fi. Both mounts live under
+the batch checkout (`<batch>/pc-game`, `<batch>/game`), each held in the foreground of its own ssh
+connection, and are unmounted when the batch ends. `ally_game_data.py --check FOLDER` mounts, lists
+the dump through the overlay and unmounts. On 2026-12-06 an agent had copied about 6 GB of the
+missing non-gfx data (odx, pfx, prefab, anim, sound) to the Ally's copy before this existed; it
+stays there as part of the local layer. Nothing was deleted from the Ally.
