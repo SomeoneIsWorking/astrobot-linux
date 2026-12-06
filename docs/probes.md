@@ -249,7 +249,8 @@ Game facts the routes rely on:
 - `[host]` lines move with host load: fps, RSS (anon and shmem), swap in/out during the window,
   GPU busy from `gpu_busy_percent`, amdgpu power (package on an APU) and shader clock from hwmon.
 - `[kyty]` lines are the renderer's own periodic stats logged during the window: fault cost
-  (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap.
+  (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap, and
+  the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`.
 - Overhead: perf counts in the kernel (counting mode, no sampling), so the game's own
   `instructions:u` do not include the meter.
 
