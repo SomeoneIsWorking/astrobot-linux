@@ -152,3 +152,9 @@ FG off, two runs per arm, interleaved:
 Breadcrumbs add about 6.5% CP instructions per present, fault diagnostics about 3.6%, both above
 the spread. The Ally is GPU bound here, so its fps does not move; the PC is CP bound, where the
 same share of CP work could cost up to the same share of fps. No ring timeouts in any run.
+
+## Decision (2026-12-06, Fedora)
+
+Asked whether `play` should run with `KYTY_GPU_BREADCRUMBS=1` (up to about 6% fps on the CP-bound
+PC): "I don't know, just don't close the running game right now". Breadcrumbs stay off in `play`;
+they go on if a GPU hang recurs.
