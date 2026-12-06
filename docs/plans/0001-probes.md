@@ -176,9 +176,18 @@ the CP thread is below the GPU's ~20 ms; on the Ally, which is GPU-bound, they c
 1. Flowers (`--flowers 1/2` or 0, built): 1.2-2.4 ms of GPU and the CP cut already measured; half the
    yellow flower clusters at the path edges, or none.
 2. Foliage vertex shader translation (`vs:a93d`, `vs:3a12`: 256 VGPRs and spills, issue 0005):
-   2.9 ms in the G-buffer plus the prepass and shadow; a translation that halves its cost would save
-   about 1.5 ms with no visual change. Fewer grass instances (`--grass-density 1/2`) cut it with
-   sparser grass.
+   2.9 ms in the G-buffer plus the prepass and shadow. Built (KytyPS5 1583be10, 2026-12-06), exact:
+   on RADV (robustness alignment 4) every bounds-checked storage-buffer dword load sat behind a
+   branch, which serialized vertex fetch (`spirvEmitterMemory.cpp:LoadWordPrepared`); it now loads
+   unconditionally and selects 0 out of range (`KYTY_BUFFER_BOUNDS_SELECT=0` undoes it). Per million
+   vertices, three batches of two interleaved runs per arm: `vs:a93d` -4 to -6 %, the skinned
+   wildlife `vs:8e4a1466` -25 to -29 %, the shadow `vs:70c651c0` about -5 % (inside its spread),
+   the prepass `vs:7c5921c7` unchanged; GPU busy p50 -0.3 to -2.5 ms depending on how much foliage
+   the run drew. `vs:a93d` is still 168 VGPRs. No visible change; not proven pixel-exact: replayed
+   frames are black (plan 0011) and two game runs of one build differ on 98 % of pixels. Branching
+   on a vertex lane's own EXEC bit (fork branch `opt/foliage-vertex-translation`) gained nothing
+   measurable and raised `vs:a93d` from 1 to 34 spilled SGPRs; not landed. The relaxed-precision
+   track is not started. Fewer grass instances (`--grass-density 1/2`) cut it with sparser grass.
 3. Renderer work outside passes, 2.7 ms: barrier drains (about 1 ms) and tile/detile round trips
    (about 0.7 ms, fork branch `opt/emulator-tiling-roundtrips`); no visual change.
 4. Sun shadow: the preset's caster culls already halve it (2.9 -> 1.55 ms). `--shadow-cascades 2`
