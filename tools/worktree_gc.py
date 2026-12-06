@@ -8,7 +8,8 @@ build/<worktree name>-build. This tool cleans both up without hand-written `rm -
   worktree_gc.py --apply wt-foo wt-bar   also remove these worktrees (submodules deinit first, then
                                          `git worktree remove`), their branch and their build directory
 
-A named worktree is refused when it has uncommitted changes to tracked files, or when its branch has
+A build directory also stays while any other repository under external/ (AnyPS5...) has a worktree
+of that name. A named worktree is refused when it has uncommitted changes to tracked files, or when its branch has
 commits that are not in `astrobot` (pass --drop-unmerged to remove those commits with it). Build
 directories other than build/<name>-build (build/kyty, build/kyty-instrumented, build/agent...) are
 never touched; --keep NAME protects an orphan build directory. Without --apply nothing is removed.
@@ -25,7 +26,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-FORK = REPO / "external" / "KytyPS5"
+EXTERNAL = REPO / "external"
+FORK = EXTERNAL / "KytyPS5"
 BUILD = REPO / "build"
 BASE_BRANCH = "astrobot"
 BUILD_SUFFIX = "-build"
@@ -35,10 +37,10 @@ def git(*args: str, cwd: Path = FORK, check: bool = True) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, check=check).stdout
 
 
-def worktrees() -> dict[str, tuple[Path, str]]:
-    """Worktree name -> (path, branch) for the fork's worktrees under build/."""
+def worktrees(repo: Path = FORK) -> dict[str, tuple[Path, str]]:
+    """Worktree name -> (path, branch) for a repository's worktrees under build/."""
     found, path, branch = {}, None, ""
-    for line in [*git("worktree", "list", "--porcelain").splitlines(), ""]:
+    for line in [*git("worktree", "list", "--porcelain", cwd=repo).splitlines(), ""]:
         if line.startswith("worktree "):
             path = Path(line.removeprefix("worktree "))
         elif line.startswith("branch "):
@@ -102,6 +104,9 @@ def main(argv: list[str]) -> int:
         if args.apply:
             remove_worktree(path, branch)
     live = set(trees) - removed
+    for repo in sorted(EXTERNAL.iterdir()):
+        if repo != FORK and (repo / ".git").exists():
+            live |= set(worktrees(repo))
     for directory in sorted(BUILD.glob(f"*{BUILD_SUFFIX}")):
         owner = directory.name.removesuffix(BUILD_SUFFIX)
         if owner in live or directory.name in args.keep or not directory.is_dir():
