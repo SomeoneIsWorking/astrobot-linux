@@ -123,6 +123,10 @@ def run_play(args) -> int:
     # With our renderer `ctl --play shot` and `memory` work as in a session.
     probes = {"KYTY_FRAME_CAPTURE_SOCKET": str(capture.socket_path(out)),
               "KYTY_GUEST_MEMORY_MAP": str(out / memory.GUEST_MAP)} if renderer is not None else {}
+    # The user, 2026-12-06: "you should build crash tracing so the next time it crashes then you can know
+    # why and fix". A device loss logs the GPU operations in flight and the fault's address (issue 0009).
+    if renderer is not None:
+        probes |= {"KYTY_GPU_BREADCRUMBS": "1", "KYTY_DEVICE_FAULT_DIAGNOSTICS": "1"}
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
                               frame_generation=args.frame_generation and renderer is not None,
                               upscale=args.upscale, extra_env=probes)

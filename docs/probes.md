@@ -185,6 +185,9 @@ plays the unmodded game. `--renderer installed` runs the renderer the install sh
 upscale with FSR 3.1 writing 3840x2160, runs the game's post-processing at 3840x2160 at every
 DRS level (`post_size`) and widens the game's jitter to FSR's (`fsr_jitter`, plan 0010), and
 `--render-scale FRACTION` renders smaller, as for `serve`.
+With our renderer `play` runs with crash tracing on (`KYTY_GPU_BREADCRUMBS`,
+`KYTY_DEVICE_FAULT_DIAGNOSTICS`): a GPU fault or hang logs the operations in flight to `game.log`
+(issue 0009; up to about 6% more CP instructions per present).
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …`: status, log, measure, and with our renderer shot and
 memory (its frame capture socket and guest memory map are in that folder). Like a session, `play`

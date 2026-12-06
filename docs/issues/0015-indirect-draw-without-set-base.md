@@ -39,3 +39,8 @@ which the hardware CP keeps across submissions (shadPS4's Liverpool keeps them t
 draw in a frame that did not set the base again read 0. `Reset` keeps both bases. Built into
 `build/kyty` at 18:34 and running in the player's game; closes when a death in `hero_ape_escape`
 reloads without the fatal.
+
+Landed in the pin (fork 8b3d8b7a, 2026-12-06). The PC run of 2026-12-06 19:30 (old renderer, `--level
+hero_ape_escape`, four minutes, no input) did not reproduce the fatal; the player's report reads it
+as random on loads (issue 0009). Closes when the player's game passes respawns and level ends
+without it.

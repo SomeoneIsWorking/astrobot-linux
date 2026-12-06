@@ -434,3 +434,7 @@ Fix (fork e806e4f2): `Ffx::Camera::Take` marks a camera the game set since the l
   generated: none`, `presenter GPU ms: generate p50 13.06 p99 14.25`, as before the change.
 The 450 ms itself shows only at 4K on the PC's title, which the Ally cannot reach (its title videos
 do not decode); the PC's next normal launch is the check.
+
+PC check (2026-12-06 20:12, `play` with fork 8b3d8b7a, FG on, title screen at 4K): `FSR FG 10s:
+600 presents (60.0/s), 300 rendered, 300 generated`, shown interval p99 16.8 ms, `presenter GPU ms:
+generate p50 16.77 p99 17.02`, against 450-626 ms per generate before the fix.

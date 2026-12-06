@@ -158,3 +158,10 @@ same share of CP work could cost up to the same share of fps. No ring timeouts i
 Asked whether `play` should run with `KYTY_GPU_BREADCRUMBS=1` (up to about 6% fps on the CP-bound
 PC): "I don't know, just don't close the running game right now". Breadcrumbs stay off in `play`;
 they go on if a GPU hang recurs.
+
+> Crashes are random (albeit they happen on loads I think like respawn and level finish) so I don't
+> think you'll be able to reproduce on demand, you should build crash tracing so the next time it
+> crashes then you can know why and fix
+
+`play` now runs with `KYTY_GPU_BREADCRUMBS=1` and `KYTY_DEVICE_FAULT_DIAGNOSTICS=1`
+(`docs/probes.md`); the next device loss in the player's game names the GPU operations in flight.
