@@ -96,3 +96,13 @@ Open in the decomp: what writes player input +0xac; the two options' code paths;
 > Please check also the if the game needs anything other than Gyro and adaptive triggers, we have
 > gyro and we faked adaptive triggers but it might still need microphone, touch pad or haptics or
 > something else we didn't consider
+
+## Decision (2026-12-06, Fedora)
+
+> I think I can connect a microphone to blow on it, would that work?
+
+> Oh in that case then don't worry about it, I already turned motion assist, I can turn mic assist
+> too, I just missed it the last time I checked
+
+The player uses the game's Controller Tilt Assist and Mic support options. The mic blower check in
+the running game is dropped; host microphone capture is not wanted.
