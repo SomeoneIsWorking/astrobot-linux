@@ -106,3 +106,13 @@ Open in the decomp: what writes player input +0xac; the two options' code paths;
 
 The player uses the game's Controller Tilt Assist and Mic support options. The mic blower check in
 the running game is dropped; host microphone capture is not wanted.
+
+## Report (2026-12-06, Fedora)
+
+> Look at PC screen, there is no microphone option
+
+The accessibility page (shot `env-assets/play-logs/20261206-183128/menu-40708.png`) lists
+Controller Tilt Assist (on), Visual Aid, Camera Assist and Motion Sickness Aid, and no Mic support,
+although the game's text has it. The audit's fallback is unproven: what hides the option (a
+capability check on the mic, a later patch, a page below) is open, and so is the blower's behaviour
+with our AudioIn. The mic check is reopened.
