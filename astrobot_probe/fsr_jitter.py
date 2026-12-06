@@ -12,8 +12,8 @@ offset over the render size the callers pass, the NDC offset of a whole render p
 the three callers that feed TaaLite and the camera projection (`taalite_jitter_current_call`,
 `taalite_jitter_previous_call`, `view_jitter_call`) call it instead; its other callers keep
 the game's. The phase count (`taa_jitter_phase_count`) becomes FSR's for the smallest
-render width of the DRS levels and the TaaLite output width FSR upscales to, so every level gets
-at least the phases FSR asks for.
+render width of the DRS levels and the width FSR upscales to, so every level gets at least the
+phases FSR asks for.
 """
 
 from __future__ import annotations
@@ -44,14 +44,12 @@ PHASE_COUNT = "taa_jitter_phase_count"
 PHASE_COUNT_CODE = bytes.fromhex("c1e10483c110")  # shl ecx,4; add ecx,0x10
 MOV_ECX = 0xB9
 NOP = 0x90
-# The size TaaLite upscales to, FSR's output in our renderer (decomp docs/notes/drs.md).
-OUTPUT_WIDTH = 2432
 BASE_PHASES = 8.0
 
 
-def phase_count(render_width: int) -> int:
-    """FSR 3.1's jitter phase count (ffxFsr3UpscalerGetJitterPhaseCount) for this render width."""
-    return int(BASE_PHASES * (OUTPUT_WIDTH / render_width) ** 2)
+def phase_count(render_width: int, output_width: int) -> int:
+    """FSR 3.1's jitter phase count (ffxFsr3UpscalerGetJitterPhaseCount) for these widths."""
+    return int(BASE_PHASES * (output_width / render_width) ** 2)
 
 
 def call(site: int, target: int) -> bytes:
@@ -63,15 +61,16 @@ def smallest_render_width(image: Executable) -> int:
     return min(render_scale.read_levels(image, address, fmt))
 
 
-def widen_jitter(executable: Path) -> int:
-    """Gives `executable` FSR's jitter range and phase count in place; returns the phase count."""
+def widen_jitter(executable: Path, output_width: int) -> int:
+    """Gives `executable` FSR's jitter range and the phase count for FSR's output width in place;
+    returns the phase count."""
     with Executable(executable) as image:
         sites = [(symbol(site), symbol(callee), entry) for site, callee, entry in CALLS]
         for (site, callee, _), (name, callee_name, _) in zip(sites, CALLS):
             image.expect(site, call(site, callee), f"`call {callee_name}` at {name}")
         count_site = symbol(PHASE_COUNT)
         image.expect(count_site, PHASE_COUNT_CODE, "the jitter phase count `shl ecx,4; add ecx,0x10`")
-        phases = phase_count(smallest_render_width(image))
+        phases = phase_count(smallest_render_width(image), output_width)
         at = image.append_code(bytes(PARAMS.size + len(CODE)))
         image.write(at, PARAMS.pack(symbol("taa_jitter_current") + RELINK_OFFSET,
                                     symbol("taa_jitter_previous") + RELINK_OFFSET) + CODE)

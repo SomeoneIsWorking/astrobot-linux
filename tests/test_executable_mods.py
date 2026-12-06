@@ -20,7 +20,8 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
-from astrobot_probe import config, executable, fsr_jitter, grass_density, lod_bias, render_scale, shadows, view_cull
+from astrobot_probe import (config, executable, fsr_jitter, grass_density, lod_bias, post_size, render_scale, shadows,
+                            view_cull)
 
 REPO = Path(__file__).resolve().parent.parent
 VARIANT = "AstroBot-NonRT-SoftAssert"
@@ -503,8 +504,8 @@ class ExecutableModsTest(unittest.TestCase):
                                   for name in grass_density.PASSES})
 
     def test_fsr_jitter_changes_only_its_three_calls_and_the_phase_count(self) -> None:
-        self.assertEqual(fsr_jitter.widen_jitter(self.copy), 12)
-        self.assertEqual(fsr_jitter.phase_count(1280), 28)
+        self.assertEqual(fsr_jitter.widen_jitter(self.copy, post_size.OUTPUT_WIDTH), 32)
+        self.assertEqual(fsr_jitter.phase_count(1280, post_size.OUTPUT_WIDTH), 72)
         relink = executable.RELINK_OFFSET
         allowed: set[int] = set()
         with executable.Executable(self.copy) as image:
@@ -519,7 +520,7 @@ class ExecutableModsTest(unittest.TestCase):
                              fsr_jitter.PARAMS.pack(executable.symbol("taa_jitter_current") + relink,
                                                     executable.symbol("taa_jitter_previous") + relink) + fsr_jitter.CODE)
             count = executable.symbol(fsr_jitter.PHASE_COUNT)
-            self.assertEqual(image.read(count, 6), bytes.fromhex("b90c00000090"))
+            self.assertEqual(image.read(count, 6), bytes.fromhex("b92000000090"))
             allowed |= set(range(image.offset(count), image.offset(count) + 6))
             allowed |= set(range(image.offset(start), image.offset(start) + fsr_jitter.PARAMS.size + len(fsr_jitter.CODE)))
             # The code segment's program header grows over the appended code.
@@ -528,7 +529,7 @@ class ExecutableModsTest(unittest.TestCase):
         self.assertOnlyChanged(allowed)
 
     def test_fsr_jitter_is_the_ndc_offset_of_fsr_halton_over_the_render_pixel(self) -> None:
-        fsr_jitter.widen_jitter(self.copy)
+        fsr_jitter.widen_jitter(self.copy, post_size.OUTPUT_WIDTH)
         with executable.Executable(self.copy) as image:
             site = executable.symbol(fsr_jitter.CALLS[0][0])
             start = image.rip_target(site, 1, 5) - fsr_jitter.CURRENT_AT
@@ -547,6 +548,16 @@ class ExecutableModsTest(unittest.TestCase):
                           struct.unpack("<f", struct.pack("<f", -1.0 / 720))[0]))
         self.assertEqual(code.jitter(fsr_jitter.CURRENT_AT, 3, 2, 1280, 720, clip=True)[0], 3.0)
         self.assertEqual(code.jitter(fsr_jitter.PREVIOUS_AT, 3, 2, 1280, 720, clip=True)[0], 4.0)
+
+    def test_post_at_output_clears_only_the_reduced_post_flag(self) -> None:
+        post_size.post_at_output(self.copy)
+        with executable.Executable(self.copy) as image:
+            site = executable.symbol(post_size.FLAG_STORE)
+            self.assertEqual(image.read(site, len(post_size.CLEAR_FLAG)), post_size.CLEAR_FLAG)
+            changed = set(range(image.offset(site), image.offset(site) + len(post_size.CLEAR_FLAG)))
+        self.assertOnlyChanged(changed)
+        with self.assertRaises(SystemExit):
+            post_size.post_at_output(self.copy)
 
     def test_fsr_jitter_code_is_its_source_assembled(self) -> None:
         if not (shutil.which("as") and shutil.which("objcopy") and shutil.which("nm")):
