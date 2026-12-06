@@ -40,8 +40,10 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
    small-part cull in the camera views (8: +2.6 % fps, distant coins kept; 16: +5.8 %, distant coins
    gone); `play --preset performance` (screen cull 8, shadow cull 16, no grass shadow: +6.5 % fps,
    -17 % draws) is off by default until the user decides.
-5. The "RESCUE TIME" / "LET'S GO!" banner draws part of itself as a black box (seen in issue 0013's
-   captures; not yet its own issue).
+5. The "RESCUE TIME" / "LET'S GO!" banner shows a solid black block mid-animation (issue 0013's
+   captures, `scratch/grass-flash/fix1/black-2382.png`). The user, 2026-12-06, Fedora: "I don't know
+   if it's what I think it is but that might be vanilla". Unconfirmed either way; not worked on until
+   the user says it differs from the PS5.
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 
