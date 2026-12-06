@@ -414,3 +414,23 @@ these are parked:
 - the remaining grass-edge sawtooth at 1080p to 4K;
 - letting the game's DRS see frame generation's GPU time, so it stops raising the level into
   headroom that frame generation is using (at 3/4 scale it climbs to 1824x1024).
+
+## No frame generation without the game's camera (2026-12-06, Fedora)
+
+Frame generation at 4K on the PC cost about 450 ms of GPU per generated frame (16:29, renderer
+5f0f0da9: generate p50 449 ms; 16:31: 626 ms) when the player launched normally through the logo
+and the title, while the morning sessions that booted straight into Aerial Garden generated in 7-9
+ms. The logo and title run the TAA pass at 3840x2160 but never set the game's camera (no `FSR:
+camera projection` line; FSR got the defaults, near 0.1, far 1000, vfov 57.3), and
+`Fsr::Generate` (`fsr.cpp`) generated from those inputs anyway. Cause: `Fsr::CanGenerate` and
+`Fsr::Generate` accepted a frame whose inputs carried no camera set by the game for that frame.
+
+Fix (fork e806e4f2): `Ffx::Camera::Take` marks a camera the game set since the last `NewFrame`
+(`CameraView::game`); a frame without one is shown alone and counted as `no-camera` in `FSR FG
+10s`. On the Ally (1920x1080, FG on, build e806e4f2):
+- logo: `FSR FG 10s: 559 presents (55.8/s), 559 rendered (55.8/s), 0 generated | not generated:
+  no-camera=559`, frame 16.7 ms;
+- Aerial Garden: `FSR FG 10s: 226 presents (22.4/s), 113 rendered (11.2/s), 113 generated | not
+  generated: none`, `presenter GPU ms: generate p50 13.06 p99 14.25`, as before the change.
+The 450 ms itself shows only at 4K on the PC's title, which the Ally cannot reach (its title videos
+do not decode); the PC's next normal launch is the check.

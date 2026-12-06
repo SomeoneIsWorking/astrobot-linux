@@ -132,3 +132,8 @@ A death alone does not hang the GPU; the hang needs breadcrumbs to name its draw
 The failing submit's args differ in every recorded loss (DispatchDirect 4096,1,1 at 16:55;
 DrawIndex and DispatchDirect at 22:31; EopWrite, EopOnlyFlip and EopWriteBack at 03:04). They are the
 first submits to see the loss, not the work that hung, so they share no op.
+
+The slow frame generation at 16:29-16:31 (generate about 450 ms per frame at the logo and title) was
+frame generation without the game's camera, fixed in fork e806e4f2 (plan 0010, "No frame generation
+without the game's camera"). The 18:28 crash on death in the child's game is the SET_BASE fatal of
+issue 0015, not a GPU hang.
