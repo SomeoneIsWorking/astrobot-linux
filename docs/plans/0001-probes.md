@@ -239,3 +239,9 @@ Vibration strength belongs to Painted Wall, for every game it launches, not to `
 it is offline) with the method proven here: one EV_FF/FF_GAIN input event (0..0xFFFF) written to the
 pad's event node scales all its rumble on ff-memless drivers (xone, xpad, hid-playstation), no root,
 reapplied on reconnect. Until then the gain is set by hand (2026-12-06: 0 on the Xbox controller).
+
+> Yeah, vibration strength that is also overridable using the standard layered config system in it
+> would be nice
+
+Passed to painted-wall: the strength lives in Painted Wall's layered config (global default,
+per-game override), not as a separate setting.
