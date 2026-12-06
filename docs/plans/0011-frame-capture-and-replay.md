@@ -1229,5 +1229,4 @@ The gap, by exclusive time (window 1, then windows 2 and 3):
 
 The gap without head waits is 6.6-7.2 ms: the 7.5 ms that `compare.txt` left unexplained. It is
 not one thing. The largest parts are the compute dispatches with their program lookups (about
-2.2-2.3 ms, a quarter of the CP's per-call cost per dispatch, at about 4.3 us each, like a draw), and
-the mprotect calls (about 1 ms).
+2.2-2.3 ms, about 4.3 us per dispatch, close to a draw's cost) and the mprotect calls (about 1 ms).
