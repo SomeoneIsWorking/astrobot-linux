@@ -1147,3 +1147,56 @@ The restructure began with the narrow split (workers do lookups, the CP still va
 and records every draw serially) without first profiling the CP or checking how the guest submits a
 frame. Architecture options are now assessed from the profile and the guest's submission structure
 before more per-draw trimming is built.
+
+### Can the CP itself run in parallel? Independent read (Fable, read-only, 2026-12-06)
+
+Fable decoded aerial-4's events once.
+
+- **Frame shape.** 8 guest submits per frame: 3 compute ACBs and 5 flat graphics DCBs, with no IB
+  calls or chains. The DCBs come from the game's DrawThread workers, 48 MiB apart from
+  0x504002500. Pass names are inferred from draw counts:
+
+  | DCB | pass | draws | waits at draw |
+  |---|---|---|---|
+  | 0x507 | prepass, G-buffer | 1,401 | the first 22 only |
+  | 0x50d | rest of the G-buffer, grass | 1,399 | none until 1,396 |
+  | 0x510 | decals | 11 | |
+  | 0x50a | shadows | 1,604 | 0, 298, 849, 1,594 |
+  | 0x504 | lighting, post, UI, flip | 562 | 152 waits |
+
+  About 88% of draws sit in five long wait-free runs.
+- **Serialization points** (fork `src/graphics/`): `Enqueue` (graphicsRun.cpp:1579),
+  `Sequencer::Run` (cpSequencer.cpp:191), `SequenceSubmission` (graphicsRun.cpp:5395-5401: the
+  next DCB is not parsed until the previous one is fully committed), `ResolveSubmission`
+  (graphicsRun.cpp:5872), `CommitHead` (drawPrep.cpp:1513, head only), `CheckActive`
+  (commandScheduler.cpp:609).
+- **Ranking:**
+  - (a) speculative whole-unit runners with in-order adoption, the design in the fork's
+    `docs/PARALLEL-RESOLVER.md`, is the only one that breaks the ceiling: about 24% of commit for
+    the second G-buffer DCB, about 35% with shadows. High risk, about ten DRAW-RESOLVE stages of
+    work;
+  - (b) a compact resolved-draw record handed to the recorder, which expands it with per-program
+    templates and owns the push-descriptor and dynamic-state shadows: about 4-5k per draw, of which
+    item 1 above already claims 1.5-2k. Low to medium risk, no new thread;
+  - a cross-frame draw cache is dead: only 0.6% of full inputs repeat.
+- **Pointers in the data:**
+  - about 7.5 ms of the game's 33.3 ms CP frame is neither commit (23.4 ms) nor head waits
+    (2.4 ms) (aerial-4 `compare.txt`); nothing explains it yet;
+  - the sequencer's fence wait at each DCB start is wider than the real predicate
+    (`FrameFencePassed`, graphicsRun.cpp:451).
+- **Corrections** (fork e1f7396b): `PARALLEL-RESOLVER.md` counted about 50-55 guest command buffers
+  per frame; those were host flushes, and the guest submits 8. Its DrawPrep window cap of 1,024
+  (drawPrep.cpp:1276) is smaller than each of the two largest units.
+
+**New order (coordinator, 2026-12-06), replacing the one above:**
+
+1. Record this, and fix `PARALLEL-RESOLVER.md` (done).
+2. Split the 7.5 ms gap with one in-level `KYTY_CP_GAP_STATS` run on the PC (Aerial Garden), and
+   report what it is before fixing anything.
+3. Narrow the sequencer's fence wait to the real predicate, so the next DCB is parsed while the
+   current one commits. It is exact and small, and (a) needs it.
+4. Item 3 (switches), then item 1 merged with (b): one compact resolved-draw record expanded by
+   the recorder with per-program templates.
+5. Item 2 stays parked; (a) may subsume it.
+6. Then (a): a staged plan against these numbers (prefix adoption from the start, per-unit slots,
+   the second G-buffer DCB as the first unit, shadows after), for the user to decide.
