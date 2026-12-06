@@ -1082,3 +1082,55 @@ data. The command processor adopts a resolved read binding only through those. T
 - On 2026-12-06 the Ally's avahi had renamed itself `bazzite-5.local` after a name conflict, so the
   `ally` alias (`bazzite.local`) stopped resolving. The coordinator pointed the alias at
   192.168.1.112 with `HostKeyAlias bazzite.local`.
+
+### Where the CP's instructions go after stage 3 (2026-12-06, fork dfb29e28)
+
+Profile of the landed build on the bench (aerial-4, PC, capture feed, op digest held): 139,599
+draws, 55,530 instructions:u samples on the CP thread, 35.0k per draw over the whole run (steady
+median 32.6k). Library helpers (memmove, memcmp, slot-vector access) are charged to their caller.
+Zen 3 has no precise user-only sampling without root, so samples skid onto the instruction after a
+long load: function totals hold, but load-bound lookups (memo and LRU slots, cross-thread atomics)
+read higher in instructions than they are.
+
+| group | k/draw | share |
+|---|---|---|
+| descriptor writes, `CommitBindings`, binding resolution (`Rebind*`, `FindBuffers`, texture memo, push) | 9.96 | 28.5% |
+| buffer and image lookup, residency (`Obtain*`, `Touch*`, `FindBuffer`) | 4.00 | 11.4% |
+| command recording (encoder, vkCmd*, `Transit`, barriers) | 3.84 | 11.0% |
+| uploads and copies, synchronize included | 3.02 | 8.6% |
+| certification, validation, adopting the worker's results | 2.18 | 6.2% |
+| memory tracking and faults | 1.75 | 5.0% |
+| state hashing, pipeline and render-target lookup | 1.70 | 4.8% |
+| draw orchestration (`ExecutePreparedDraw`, `DrawIndex` own) | 2.24 | 6.4% |
+| CP op loop and sequencing | 1.38 | 3.9% |
+| instrumentation, malloc and locks | 1.20 | 3.4% |
+| long tail (about 800 functions) | 3.75 | 10.7% |
+
+Largest own costs: `RebindBuffers` 1.97k, `CommitBindings` 1.94k, `ExecutePreparedDraw` 1.72k
+(no line above 0.07k), `ObtainReadBindingMemo` 1.15k (mostly a stall on the memo slot),
+`FindBuffers` 0.79k. 55 config-gate functions that are not inlined cost 0.67k. Per draw: 9.8
+buffer bindings, 6.5 adopted from the worker, 3.0 not clean.
+
+**Why stages 2 and 3 landed at a quarter of their projection.** They moved the lookups, not the
+work after them. For each adopted binding the CP still re-clamps the range, checks the structure
+twice (`FindBuffers`, `RebindBuffers`), recomputes the range signature, and copies the descriptor
+into `prepared.buffers`; `CommitBindings` then rebuilds every descriptor write from scratch and
+the push and the encoder copy it twice more.
+
+**Decision (coordinator, 2026-12-06), in this order:**
+
+1. Retire the decided development switches and dead modes; read the remaining ones once into a
+   per-draw constant struct. Expected 0.5-1.0k per draw.
+2. Per-program descriptor write lists, through push-descriptor update templates, and one encoder
+   blob per push. No coherence change. Expected 1.5-2.0k per draw.
+3. Draw-level certification of the worker's resolution (structure generation and fault-mutation
+   epoch compared once at commit, per-binding check only when one moved). First a counter: the
+   share of draws where both hold at commit, on the bench and in game. Built only if that share is
+   meaningful; then verify, TSan and an independent review before it lands. Expected 1.5-2.0k per
+   draw on average.
+
+Each item is measured with exact counters around the changed code before and after, plus bench
+instructions per draw with spread; one in-game measurement after all of them. Before item 3, the
+TSan rise from 53 to 1,087 reports (signal-unsafe calls from `MemoryTracker::InvalidateRegion` in
+the fault handler) is traced to its commit: a signal-unsafe call in a fault handler is a defect,
+fixed at its owner if it is ours.
