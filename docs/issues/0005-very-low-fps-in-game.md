@@ -378,6 +378,12 @@ After stage 0 of the parallel resolver (no-go as written), the work goes to sing
 (compute dispatches resolved on the DrawPrep workers, the texture cache's synchronous write-protect
 calls) and to GPU frame cuts, measured on the PC under the load rule ("don't overload the machine").
 
+## CP cuts (2026-12-08, Fedora)
+
+- Dead end: compute dispatches resolved on the DrawPrep workers. The dispatch path fell from about
+  1,590 to 1,250 instructions per draw, which is 1% of the CP's instructions and under the 2%
+  replay spread. Only graphics-queue dispatches can be prepared (plan 0011, "CP cut 1").
+
 ## GPU frame cuts (2026-12-08, Fedora)
 
 Census, Aerial Garden, fork 8f517f65, `--gpu-time alternate`, quiet runs only (busy p50 19.5-21 ms;

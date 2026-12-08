@@ -1272,3 +1272,30 @@ submission start, behind no wait, with no structure change) reads about 30 % (gu
 under 3 % (resolver units). The design pays only with speculation past waits (stage 5, which the
 data favours: no wait ever suspended) and with service commands and compute slices held to unit
 boundaries; both questions come before stage 1.
+
+### CP cut 1: compute dispatches resolved on the DrawPrep workers (2026-12-08, dead end)
+
+Built on `KYTY_DRAW_PREP_DISPATCH` (program-only prep): the DrawPrep worker that prepared a
+dispatch's program also computed its binding plan (the draw stages' planner on the compute stage)
+and resolved its buffers (`ResolveBuffers`). The command processor adopted both through
+`RebindBuffers` and `FindBuffers`, as it does for draws.
+
+- Verify run (aerial-4, every verify mode on): 6,240 dispatches prepared, 0 serial, 0 mismatches.
+  Binding-plan verify: 4.06 M checks, 0 mismatches. Resolve verify: 2.24 M checks, 0 mismatches.
+  `CpSeqVerify`: 287,483 ops, 0 mismatches. Resolution digest `4486fe6a394e5209` unchanged.
+- Replay: 2 runs a side, same build, switch off against on. GPU-thread instructions per frame
+  (p50) were 162.0 and 164.7 M off, 163.0 and 163.0 M on. Totals over the measured frames were
+  3,275-3,345 M off and 3,290-3,328 M on, so the spread is 2.1%.
+- Profile, 1 run a side: `ExecDispatchDirect` fell from about 1,590 to 1,250 instructions per draw
+  (`GetComputeProgram` 354 -> 93). That is about 1.7 M instructions a frame (1%), under the spread.
+- PC game, batch `cpcut-dispatch`: CP instructions per present 154.3 and 155.3 M off, 154.0 and
+  159.6 M on. fps 27.9 and 31.2 off, 31.8 and 18.9 on. Other agents' runs loaded the PC, so fps
+  is not a result.
+- Why it is small: the workers see only graphics-queue dispatches (208 a frame). The async compute
+  queues have no sequencer, so most of the game's ~520 dispatches stay serial.
+- Not landed. If dispatch prep comes back, the op digest has to fold payloads through
+  `CpSeq::NormalizeForCompare`. Today it folds `DispatchFlagPrepared` and the window slot, so the
+  digest with the switch on differs from the digest with it off. Normalized, both read
+  `73e7bd70e4da04f5`.
+- Verify-mode runs give a different op digest every run (294,940 ops), so compare digests only
+  from runs without verify.
