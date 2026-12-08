@@ -478,3 +478,9 @@ batches 0.7, tiler 0.57).
   The default build: ratio 0.118, 84 faults a frame (batch `gpu-fa256-prove`). `KYTY_UFFD_WP=1`
   works unprivileged here and cuts handler time, but adds nothing on the GPU.
 - Next: the per-dword scalar `s_buffer_load` path.
+
+> ok no more runs
+
+(2026-12-08, Fedora, after asking why the GPU cuts ran repeated A/B comparisons.) No game runs or
+measured batches until the user says otherwise; the parallel-resolver prerequisites continue as
+static work, and any run a step needs is written down for approval.
