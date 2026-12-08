@@ -477,7 +477,28 @@ batches 0.7, tiler 0.57).
   workers, handler time per frame unchanged within the spread; CP instructions inside the spread.
   The default build: ratio 0.118, 84 faults a frame (batch `gpu-fa256-prove`). `KYTY_UFFD_WP=1`
   works unprivileged here and cuts handler time, but adds nothing on the GPU.
-- Next: the per-dword scalar `s_buffer_load` path.
+- Scalar buffer loads: on RADV (robust storage alignment 4) each `S_BUFFER_LOAD` dword is its own
+  load plus an array-length compare and select. `KYTY_UNIFORM_BUFFERS=1` qualifies 63 constant
+  buffers in the game, but the dumped translations of all 619 variants were byte-identical to the
+  base and the A/B (batch `gpu-ubo-ab`) was inside the spread under another GPU user's load
+  (pass busy 21.6-47 ms). No result; left off.
+- The heavy G-buffer vertex shaders (`vs:a93d2973`, `vs:3f4ade30`: about 6,500 host instructions,
+  168 VGPRs, from about 2,600 guest ones) owe their 1,535 `v_cndmask` to 22 guest `V_MOVRELS`
+  already lowered to uniform branch trees with 16-select leaves (`KYTY_MOVREL_*`); the rest is the
+  guest's own math. No translation cut found.
+- Tiler, about 0.65-0.70 ms a frame (2026-12-08 census, temporary code, not landed): per guest
+  frame about 130 MB detiled into images and 40 MB tiled back, all `gpu-buffer-write`: the guest
+  copy kernel copies the RGBA16F image at 0x51dc80000 into 0x544900000 twice a frame, a 2432x1368
+  view aliases a 1920x1080 image at 0x544600000, and a six-level mip pyramid at 0x5457a0000 is
+  written by compute. `KYTY_COMPUTE_IMAGE_COPY=1` + `KYTY_NARROW_FILL_CLEAR=1` (opt/tiler-exact,
+  cherry-picked onto fork 9eccbb39; `--alias-bytes-only`, resource tracking and clear decode tests
+  pass): tiler against the prepass 0.624-0.694 -> 0.525-0.587, but clears 0.19 -> 0.23-0.32 ms and
+  copies 0.09-0.13 -> 0.13-0.17 ms, and one of three runs lost the device near boot (the kernel
+  blamed kwin_wayland and plasmashell for the ring timeouts) (batch `gpu-imgcopy-ab`). Runs stopped
+  by the user ("ok no more runs") before a clean sample; not landed, the commits stay on
+  opt/tiler-exact.
+- Remaining renderer-side items, each needing runs: the tiler round trips above,
+  `fault.process` (0.17-0.20 ms), `buffer.fill` (0.10-0.15 ms), texture clears (0.16-0.19 ms).
 
 > ok no more runs
 
