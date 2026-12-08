@@ -401,9 +401,13 @@ batches 0.7, tiler 0.57).
   own LDS_SIZE.
 - Dead end: proving LDS addresses in range at translation (write-range intervals without dispatch
   inputs) changed 37 compute variants by 0.5 % of their instructions and no throughput.
-- Barriers: `dispatch>batch.mixed` (0.56 ms a frame) is the largest renderer-side GPU site; it is
-  the drain at batches of more than one origin before a dispatch. KYTY_DISPATCH_OVERLAP already
-  drops the pair between unordered back-to-back dispatches; which origins make up the mixed batches
-  is not yet counted.
-- Next: count the origins of the mixed dispatch batches, then the per-dword scalar
-  `s_buffer_load` path.
+- Barriers: `dispatch>batch.mixed` (0.56 ms a frame) is the largest renderer-side GPU site. A
+  one-run census per origin mask (fork 85834116 plus a site per mask, not landed): ShaderAccess +
+  ShaderWriteHazard 0.29 ms, the barrier pair between two dispatches with no guest barrier in it;
+  Guest + hazard 0.07, ShaderAccess + Guest + hazard 0.07, hazard + Image 0.06. Outside dispatches:
+  `draw.index>batch.image` 0.19 and `draw.auto>batch.upload` 0.14. The pair stays because
+  KYTY_DISPATCH_OVERLAP's chain is broken by every op but a direct dispatch
+  (`graphicsRun.cpp`, `BreakDispatchOverlap`), WriteData and every EventWrite type included; that
+  rule is command-processor code.
+- Next: which ops sit between the paired dispatches and whether they order them (command
+  processor), the image transitions before draws, then the per-dword scalar `s_buffer_load` path.
