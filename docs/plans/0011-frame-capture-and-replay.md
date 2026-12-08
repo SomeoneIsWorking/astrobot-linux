@@ -1339,3 +1339,38 @@ fourth flip. A per-flip line split the texture cache's tracking calls.
   change in the memory tracker: a page the CP writes every frame stays hot through written uploads
   of the same buffer. Its proof needs the written-upload path's ordering against the CP's writes
   (`BufferCache::SynchronizeBuffer`, `RegionManager::ChangeState`). It is larger than this pass.
+
+### CP cut 3: `RebindBuffers` (2026-12-08, traced, no cut beats the spread)
+
+Measured on the aerial-4 replay with fork 26cf0336: a release profile, a diagnostics build
+(`KYTY_CP_COMMIT_STATS=steps-instr`, `KYTY_BUFFER_LOOKUP_STATS`) and one
+`KYTY_DRAW_RESOLVE_VERIFY` run.
+
+- `RebindBuffers` costs 6,843 of the CP's 34,986 instructions per draw. No single item in it
+  repeats unchanged work. The draw binds about 11.5 buffers, at 200 to 600 instructions each, and
+  uploads two shader tables:
+
+  | part | instructions per draw |
+  |---|---|
+  | bindings the normal lookup takes (`NativeStorageBuffer`, `ObtainBuffer`) | 2,435 |
+  | bindings the DrawPrep workers resolved (`ResolvedReadBinding`) | 1,214 |
+  | shader-table uploads (`UploadShaderData`) | 1,155 |
+  | the loop's own code | 1,644 |
+
+- The workers already resolve 913k of the 1.37M read ranges (66%). Of the 437k that fall back,
+  409k were CPU-dirty when the worker looked, and only 44k were clean by the time of the commit.
+  They are CPU-written constant ranges (hot pages) that the CP must copy at commit time.
+  - 58% of the bindings the normal lookup takes are stream-memo hits: the range was already
+    copied in this tick.
+  - 19% are fresh stream copies.
+  - 9% are lean misses; 5% are cached hits.
+  A worker cannot take these bindings: nothing proves the guest has finished writing an
+  unprotected hot page before the CP's commit.
+- Skipping unchanged bindings is what the owner already does: the epoch memo, the hot memo and the
+  same-site table dedup. Against the previous draw, a continuation draw's buffers differ in 100% of
+  cases and its tables in 71% (CommitStats `cont same`).
+- Measured option: `KYTY_BUFFER_LRU_SKIP=1` with `KYTY_BINDING_MEMO_TOUCH=1` (`TouchBuffer` costs
+  423 instructions a draw). It moved the median from 32.59k to 32.34k instructions per draw (-0.8%),
+  inside the replays' interquartile range of ±3%. Digest unchanged. Not turned on.
+- The table uploads cost 887 ns per stage of wall time but only about 720 instructions. They are
+  stalls on the write into the mapped stream ring, which do not show in this unit.

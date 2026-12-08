@@ -407,6 +407,11 @@ calls) and to GPU frame cuts, measured on the PC under the load rule ("don't ove
   write faults, a shader-written upload of the same buffer protects the page again, and the next
   label faults again (plan 0011, "CP cut 2"). Not changed: the fix is a memory-tracker contract
   change (keep a CP-written page hot through written uploads).
+- No cut found in `RebindBuffers` (6,843 of about 35k CP instructions per draw). Its cost is
+  about 11.5 bindings a draw, each already memoized, plus two shader-table uploads. The workers
+  already take 66% of the read ranges. Most of the rest are CPU-written hot ranges that the CP must
+  copy at commit time. The one measured option, the buffer LRU-touch skip, saved 0.8%, inside the
+  spread (plan 0011, "CP cut 3").
 
 ## GPU frame cuts (2026-12-08, Fedora)
 
