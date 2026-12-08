@@ -394,5 +394,16 @@ batches 0.7, tiler 0.57).
 - Dead ends: LOD-stats instrumentation off (`KYTY_LOD_STATS_MODE=legacy`, busy 20.2 base vs 21.0 /
   19.7); capping `vs:a93d2973`'s movrel span (inverse throughput -3 %); `KYTY_SHORT_F32_HELPERS`,
   `KYTY_BRANCHLESS_LOADS`, `KYTY_FOLD_LANE_MASKS` (no change in RADV statistics).
-- Next: `cs:173677e4`'s LDS bounds checks, the per-dword scalar `s_buffer_load` path, and the
-  renderer's barrier batches.
+- Landed (fork 85834116): a wide LDS read checks its last dword once instead of branching around
+  every dword. `cs:173677e4` (skinning, 48-byte bone matrices at `48 * u16` from memory) cannot have
+  its checks proven away: its bone index reaches 3 MB past the 48 KB allocation. Its share against
+  `cs:3276e23c` 1.29-1.40 -> 1.02-1.16, quiet runs 0.44 -> 0.37 ms. Its occupancy 2 is the guest's
+  own LDS_SIZE.
+- Dead end: proving LDS addresses in range at translation (write-range intervals without dispatch
+  inputs) changed 37 compute variants by 0.5 % of their instructions and no throughput.
+- Barriers: `dispatch>batch.mixed` (0.56 ms a frame) is the largest renderer-side GPU site; it is
+  the drain at batches of more than one origin before a dispatch. KYTY_DISPATCH_OVERLAP already
+  drops the pair between unordered back-to-back dispatches; which origins make up the mixed batches
+  is not yet counted.
+- Next: count the origins of the mixed dispatch batches, then the per-dword scalar
+  `s_buffer_load` path.
