@@ -448,7 +448,9 @@ batches 0.7, tiler 0.57).
   0.197 / 0.197 / 0.203 ms a frame, against the prepass 0.283 / 0.268 / 0.249 -> 0.213 / 0.212 /
   0.213 (batch `gpu-img-ab`, three runs a side); fps p50 32.2-34.1 -> 33.8-35.7, pictures unchanged.
 - Two GPU ring timeouts (kernel `ring gfx_0.0.0 timeout`, DeviceLost) near level start in 11 runs
-  of builds with fork 26cf0336, none in the 3 days before; under test against HEAD without it.
+  of builds with fork 26cf0336, none in the 3 days before. Not reproduced: HEAD and HEAD without
+  26cf0336, five runs each with `KYTY_DEVICE_FAULT_DIAGNOSTICS=1` and `KYTY_GPU_BREADCRUMBS=1`
+  (batch `gpu-hang-ab`), ran clean; the change stays.
 - Uploads before draws, one-run census (temporary code, not landed), per frame in the level: about
   210 buffer uploads in 29 flushes; the BDA pass makes most of them (about 91 uploads and 27 MB at
   `draw.auto`, 17 MB at `draw.index`), mostly inside a rendering instance. The cost is the copy
@@ -457,5 +459,12 @@ batches 0.7, tiler 0.57).
   cut `batch.upload` 0.177-0.237 -> 0.099-0.121 ms a frame (batch `gpu-bdasub-ab`), but a CPU write
   made while a submission runs then reaches BDA reads only in the next submission, even behind a
   CPU-label wait, and one of two shots showed a black object over Astro that may be stale data.
-- Next: avoid re-uploading unchanged CPU-dirty pages (content revisions or a dirty-range diff),
-  then the per-dword scalar `s_buffer_load` path.
+- Of the BDA pass's bytes, 99.7 % are fault-tracked pages (about 32 MB a frame) and 83 KB hot
+  pages, so diffing hot pages cannot help. The cause was the fault-ahead window: Linux with
+  mprotect tracking opened 1 MiB around every write fault. Landed (fork 9eccbb39): 256 KiB on
+  Linux. Upload batches against the prepass 0.150-0.227 -> 0.111-0.115 (0.166-0.223 -> 0.115-0.159
+  ms a frame, batch `gpu-faultahead-ab`); write faults ~30 -> 50-135 a frame on the idle guest
+  workers, handler time per frame unchanged within the spread; CP instructions inside the spread.
+  The default build: ratio 0.118, 84 faults a frame (batch `gpu-fa256-prove`). `KYTY_UFFD_WP=1`
+  works unprivileged here and cuts handler time, but adds nothing on the GPU.
+- Next: the per-dword scalar `s_buffer_load` path.
