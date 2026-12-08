@@ -1249,3 +1249,26 @@ resolver's own predicate: every submission up to the fence completed
   result).
 - Verdict: no gain beyond the spread. Landed because it is the exact predicate and the parallel
   resolver's units need the sequencer to parse ahead across DCB starts; it is not a lever.
+
+### Parallel resolver stage 0: unit counters (2026-12-08, fork 8f517f65)
+
+`KYTY_CP_UNIT_CENSUS=1` counts the resolver's units (fork `docs/PARALLEL-RESOLVER.md`, "Stage 0
+unit counters", which holds the tables). One PC game run (batch `unit-census`,
+`level-measure.json`, census on) and the aerial-4 replay:
+
+- Per frame: 5 graphics submissions, ~5,000 draws, 208 dispatches, 241 lockstep ops (240
+  `WaitRegMem`), all but one after the submission's first draw or dispatch. Every wait passed at
+  its first execution.
+- Guest units: about 30 % of draws start at a submission start, 70 % after a wait; structure
+  changes are rare once warm (clean 93-97 % of draws); 87-88 % of draws sit in units of 256 draws
+  or more.
+- As the resolver runs today, service commands (55-60 a frame) and slice resumes (6.5-7.4) split
+  those units: under 3 % of draws are in units that start at a submission start.
+- GPU ceiling: the doc's 27 ms came from the sampled busy share; GPU timestamps give 19.6-22.8 ms
+  per frame (p50, plan 0001 step 2 and plan 0007 `bound`), a ceiling near 46 fps on typical frames.
+
+Go/no-go for stages 1+: no-go as written. The exit criterion (60 % of draws in units starting at a
+submission start, behind no wait, with no structure change) reads about 30 % (guest units) and
+under 3 % (resolver units). The design pays only with speculation past waits (stage 5, which the
+data favours: no wait ever suspended) and with service commands and compute slices held to unit
+boundaries; both questions come before stage 1.

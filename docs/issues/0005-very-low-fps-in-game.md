@@ -348,6 +348,13 @@ Narrowing the sequencer's frame-fence wait to the resolver's predicate (fork 445
 "Step 3") left CP instructions per present inside the spread (157.2-157.3 M base, 156.7-158.3 M
 change, PC game, 2 runs a side) and showed no fps gain. Not a lever for this issue.
 
+## Can the CP's work run in parallel units? (2026-12-08, Fedora)
+
+The unit census (plan 0011, "Parallel resolver stage 0") finds about 30 % of a frame's draws in
+units that start at a submission start, under 3 % once service commands and compute slices split
+them; the parallel resolver's stage 1 is not started. The GPU is busy about 21.6 ms of a frame by
+timestamps (not 27 ms), so removing the CP bound would allow about 46 fps on typical frames.
+
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
 > Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since
