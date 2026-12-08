@@ -1230,3 +1230,22 @@ The gap, by exclusive time (window 1, then windows 2 and 3):
 The gap without head waits is 6.6-7.2 ms: the 7.5 ms that `compare.txt` left unexplained. It is
 not one thing. The largest parts are the compute dispatches with their program lookups (about
 2.2-2.3 ms, about 4.3 us per dispatch, close to a draw's cost) and the mprotect calls (about 1 ms).
+
+### Step 3: the sequencer's frame fence narrowed (2026-12-08, fork 445e1414)
+
+The sequencer read a frame-fenced graphics submission only after the resolver started it, so it
+could not parse a frame's next DCB while the current one committed. It now waits for the
+resolver's own predicate: every submission up to the fence completed
+(`Sequencer::NoteCompletedBelow`), or a start past the fence's timeout. Exact, no switch.
+
+- aerial-4 replay (worktree builds, base 8b3d8b7a, capture and free feeds, 2 runs a side): digest
+  `3f6b09863474f605` in every run; verify mode 0 mismatches over 287,483 ops. GPU-thread
+  instructions per frame (p50) 162.3-163.1 M base, 162.0-163.5 M change: inside the spread.
+  Resolver starved time and head waits are under 0.4 ms a frame in both, since the capture feed
+  leaves the CP idle about 50 ms a frame; the replay cannot show an overlap gain.
+- PC game, batch `fence-step3` (`measure.py --on pc --hidden`, `level-quick.json`, 2 runs a
+  side): CP instructions per present 157.3, 157.2 M base and 156.7, 158.3 M change; fps 25.7,
+  28.9 in both arms (11.7% spread; other agents' compiles kept the load near 11, so fps is not a
+  result).
+- Verdict: no gain beyond the spread. Landed because it is the exact predicate and the parallel
+  resolver's units need the sequencer to parse ahead across DCB starts; it is not a lever.

@@ -342,6 +342,12 @@ Both switches were removed; the branch keeps the placement fixes and the head-wa
 `DrawPrep 10s` line. The head wait is not the lever for the PC's fps; the resolver's per-draw work
 (above) is.
 
+## The sequencer's frame fence (2026-12-08, Fedora)
+
+Narrowing the sequencer's frame-fence wait to the resolver's predicate (fork 445e1414, plan 0011
+"Step 3") left CP instructions per present inside the spread (157.2-157.3 M base, 156.7-158.3 M
+change, PC game, 2 runs a side) and showed no fps gain. Not a lever for this issue.
+
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
 > Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since
