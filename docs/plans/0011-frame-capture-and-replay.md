@@ -1401,3 +1401,31 @@ fork 26cf0336, and it does not hold.
 - Size: the whole cycle is about 13 host calls a frame (10 CP write faults, 3.4 re-protects;
   CP cut 2). At about 6 us each, that is roughly 0.08 ms of a 33 ms frame. It is kernel time, not
   in the CP's instructions per present. Not changed.
+
+### Parallel resolver stage 0 prerequisites (2026-12-08, fork 325d25fb)
+
+The two open questions from stage 0 are answered in the fork's `docs/PARALLEL-RESOLVER.md`
+("Stage 0 prerequisites"). The counts come from one census game run (batch `resolver-census`, fork
+6a8fc5a6) and the aerial-4 replay.
+
+- Service commands are tagged by kind (`ServiceKind`). In the level, 19-41 of a frame's service
+  boundaries ran only deferred label writes; fault readbacks ran at about 1. Slice ends were
+  4.4-5.7 yields, each resumed after a compute slice, and 0.8-1.1 starved slices.
+- Label writes, GDS copies, ordered interrupts and eager read notes have no waiting caller and keep
+  FIFO order. Waits see a pending label through the CP-visible overlay. They can wait for the end
+  of the open guest unit without changing guest-visible order. Fault readbacks and unmaps cannot,
+  because a guest thread is stopped on them.
+- Landed (325d25fb): `ResolveSubmission` runs only the sync kinds inside an open guest unit and
+  honours a yield only at an ordering point. Aerial-4 replay: the resolver's units equal the guest
+  units; op digest `3f6b09863474f605` unchanged. Verify mode: 0 mismatches, `CpSeqVerify` 0,
+  resolution digest `4486fe6a394e5209`. `shader_recompiler_compute_tests` pass. Not run in the game
+  (the user, 2026-12-08: "ok no more runs"). One census run would confirm it in the level and
+  show the fps effect of the later yields and labels.
+- Waits: 239 of about 241 graphics waits a frame pass on the queue's own end-of-pipe label from
+  the same submission (`IsSelfLabelWait`). About 2 wait on compute labels. None read a value the
+  guest CPU or a shader wrote. A runner can start past a self-label wait from the sequencer's
+  snapshot, and the committer validates by executing the wait. Compute-label waits stay
+  boundaries.
+- Clean draws in units at submission starts: 4.6-12.5 % today, 17-26 % with the hold. With
+  speculation past self-label waits as well, 79-98 %. Stage 1 is a go with both. It needs stage
+  5's open-recording continuation for the units after waits.

@@ -355,6 +355,12 @@ units that start at a submission start, under 3 % once service commands and comp
 them; the parallel resolver's stage 1 is not started. The GPU is busy about 21.6 ms of a frame by
 timestamps (not 27 ms), so removing the CP bound would allow about 46 fps on typical frames.
 
+Both prerequisites are now answered (plan 0011, "Parallel resolver stage 0 prerequisites"). Service
+commands without a waiting caller, and slice yields, now wait for the end of the guest unit
+(fork 325d25fb). Graphics waits are almost all on the queue's own label and can be speculated past.
+Together they put 79-98 % of draws in clean units, so stage 1 is a go. Its game effect is
+unmeasured: no runs (the user, 2026-12-08: "ok no more runs").
+
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
 > Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since
