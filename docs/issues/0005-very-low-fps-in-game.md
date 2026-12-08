@@ -383,6 +383,22 @@ calls) and to GPU frame cuts, measured on the PC under the load rule ("don't ove
 - Dead end: compute dispatches resolved on the DrawPrep workers. The dispatch path fell from about
   1,590 to 1,250 instructions per draw, which is 1% of the CP's instructions and under the 2%
   replay spread. Only graphics-queue dispatches can be prepared (plan 0011, "CP cut 1").
+- The barrier pair between two dispatches (ShaderAccess + ShaderWriteHazard, 0.29 ms a frame) is
+  not kept by `BreakDispatchOverlap`. The probe turns KYTY_DISPATCH_OVERLAP off
+  (`astrobot_probe/config.py`, after AstroHybrid's Windows launcher: "Unordered consecutive
+  dispatches can stall a PC GPU until the driver resets it"). A one-run census on the aerial-4
+  replay (fork 1d42f5eb plus counters, not landed) sorted the 7,086 direct dispatches with storage
+  writes:
+  - 2,977 (about 100 a frame) were back-to-back with only the previous dispatch's ShaderAccess
+    pending: the pairs the switch would drop;
+  - none had a chain broken only by an op such as WriteData or EventWrite;
+  - every other dispatch already had a guest barrier, an image transition or GDS pending, or the
+    batch had been recorded: 1,042 with nothing pending, 976 image, 686 guest, 553 guest + image,
+    520 guest only, 233 GDS.
+
+  Narrowing the break rule would drop nothing. Dropping the pair needs the switch on, which risks
+  the driver reset AstroHybrid reports. Whether that reset happens on this PC (RX 6700 XT, RADV)
+  is untested and is the user's call.
 
 ## GPU frame cuts (2026-12-08, Fedora)
 
@@ -415,5 +431,13 @@ batches 0.7, tiler 0.57).
   KYTY_DISPATCH_OVERLAP's chain is broken by every op but a direct dispatch
   (`graphicsRun.cpp`, `BreakDispatchOverlap`), WriteData and every EventWrite type included; that
   rule is command-processor code.
-- Next: which ops sit between the paired dispatches and whether they order them (command
-  processor), the image transitions before draws, then the per-dword scalar `s_buffer_load` path.
+- The ShaderAccess + ShaderWriteHazard pair went to the command-processor agent, which owns
+  `BreakDispatchOverlap`.
+- Landed (fork 26cf0336): a draw that samples its depth target takes attachment and shader-read
+  access in one transition; binding the descriptor used to add a same-layout barrier on the main
+  1920x1080 depth buffer for every such draw. Its transitions fall about 42 % per unit of work; the
+  rest toggle between depth-writing and sampling draws. `draw>batch.image` 0.308 / 0.250 / 0.231 ->
+  0.197 / 0.197 / 0.203 ms a frame, against the prepass 0.283 / 0.268 / 0.249 -> 0.213 / 0.212 /
+  0.213 (batch `gpu-img-ab`, three runs a side); fps p50 32.2-34.1 -> 33.8-35.7, pictures unchanged.
+- Next: the buffer uploads before draws (`draw.auto>batch.upload` 0.14 ms), then the per-dword
+  scalar `s_buffer_load` path.
