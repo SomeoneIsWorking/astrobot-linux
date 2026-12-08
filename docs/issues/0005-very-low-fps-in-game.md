@@ -398,7 +398,10 @@ calls) and to GPU frame cuts, measured on the PC under the load rule ("don't ove
 
   Narrowing the break rule would drop nothing. Dropping the pair needs the switch on, which risks
   the driver reset AstroHybrid reports. Whether that reset happens on this PC (RX 6700 XT, RADV)
-  is untested and is the user's call.
+  is untested.
+  Decision (coordinator, 2026-12-08): overlap stays off. It is a measured option worth about
+  0.29 ms of GPU time a frame, but this PC has already had GPU hangs that froze the desktop, and
+  the reported driver reset is not worth that risk.
 - The CP's protection calls (about 23 a frame on the replay) are not the texture cache's, which makes
   about 1. Most come from the buffer tracker's cycle around the CP's own guest writes: a label
   write faults, a shader-written upload of the same buffer protects the page again, and the next
