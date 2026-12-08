@@ -377,3 +377,22 @@ built, uploads) in booster_construction against enemy_gorilla.
 After stage 0 of the parallel resolver (no-go as written), the work goes to single-thread CP cuts
 (compute dispatches resolved on the DrawPrep workers, the texture cache's synchronous write-protect
 calls) and to GPU frame cuts, measured on the PC under the load rule ("don't overload the machine").
+
+## GPU frame cuts (2026-12-08, Fedora)
+
+Census, Aerial Garden, fork 8f517f65, `--gpu-time alternate`, quiet runs only (busy p50 19.5-21 ms;
+runs under other agents' GPU load read 25-33 ms and are discarded): G-buffer 6.5-7.7 ms (`vs:a93d2973`
+2-2.7 ms over two pixel shaders, `vs:3f4ade30` 0.9-1.3, terrain `vs:e5398a1c` 0.65, wildlife
+`vs:8e4a1466` 0.5), prepass `vs:7c5921c7` 1.0, shadow `vs:70c651c0` 0.8, guest compute 3.4
+(`cs:173677e4` 0.46, occupancy 2 from 49 KB LDS), renderer work outside passes 2.7-2.9 (barrier
+batches 0.7, tiler 0.57).
+
+- Landed (fork cf6bb884): a wide raw buffer load builds its address once; `vs:8e4a1466` instructions
+  1869 -> 1543, `vs:70c651c0` 257 -> 225; per-run share of the wildlife and terrain vertex shaders
+  down 10-20 % against the prepass. Whole-frame busy cannot resolve it (under 1 % of a frame).
+  The loads are not merged into `buffer_load_dwordx4`: NIR refuses under robust buffer access.
+- Dead ends: LOD-stats instrumentation off (`KYTY_LOD_STATS_MODE=legacy`, busy 20.2 base vs 21.0 /
+  19.7); capping `vs:a93d2973`'s movrel span (inverse throughput -3 %); `KYTY_SHORT_F32_HELPERS`,
+  `KYTY_BRANCHLESS_LOADS`, `KYTY_FOLD_LANE_MASKS` (no change in RADV statistics).
+- Next: `cs:173677e4`'s LDS bounds checks, the per-dword scalar `s_buffer_load` path, and the
+  renderer's barrier batches.

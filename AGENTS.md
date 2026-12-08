@@ -29,7 +29,7 @@ Facts for agents; rules live in the global instructions.
   (`tools/kyty_build.py --target cp_capture_tests`, then run it from the build directory).
 - Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
-  time on this 15 GB machine.
+  time on this 15 GB machine. Run it bare: wrapped in `flock build/.build.lock` it waits on itself.
   `--on ally` compiles a worktree on the Ally instead, in the pinned toolchain container
   (`tools/kyty-build.Containerfile`, built there once with `podman build -t localhost/kyty-build:f45`),
   so two builds run at once; the module comes back into the local build directory. A worktree holding submodules is removed with
