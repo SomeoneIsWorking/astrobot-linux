@@ -369,3 +369,11 @@ held 57-60 fps; the levels before it showed sharp drops. Per-level fps from that
 Respawn after a death was slow in the earlier levels and quick in the gorilla boss. To find from
 the same log: what runs between a death and the next stable frame (sublevel reloads, new pipelines
 built, uploads) in booster_construction against enemy_gorilla.
+
+## Direction (2026-12-08, Fedora)
+
+> We can keep pushing the ceiling with CPU and GPU work I think, see what you can do
+
+After stage 0 of the parallel resolver (no-go as written), the work goes to single-thread CP cuts
+(compute dispatches resolved on the DrawPrep workers, the texture cache's synchronous write-protect
+calls) and to GPU frame cuts, measured on the PC under the load rule ("don't overload the machine").
