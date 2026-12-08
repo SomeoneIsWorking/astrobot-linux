@@ -1374,3 +1374,30 @@ Measured on the aerial-4 replay with fork 26cf0336: a release profile, a diagnos
   inside the replays' interquartile range of ±3%. Digest unchanged. Not turned on.
 - The table uploads cost 887 ns per stage of wall time but only about 720 instructions. They are
   stalls on the write into the mapped stream ring, which do not show in this unit.
+
+### CP cut 4: keep a CP-written page hot through written uploads (2026-12-08, proof fails)
+
+The proposal from CP cut 2 was a contract change: a page the CP writes every frame stays hot
+through shader-written uploads of its buffer. The ordering proof was written first, from
+fork 26cf0336, and it does not hold.
+
+- Hot means sticky CPU-dirty (`RegionManager::CollectUpload`): the host copy of the page is the
+  current one, and the page is uploaded before the GPU reads it.
+- A written binding makes its whole range GPU-owned. In `MemoryTracker::ForEachWrittenUploadRange`
+  step 4, `ChangeState<Gpu, true>` runs under the region locks. `ChangeState` exits if a page is
+  both CPU-dirty and GPU-dirty. That is the invariant that tells which copy is current. A page
+  cannot stay hot and also become GPU-owned.
+- Skipping the GPU-dirty mark instead would lose the shader's bytes: the guest's next read or
+  write of the page would see the stale host copy. When the CP writes a label into a GPU-dirty
+  page, the fault must first read the GPU's bytes back (`InvalidateRegion`: `should_flush` on
+  `IsModified<Gpu>`). On the PS5 the label and the shader's writes share memory at byte
+  granularity. Here the tracker is page-granular, so this readback is the price of a shared page.
+- The sound form already exists. `ObtainWrittenBufferNow` with a write proof (narrowed written
+  ranges, `ResolveWrittenRanges`) synchronizes the rest of the binding as a read, which keeps hot
+  pages hot. Only the proven written ranges become GPU-owned. A label page outside them keeps no
+  cycle. Of the written bindings on the aerial-4 replay, about 57 a second are narrowed against
+  3,220 whole (`KYTY_BUFFER_LOOKUP_STATS`). A tighter write proof comes from shader analysis, which
+  the GPU-side work owns.
+- Size: the whole cycle is about 13 host calls a frame (10 CP write faults, 3.4 re-protects;
+  CP cut 2). At about 6 us each, that is roughly 0.08 ms of a 33 ms frame. It is kernel time, not
+  in the CP's instructions per present. Not changed.

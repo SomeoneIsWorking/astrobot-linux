@@ -412,6 +412,11 @@ calls) and to GPU frame cuts, measured on the PC under the load rule ("don't ove
   already take 66% of the read ranges. Most of the rest are CPU-written hot ranges that the CP must
   copy at commit time. The one measured option, the buffer LRU-touch skip, saved 0.8%, inside the
   spread (plan 0011, "CP cut 3").
+- The protect cycle's proposed fix fails its ordering proof. A page cannot stay hot (CPU-dirty)
+  and also become GPU-owned through a shader-written binding, because the tracker keeps the two
+  exclusive so that it knows which copy is current. The sound form, a write proof that leaves the
+  label page out of the written ranges, already exists. The whole cycle is about 0.08 ms of kernel
+  time a frame (plan 0011, "CP cut 4").
 
 ## GPU frame cuts (2026-12-08, Fedora)
 
