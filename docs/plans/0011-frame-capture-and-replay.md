@@ -1299,3 +1299,43 @@ and resolved its buffers (`ResolveBuffers`). The command processor adopted both 
   `73e7bd70e4da04f5`.
 - Verify-mode runs give a different op digest every run (294,940 ops), so compare digests only
   from runs without verify.
+
+### CP cut 2: the command processor's protection calls (2026-12-08, cause traced, not changed)
+
+Census on the aerial-4 replay (fork 1d42f5eb plus counters, not landed). gdb counted every
+`ProtectGuestHostMemory` call by caller chain, on the thread that runs `NoteCpFlip`, after the
+fourth flip. A per-flip line split the texture cache's tracking calls.
+
+- The CP thread makes 11-33 host protection calls a frame (594 over 26 frames, about 23 a frame),
+  the 24-31 the game's gap stats show.
+- The texture cache makes about 1 of them. Each frame 8 images that a neighbour's write left
+  "maybe dirty" are watched again; 18 images a frame are uploaded. Whole-image watches of new
+  images (1,657 host calls) happen only in the first frame after the restore. There is no
+  head/tail ping-pong: `InvalidateCpuAliases` never untracked a head, a tail or an overlapping
+  image in steady state.
+- The rest is the buffer tracker. Per frame:
+
+  | caller | host calls per frame |
+  |---|---|
+  | write faults the CP takes on its own guest writes | 10.0 |
+  | written-binding uploads returning pages to protected tracking (`ForEachWrittenUploadRange`, `ChangeState`) | 3.4 |
+  | `ApplyProtects` before the CP's own label or WriteData copies (`StreamCopyDefer`) | 4.0 |
+  | `ReadBackAllGpuModified` (`UnmarkRegionAsGpuModified`) | 2.6 |
+  | side-readback completion (`ClearReadbackPending`) | 1.6 |
+  | texture cache | 1.0 |
+  | hot-page settles | 0.3 |
+
+  The CP's own write faults split into deferred labels (`TryDeferLabel`'s write on the GPU thread)
+  6.4, `FillBuffer` (DMA_DATA) 2.1 and CPU `WRITE_DATA` 1.5.
+- Cause, as far as it is traced: the CP writes labels and data into pages that the buffer cache
+  write-protects, by design through the fault (only the GPU thread may take the fault and its
+  readback). A label page faults and turns hot. When a shader-written binding covers the page, its
+  upload returns the page to clean, protected tracking (hot pages are demoted on written uploads),
+  and the next label faults again. Each label therefore costs an unprotect, a protect and a
+  signal round trip.
+- Not changed. Moving the texture cache's watches off the CP thread would save about 1 call a frame.
+  Replacing the fault with an explicit CPU-write notice saves only the signal (about 2.4 of the
+  6.1 us round trip here), not the protection calls. The fix that removes the cycle is a contract
+  change in the memory tracker: a page the CP writes every frame stays hot through written uploads
+  of the same buffer. Its proof needs the written-upload path's ordering against the CP's writes
+  (`BufferCache::SynchronizeBuffer`, `RegionManager::ChangeState`). It is larger than this pass.

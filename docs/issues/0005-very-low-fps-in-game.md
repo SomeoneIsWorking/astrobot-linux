@@ -399,6 +399,11 @@ calls) and to GPU frame cuts, measured on the PC under the load rule ("don't ove
   Narrowing the break rule would drop nothing. Dropping the pair needs the switch on, which risks
   the driver reset AstroHybrid reports. Whether that reset happens on this PC (RX 6700 XT, RADV)
   is untested and is the user's call.
+- The CP's protection calls (about 23 a frame on the replay) are not the texture cache's, which makes
+  about 1. Most come from the buffer tracker's cycle around the CP's own guest writes: a label
+  write faults, a shader-written upload of the same buffer protects the page again, and the next
+  label faults again (plan 0011, "CP cut 2"). Not changed: the fix is a memory-tracker contract
+  change (keep a CP-written page hot through written uploads).
 
 ## GPU frame cuts (2026-12-08, Fedora)
 
