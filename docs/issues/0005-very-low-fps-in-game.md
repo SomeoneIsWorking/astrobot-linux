@@ -447,5 +447,15 @@ batches 0.7, tiler 0.57).
   rest toggle between depth-writing and sampling draws. `draw>batch.image` 0.308 / 0.250 / 0.231 ->
   0.197 / 0.197 / 0.203 ms a frame, against the prepass 0.283 / 0.268 / 0.249 -> 0.213 / 0.212 /
   0.213 (batch `gpu-img-ab`, three runs a side); fps p50 32.2-34.1 -> 33.8-35.7, pictures unchanged.
-- Next: the buffer uploads before draws (`draw.auto>batch.upload` 0.14 ms), then the per-dword
-  scalar `s_buffer_load` path.
+- Two GPU ring timeouts (kernel `ring gfx_0.0.0 timeout`, DeviceLost) near level start in 11 runs
+  of builds with fork 26cf0336, none in the 3 days before; under test against HEAD without it.
+- Uploads before draws, one-run census (temporary code, not landed), per frame in the level: about
+  210 buffer uploads in 29 flushes; the BDA pass makes most of them (about 91 uploads and 27 MB at
+  `draw.auto`, 17 MB at `draw.index`), mostly inside a rendering instance. The cost is the copy
+  volume of CPU-written pages every sync epoch finds dirty again, not the drains.
+- Rejected for correctness: `KYTY_BDA_SYNC_PER_SUBMISSION=1` (one BDA pass per guest submission)
+  cut `batch.upload` 0.177-0.237 -> 0.099-0.121 ms a frame (batch `gpu-bdasub-ab`), but a CPU write
+  made while a submission runs then reaches BDA reads only in the next submission, even behind a
+  CPU-label wait, and one of two shots showed a black object over Astro that may be stale data.
+- Next: avoid re-uploading unchanged CPU-dirty pages (content revisions or a dirty-range diff),
+  then the per-dword scalar `s_buffer_load` path.
