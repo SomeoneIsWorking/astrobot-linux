@@ -517,3 +517,13 @@ hedges and trees are unchanged.
 Proposed for the performance preset, for the user to decide: `--flowers 1/2`. With the preset's
 `--no-grass-shadow` the flowers' `OpaqueGrassShadow` draws are already gone, so the gain over the
 preset is smaller than this table's.
+
+## Draw distance (2026-12-09, Fedora)
+
+The user:
+
+> I was also gonna ask you like can't we reduce render distance?
+
+To find the main view's own distance setting in the executable, expose it as `--draw-distance`
+beside `--screen-cull-pixels`, and measure it against the performance preset with pictures at the
+same spot so popping at the far edge can be judged.
