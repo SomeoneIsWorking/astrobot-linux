@@ -1418,9 +1418,11 @@ The two open questions from stage 0 are answered in the fork's `docs/PARALLEL-RE
 - Landed (325d25fb): `ResolveSubmission` runs only the sync kinds inside an open guest unit and
   honours a yield only at an ordering point. Aerial-4 replay: the resolver's units equal the guest
   units; op digest `3f6b09863474f605` unchanged. Verify mode: 0 mismatches, `CpSeqVerify` 0,
-  resolution digest `4486fe6a394e5209`. `shader_recompiler_compute_tests` pass. Not run in the game
-  (the user, 2026-12-08: "ok no more runs"). One census run would confirm it in the level and
-  show the fps effect of the later yields and labels.
+  resolution digest `4486fe6a394e5209`. `shader_recompiler_compute_tests` pass. In the game
+  (2026-12-09, batch `unit-census-hold`, one hidden run in a slot the other agents cleared):
+  service breaks 55-60 -> 1.4 a frame, slice resumes 6.5-7.4 -> 0.2; resolver units at a
+  submission start hold 26.4 % clean draws, after a wait 66.1 %; about 92 % with speculation past
+  self-label waits. Fps 29.3 against 28.8 is no result (one run each, a loaded host at start).
 - Waits: 239 of about 241 graphics waits a frame pass on the queue's own end-of-pipe label from
   the same submission (`IsSelfLabelWait`). About 2 wait on compute labels. None read a value the
   guest CPU or a shader wrote. A runner can start past a self-label wait from the sequencer's
