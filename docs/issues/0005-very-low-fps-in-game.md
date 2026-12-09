@@ -511,3 +511,9 @@ batches 0.7, tiler 0.57).
 (2026-12-08, Fedora, after asking why the GPU cuts ran repeated A/B comparisons.) No game runs or
 measured batches until the user says otherwise; the parallel-resolver prerequisites continue as
 static work, and any run a step needs is written down for approval.
+
+> You can do what you want but the machine isn't free
+
+(2026-12-09, Fedora, answering whether the CP work may take one census game run and CPU-only
+replays, and whether to rebuild the player build.) Runs, replays and the rebuild are allowed in
+principle; none start while other work occupies the PC. Static work continues meanwhile.
