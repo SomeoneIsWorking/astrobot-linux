@@ -1505,3 +1505,21 @@ Stage 1 of the fork's `docs/PARALLEL-RESOLVER.md` ("Stage 1 as built"), off by d
 - Decision: the parallel resolver stops at stage 1, per the checkpoint the user agreed (issue
   0005, 2026-12-09). Stage 0's restructure stays; stage 1's runner and probes leave the default
   path.
+
+### Parallel resolver stage 1 removed (2026-12-09, fork c1eb5951)
+
+Stage 1's code is reverted (397fee68, 8a074739, bc995a63, 12a6f2b1): the verify runner
+(`KYTY_PARALLEL_RESOLVER`), `ResolverProbe`, `Coherence::AppendSink`, the per-image last-write op,
+`CpSeq::OpFollower`, `DrawPrep::Engine::ReadAhead` and the self-label wait flag. bec7ce6d (draws open
+and close rendering on their own command buffer) and stage 0's restructure stay; the fork's source
+is 5383b4f9 plus bec7ce6d. The fork's `docs/PARALLEL-RESOLVER.md` reads "stopped after stage 1" and
+keeps stage 1's replay and in-level results.
+
+- Clang build; focused `shader_recompiler_compute_tests` modes (`--scheduler-only`,
+  `--image-transition-only`, `--cp-recorder-only`) pass.
+- Aerial-4 replay (`KYTY_IDLE_FLUSH_DRAWS=0`, release preset): op digest `3f6b09863474f605`,
+  resolution digest `4486fe6a394e5209`.
+- CP bench (`KYTY_CP_RECORDER_BENCH_SHAPE=game`, release preset, default draw prep), CP instructions
+  per draw, lowest per run, five interleaved runs on a quiet PC (load 1.2): c1eb5951 13945-13963
+  against 5383b4f9 13972-13978. Stage 1's +40 is gone; the build sits about 25 below 5383b4f9,
+  and bec7ce6d is the only code difference between them.

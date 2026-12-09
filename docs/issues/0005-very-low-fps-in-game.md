@@ -368,9 +368,15 @@ chains, and image state, page versions and the runner role are ready for runners
 Stage 1 (verify mode, `KYTY_PARALLEL_RESOLVER=verify`, plan 0011, "Parallel resolver stage 1")
 measured the adoption rate on the aerial-4 replay: h ≈ 0.05 of draws, whole units h' ≈ 0.003, 0
 mismatches. That is far under the 0.3 checkpoint, so the parallel resolver stops at stage 1 with
-stage 0's refactors and the verify mode kept; stages 2-3 are not built. Most units fail at their
+stage 0's refactors kept; stages 2-3 are not built. Most units fail at their
 first draw, and with the lead stage 2 needs fewer than one draw in five holds. The in-level
 number needs one game run (plan 0011).
+
+In the level (one run each, plan 0011) h was 0.041-0.083 and h' 0.002 at both the default lead and
+window 1024; at the longer lead coherence failures dominate. The resolver work stopped there, and
+stage 1's code was removed (fork c1eb5951, 2026-12-09): the default path no longer pays its cost
+(CP bench 13945-13963 instructions per draw against stage 0's 13972-13978, where stage 1 had
+14012-14034). Stage 0's restructure stays.
 
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
