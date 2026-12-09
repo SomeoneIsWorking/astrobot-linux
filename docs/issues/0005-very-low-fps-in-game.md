@@ -361,6 +361,10 @@ commands without a waiting caller, and slice yields, now wait for the end of the
 Together they put 79-98 % of draws in clean units, so stage 1 is a go. Its game effect is
 unmeasured: no runs (the user, 2026-12-08: "ok no more runs").
 
+Stage 0's restructure landed without a behaviour change (fork 5383b4f9; plan 0011, "Parallel
+resolver stage 0 restructure"): the recording target is explicit through the resolver's call
+chains, and image state, page versions and the runner role are ready for runners. Stage 1 is next.
+
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
 > Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since

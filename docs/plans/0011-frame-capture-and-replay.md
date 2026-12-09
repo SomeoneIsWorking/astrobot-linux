@@ -1431,3 +1431,27 @@ The two open questions from stage 0 are answered in the fork's `docs/PARALLEL-RE
 - Clean draws in units at submission starts: 4.6-12.5 % today, 17-26 % with the hold. With
   speculation past self-label waits as well, 79-98 %. Stage 1 is a go with both. It needs stage
   5's open-recording continuation for the units after waits.
+
+### Parallel resolver stage 0 restructure (2026-12-09, fork 5383b4f9)
+
+The restructure the fork's `docs/PARALLEL-RESOLVER.md` asks before stage 1 ("Stage 0
+restructure"), one owner per commit, none changing behaviour:
+
+- `RecordTarget`, the recording a resolver path writes into, is passed explicitly through
+  `BufferCache` (cca5bcb0), `TextureCache`/`Image` (33eb68d5), the executor's binding chain
+  (9907fd36) and shader-data uploads (41bd5036). Committer-only (S) paths keep
+  `CommandScheduler::Current()`; the tiler is one of them, so it has no commit.
+- `Image::TryReadState`, a seqlock over an image's live state (b1562066); atomic
+  `TextureCache::m_page_versions` (6d139d0e); `CommandScheduler::RunnerScope`, which stops the
+  emulator if a runner thread reaches the committer's recording (073f28fb).
+- Each commit: aerial-4 replay op digest `3f6b09863474f605` and resolution digest
+  `4486fe6a394e5209`; verify mode 0 mismatches (2.28-2.32 M resolve checks, `CpSeqVerify` 287,483
+  ops); focused `shader_recompiler_compute_tests` modes exit as on c36dffc9, with the new
+  `ImageStateSnapshot` and `RunnerRole` checks passing.
+- CP bench (`KYTY_CP_RECORDER_BENCH_SHAPE=game`), CP instructions per draw, lowest per run, five
+  interleaved runs each: c36dffc9 13967-13996 against 9907fd36 13967-14009; c36dffc9 13970-13977
+  against 073f28fb 13960-13978 (one more run at 14012 ran on a disturbed host, 2.6 us/draw against
+  1.7). Unchanged within spread.
+- Not done: per-page buffer structure versions (design 5.2) and the census items the unit
+  counters do not count (native-path uses, hot-page touches, occlusion use, CP-written ranges
+  read in the same unit). Stage 1 is next.
