@@ -561,3 +561,12 @@ trees and everything on the path stay. At 35 m the aquarium tower is gone too, l
 dome floating as a flat disc in the sky, with the trees around it; the cliff right of it, the near
 trees and the path stay. Both cut the scenery at the far edge visibly; not added to the preset, for
 the user to judge.
+
+## Draw distance not in the preset (2026-12-09, Fedora)
+
+The user, asked whether to add `--draw-distance 35` to `--preset performance`, try 45-50 m, or leave
+it out:
+
+> my decision is that I don't have one
+
+`--draw-distance` stays a `serve` switch, off by default and outside the preset; no further batch.
