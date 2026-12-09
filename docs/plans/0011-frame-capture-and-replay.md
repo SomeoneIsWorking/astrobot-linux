@@ -1,7 +1,7 @@
 ---
 id: 0011
 title: Capture real frames and replay them through the renderer on demand
-status: in progress
+status: in-progress
 created: 2026-12-05
 ---
 
@@ -1455,3 +1455,41 @@ restructure"), one owner per commit, none changing behaviour:
 - Not done: per-page buffer structure versions (design 5.2) and the census items the unit
   counters do not count (native-path uses, hot-page touches, occlusion use, CP-written ranges
   read in the same unit). Stage 1 is next.
+
+### Parallel resolver stage 1 (2026-12-09, fork 6bd50a2a)
+
+Stage 1 of the fork's `docs/PARALLEL-RESOLVER.md` ("Stage 1 as built"), off by default behind
+`KYTY_PARALLEL_RESOLVER=verify` (needs `KYTY_DRAW_PREP=parallel`):
+
+- One runner thread follows the op ring (`CpSeq::OpFollower`) and reads prepared draw-prep slots
+  ahead of the committer (`DrawPrep::Engine::ReadAhead`, 397fee68). It journals each draw of a
+  speculable unit (submission start or after a self-label wait): log generations, pipeline
+  generation, buffer ids and signatures of the planned ranges. It records nothing: no private
+  command buffer, fragment or overlay, so no stream compare.
+- The committer validates every journal against the coherence and structure logs, signatures and
+  pipeline generation, probes the serial resolution for committer-only paths (`ResolverProbe`,
+  8a074739), compares buffer identity, and counts conforms (an image whose state the committer
+  wrote after the runner began the unit) (bc995a63). Draws open rendering on their own command
+  buffer (bec7ce6d). Off, the probes cost one thread-local read where the runner check already
+  was (12a6f2b1).
+- Aerial-4 replay, mode on and off: op digest `3f6b09863474f605`, resolution digest
+  `4486fe6a394e5209`, 0 mismatches. h 0.055 (adopted prefix draws), h' 0.003 (240 of 1830 units
+  whole), 1559 units fail at their first draw; first failures: unjournaled 931 (runner had not
+  reached the unit), prep 154, image-miss 145, signature 125, image-memo 100, buffer-miss 38.
+  0.42 of draws hold on their own at the default window's lead (32 ops), 0.17 at window 1024
+  (737 ops), where structure, coherence and signature changes take over. Conforms 0.18 per
+  boundary; 1025 units start with a rendering instance open. Runner 592 ns per journaled draw;
+  validation 229 ns per draw.
+- Focused `shader_recompiler_compute_tests` modes pass, with new `OpFollower` and
+  `WindowReadAhead` checks.
+- CP bench (`KYTY_CP_RECORDER_BENCH_SHAPE=game`, mode off), CP instructions per draw, lowest per
+  run, five interleaved runs: 6bd50a2a 14012-14034 against 5383b4f9 13973-13991, about 40 (0.3 %)
+  more, outside spread. With `KYTY_DRAW_PREP=inline` (no waits for prepared slots) 33841-33864
+  against 33824-33850, within spread: the difference is in the parallel path's waits, not in the
+  resolver's work. Not attributed further.
+- Result: under the 0.3 checkpoint (issue 0005); the work stops at stage 1. Per-page buffer
+  structure versions (design 5.2) were not needed.
+- Game run still needed (the user schedules it): one hidden, silent in-level run on the PC with
+  the player's build at this pin, `tools/measure.py --on pc --hidden --batch resolver-stage1 --arm
+  verify -- --env KYTY_PARALLEL_RESOLVER verify --env KYTY_IDLE_FLUSH_DRAWS 0`, reading the
+  `ParallelResolver 10s:` lines for the in-level h and mismatches.

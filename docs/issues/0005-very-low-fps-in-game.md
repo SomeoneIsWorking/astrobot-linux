@@ -365,6 +365,13 @@ Stage 0's restructure landed without a behaviour change (fork 5383b4f9; plan 001
 resolver stage 0 restructure"): the recording target is explicit through the resolver's call
 chains, and image state, page versions and the runner role are ready for runners. Stage 1 is next.
 
+Stage 1 (verify mode, `KYTY_PARALLEL_RESOLVER=verify`, plan 0011, "Parallel resolver stage 1")
+measured the adoption rate on the aerial-4 replay: h ≈ 0.05 of draws, whole units h' ≈ 0.003, 0
+mismatches. That is far under the 0.3 checkpoint, so the parallel resolver stops at stage 1 with
+stage 0's refactors and the verify mode kept; stages 2-3 are not built. Most units fail at their
+first draw, and with the lead stage 2 needs fewer than one draw in five holds. The in-level
+number needs one game run (plan 0011).
+
 ## Report (2026-12-06, Fedora, play without frame generation, Xbox controller)
 
 > Yeah I meant the Ally, and yes I see the boss and I'm glad it's 60fps because I was afraid since
