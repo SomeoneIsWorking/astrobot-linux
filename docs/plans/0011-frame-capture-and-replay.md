@@ -1487,9 +1487,13 @@ Stage 1 of the fork's `docs/PARALLEL-RESOLVER.md` ("Stage 1 as built"), off by d
   more, outside spread. With `KYTY_DRAW_PREP=inline` (no waits for prepared slots) 33841-33864
   against 33824-33850, within spread: the difference is in the parallel path's waits, not in the
   resolver's work. Not attributed further.
-- Result: under the 0.3 checkpoint (issue 0005); the work stops at stage 1. Per-page buffer
-  structure versions (design 5.2) were not needed.
-- Game run still needed (the user schedules it): one hidden, silent in-level run on the PC with
-  the player's build at this pin, `tools/measure.py --on pc --hidden --batch resolver-stage1 --arm
-  verify -- --env KYTY_PARALLEL_RESOLVER verify --env KYTY_IDLE_FLUSH_DRAWS 0`, reading the
-  `ParallelResolver 10s:` lines for the in-level h and mismatches.
+- In the game (2026-12-09, batch `resolver-stage1`, one hidden run, `level-measure.json`, its
+  own build at 6bd50a2a, `KYTY_DRAW_PREP=parallel`, `KYTY_IDLE_FLUSH_DRAWS=0`), last in-level
+  10 s windows: h 0.041-0.072, h' 0.002, mismatches 0. Per draw: 55-61 % unjournaled and 28-29 %
+  late (the runner, 30-35 ops behind the committer, had not reached them), 13-14 % held, and
+  3.0-3.5 % failed on a real change (image lookup and miss, signature, coherence, image memo,
+  indirect). Of the draws the runner reached in time, 79-82 % held. Runner 456-549 ns per draw,
+  validation 70-85 ns per draw.
+- Result: under the 0.3 checkpoint as measured (issue 0005). The measured h is bound by the
+  runner's lead, which the draw-prep window and the sequencer's parse limit, not by conflicts.
+  Per-page buffer structure versions (design 5.2) were not needed.
