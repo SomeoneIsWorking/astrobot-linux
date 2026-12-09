@@ -1497,3 +1497,11 @@ Stage 1 of the fork's `docs/PARALLEL-RESOLVER.md` ("Stage 1 as built"), off by d
 - Result: under the 0.3 checkpoint as measured (issue 0005). The measured h is bound by the
   runner's lead, which the draw-prep window and the sequencer's parse limit, not by conflicts.
   Per-page buffer structure versions (design 5.2) were not needed.
+- With the runner's lead raised (`KYTY_DRAW_PREP_WINDOW=1024`, batch `resolver-stage1-w1024`, one
+  run, lag 976-1014 ops): h 0.068-0.083, h' 0.002, mismatches 0. Of the draws the runner reached,
+  about 60 % held; coherence failures (bytes the CP or GPU wrote in between) took 31 %, image misses
+  and lookups 7 %, signatures 3-8 %. Whole units almost never hold, so stage 2 (whole-unit
+  adoption) cannot pay, and prefix adoption (stage 3) would adopt under 0.1 of the draws.
+- Decision: the parallel resolver stops at stage 1, per the checkpoint the user agreed (issue
+  0005, 2026-12-09). Stage 0's restructure stays; stage 1's runner and probes leave the default
+  path.
