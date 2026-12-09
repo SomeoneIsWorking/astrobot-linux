@@ -376,7 +376,8 @@ class ExecutableModsTest(unittest.TestCase):
                             (shadows.parse_cull_pixels, "0"), (grass_density.parse_density, "3/2"),
                             (grass_density.parse_density, "0"), (model_thinning.parse_share, "1"),
                             (model_thinning.parse_share, "-1/2"), (view_cull.parse_pixels, "0"),
-                            (view_cull.parse_pixels, "257")):
+                            (view_cull.parse_pixels, "257"), (view_cull.parse_distance, "0.5"),
+                            (view_cull.parse_distance, "inf")):
             with self.assertRaises(ValueError, msg=f"{parse.__name__}({text})"):
                 parse(text)
 
@@ -398,13 +399,27 @@ class ExecutableModsTest(unittest.TestCase):
     @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
     def test_screen_cull_sets_every_camera_view_ratio(self) -> None:
         self.assertEqual(self.view_defaults(), {offset: (0.0, -1.0) for offset in view_cull.VIEW_STORES})
-        stored = view_cull.set_screen_cull(self.copy, 8)
-        self.assertEqual(stored, executable.f32(8 / 2160))
-        self.assertEqual(self.view_defaults(), {offset: (0.0, stored) for offset in view_cull.VIEW_STORES})
+        stored = view_cull.set_camera_culls(self.copy, 8, None)
+        self.assertEqual(stored, (0.0, executable.f32(8 / 2160)))
+        self.assertEqual(self.view_defaults(), {offset: stored for offset in view_cull.VIEW_STORES})
         ratio = self.file_offset(view_cull.DEFAULTS, 6)
         self.assertOnlyChanged(set(range(ratio, ratio + 4)))
         with self.assertRaises(SystemExit):
-            view_cull.set_screen_cull(self.copy, 16)
+            view_cull.set_camera_culls(self.copy, 16, None)
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_draw_distance_sets_every_camera_view_radius(self) -> None:
+        stored = view_cull.set_camera_culls(self.copy, None, 60.0)
+        self.assertEqual(stored, (60.0, -1.0))
+        self.assertEqual(self.view_defaults(), {offset: stored for offset in view_cull.VIEW_STORES})
+        radius = self.file_offset(view_cull.DEFAULTS, 2)
+        self.assertOnlyChanged(set(range(radius, radius + 4)))
+
+    @unittest.skipUnless(platform.machine() == "x86_64", "runs guest x86-64 code")
+    def test_draw_distance_and_screen_cull_together(self) -> None:
+        stored = view_cull.set_camera_culls(self.copy, 8, 60.0)
+        self.assertEqual(stored, (60.0, executable.f32(8 / 2160)))
+        self.assertEqual(self.view_defaults(), {offset: stored for offset in view_cull.VIEW_STORES})
 
     def test_no_grass_shadow_jumps_over_only_the_grass_pass_jobs(self) -> None:
         with executable.Executable(self.copy) as image:

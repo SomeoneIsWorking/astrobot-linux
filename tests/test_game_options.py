@@ -5,6 +5,7 @@ Run: uv run --frozen python -m unittest tests.test_game_options
 
 from __future__ import annotations
 
+import dataclasses
 import unittest
 from fractions import Fraction
 
@@ -35,6 +36,10 @@ class GameOptionsTest(unittest.TestCase):
         self.assertEqual(options, game_options.GameOptions(screen_cull_pixels=16, shadow_cull_pixels=16,
                                                            no_grass_shadow=True, grass_density=Fraction(1, 2),
                                                            flamingo_flock=Fraction(1, 3), flowers=Fraction(1, 2)))
+
+    def test_draw_distance_joins_the_preset(self) -> None:
+        options = game_options.from_args(parse("serve", "--preset", "performance", "--draw-distance", "60"))
+        self.assertEqual(options, dataclasses.replace(game_options.PRESETS["performance"], draw_distance=60.0))
 
     def test_serve_switches_alone(self) -> None:
         self.assertEqual(game_options.from_args(parse("serve", "--no-grass-shadow", "--shadow-cascades", "2")),

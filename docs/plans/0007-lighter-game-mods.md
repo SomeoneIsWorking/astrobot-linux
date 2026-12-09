@@ -527,3 +527,37 @@ The user:
 To find the main view's own distance setting in the executable, expose it as `--draw-distance`
 beside `--screen-cull-pixels`, and measure it against the performance preset with pictures at the
 same spot so popping at the far edge can be judged.
+
+The engine's own setting (decomp `docs/notes/culling.md`, AB-10): every view record has a sphere
+radius (`+0x110`) that `display_list_build` tests per model instance (`display_list_build_view_sphere`
+0x70996c3): an instance whose bounds box lies wholly farther from the camera than the radius gets no
+item in any pass of that view. The renderer constructor gives the main, depth prepass and cubemap
+views radius 0 (off) from the same constant as their screen ratio (`view_cull_defaults` 0x733b4aa),
+and nothing else writes it (setter 0x7096e80 has no caller). `DepthPrePassMaxDistance` only moves the
+prepass far plane and LOD mode 1 only picks a level, so neither is a draw distance.
+`serve --draw-distance METRES` (`view_cull`) sets that radius; shadow views keep their own culls. The
+CP capture and replay (plan 0011) cannot show its effect: it replays the guest's submissions, which
+are made after the game has culled.
+
+Batch `drawdist` (2026-12-09, this PC, `measure.py --on pc --hidden --route routes/level-walk.json`,
+2 runs per arm, every arm `--preset performance`, default renderer, `KYTY_CP_GAP_STATS=1
+KYTY_CP_PASS_STATS=1`; draws per frame from the pass ledger; the boot has had a GPU ring reset at
+20:13, so by issue 0011's rule the within-batch contrast carries it, not the absolute fps):
+
+| arm | fps p50 | CP instr/present | G-buffer | prepass | sun shadow | all passes |
+|---|---|---|---|---|---|---|
+| preset | 35.3, 39.4 (spread 11 %) | 125.8, 124.1 M | 1,809 / 1,926 | 380 / 386 | 918 / 915 | 3,717 / 3,865 |
+| preset + `--draw-distance 60` | 38.2, 40.8 (6.6 %) | 119.4, 117.4 M | 1,802 / 1,803 | 382 / 382 | 915 / 917 | 3,727 / 3,723 |
+| preset + `--draw-distance 35` | 46.6, 45.8 (1.7 %) | 89.7, 89.0 M | 944 / 938 | 327 / 325 | 918 / 916 | 2,773 / 2,765 |
+
+60 m: CP -5 %, fps inside the base's 11 % spread, pass draws unchanged within run noise. 35 m: CP
+-28 %, G-buffer draws halved, all passes -26 %, fps +23 % over the base mean (above the faster base
+run); the sun shadow draws stay, as expected.
+
+Pictures (`scratch/measure/drawdist/`, `drawdist-<arm>-<run>-quick-end-*.png` and the six
+`-walk-N-*.png` frames of each run, same spot on the path): at 60 m the flamingo flock over the tower,
+the green background hills left and right and the far haze are gone; the tower, the cliff, the
+trees and everything on the path stay. At 35 m the aquarium tower is gone too, leaving its glass
+dome floating as a flat disc in the sky, with the trees around it; the cliff right of it, the near
+trees and the path stay. Both cut the scenery at the far edge visibly; not added to the preset, for
+the user to judge.

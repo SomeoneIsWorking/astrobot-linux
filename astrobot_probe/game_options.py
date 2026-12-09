@@ -25,6 +25,7 @@ class GameOptions:
     shadow_cascades: int | None = None
     shadow_cull_pixels: int | None = None
     screen_cull_pixels: int | None = None
+    draw_distance: float | None = None
     no_grass_shadow: bool = False
     grass_density: Fraction | None = None
     flamingo_flock: Fraction | None = None
@@ -74,6 +75,11 @@ def add_switch_arguments(parser: argparse.ArgumentParser) -> None:
                         f"cubemap) at N/{view_cull.OUTPUT_HEIGHT} (N 1..{view_cull.PIXELS_MAX}), in a session copy "
                         f"of the executable: model parts smaller than about N pixels of the "
                         f"{view_cull.OUTPUT_HEIGHT}-line output are left out of every pass of those views")
+    parser.add_argument("--draw-distance", type=view_cull.parse_distance, metavar="METRES",
+                        help=f"turn on the game's view sphere cull in the camera views (main, depth prepass, cubemap) "
+                        f"with this radius ({view_cull.DISTANCE_MIN:g}..{view_cull.DISTANCE_MAX:g} m), in a session "
+                        "copy of the executable: model instances whose bounds lie wholly farther from the camera are "
+                        "left out of every pass of those views")
     parser.add_argument("--no-grass-shadow", action="store_true", default=None,
                         help="leave out the grass caster passes of every sun shadow cascade (OpaqueGrassShadow, "
                         "TransparentGrassShadow) in a session copy of the executable: grass casts no sun shadow")
@@ -131,9 +137,9 @@ def apply(executable: Path, options: GameOptions) -> int | None:
     if options.shadow_cull_pixels is not None:
         shadows.set_cull_pixels(executable, options.shadow_cull_pixels)
         print(f"ShadowRatioCullingPixelCount: {options.shadow_cull_pixels}", flush=True)
-    if options.screen_cull_pixels is not None:
-        ratio = view_cull.set_screen_cull(executable, options.screen_cull_pixels)
-        print(f"camera view screen ratio: {ratio}", flush=True)
+    if options.screen_cull_pixels is not None or options.draw_distance is not None:
+        radius, ratio = view_cull.set_camera_culls(executable, options.screen_cull_pixels, options.draw_distance)
+        print(f"camera view draw distance: {radius} m (0 off), screen ratio: {ratio} (-1 off)", flush=True)
     if options.no_grass_shadow:
         print(f"grass sun shadow passes skipped: {list(shadows.skip_grass_shadows(executable))}", flush=True)
     shares = {name: share for name, share in (("flamingo_flock", options.flamingo_flock),

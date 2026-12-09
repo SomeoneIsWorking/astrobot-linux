@@ -73,6 +73,12 @@ setting.
   output, whatever the render scale. The shadow views use the same test with
   `ShadowRatioCullingPixelCount`. Every pass of those views (G-buffer, prepass, forward, transparent,
   grass) leaves out the same parts.
+- `--draw-distance 60` (1..10000 metres) gives the same camera views the game's own draw distance,
+  the view sphere their constructor leaves at 0 (off) in the constant it shares with the screen
+  ratio (`view_cull`, decomp `docs/notes/culling.md`). The game then leaves out of every pass of those
+  views a whole model instance whose bounds box lies wholly farther than that from the camera; a
+  large model reaching the camera, such as terrain or the sky, stays. Shadow views keep their own
+  culls, so a far object can still cast a shadow.
 
 - `--grass-density 1/2` (any share in (0, 1]) draws that share of the grass model instances, whole:
   a tall-grass clump, a hedge's moss shell or a hill's sprout cover is kept or left out entire, so
