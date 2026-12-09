@@ -517,3 +517,12 @@ static work, and any run a step needs is written down for approval.
 (2026-12-09, Fedora, answering whether the CP work may take one census game run and CPU-only
 replays, and whether to rebuild the player build.) Runs, replays and the rebuild are allowed in
 principle; none start while other work occupies the PC. Static work continues meanwhile.
+
+> wanna abandon this?
+> if you think it can work then I'll let you continue
+
+(2026-12-09, Fedora, on the parallel resolver after stage 0's size, weeks of agent work, came out.)
+Continued: the in-level census puts about 92 % of draws in clean speculable units, and the split is
+the only lever left on the CP bound. Checkpoint: stage 1's adoption rate decides stages 2-3; under
+about 0.3 the work stops there (stage 2 would gain little, about 38 fps at best), with stage 0's
+refactors kept.
