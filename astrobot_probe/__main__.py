@@ -91,9 +91,10 @@ def add_play(sub) -> None:
                       "then left untouched")
     play.add_argument("--level", help="with --save: start this level through the game's own boot argument, "
                       "e.g. underwater_aerial_garden")
-    play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false",
+    play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false", default=None,
                       help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
-                      "generation, one generated frame between two rendered ones)")
+                      "generation, one generated frame between two rendered ones, unless the launcher "
+                      "settings say \"FrameGeneration\": false)")
     # The user, 2026-12-06: "You can default it to performance preset".
     game_options.add_preset_argument(play, default="performance")
     game_options.add_upscale_argument(play)
@@ -127,8 +128,13 @@ def run_play(args) -> int:
     # why and fix". A device loss logs the GPU operations in flight and the fault's address (issue 0009).
     if renderer is not None:
         probes |= {"KYTY_GPU_BREADCRUMBS": "1", "KYTY_DEVICE_FAULT_DIAGNOSTICS": "1"}
+    # The launcher settings' FrameGeneration is read at every start, so a launcher that keeps its own
+    # copy of the shortcut's command (openSU) still follows it (the user, 2026-12-12: FSR off).
+    frame_generation = args.frame_generation
+    if frame_generation is None:
+        frame_generation = bool(game_config.launcher_settings().get("FrameGeneration", True))
     config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
-                              frame_generation=args.frame_generation and renderer is not None,
+                              frame_generation=frame_generation and renderer is not None,
                               upscale=args.upscale, extra_env=probes)
     if renderer is not None and not renderer.is_file():
         raise SystemExit(f"no renderer at {renderer}: build it with tools/kyty_build.py")

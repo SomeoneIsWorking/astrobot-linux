@@ -6,8 +6,6 @@
   so the picture is the screen's own pixels).
 Then refreshes the Painted Wall entry (`paintedwall games add`, idempotent) if Painted Wall is
 installed. Per machine; nothing here is committed. Re-run after changing the launch.
-
-`--no-frame-generation` is passed on to `play`, so the shortcuts present only the rendered frames.
 """
 
 from __future__ import annotations
@@ -35,15 +33,11 @@ def entry(command: list[str], comment: str) -> str:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--no-frame-generation", action="store_true",
-                        help="start `play` with --no-frame-generation (AMD FSR frame generation off)")
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
     uv = shutil.which("uv")
     if uv is None:
         raise SystemExit("uv is missing: https://docs.astral.sh/uv/getting-started/installation/")
     play = ["env", "-C", str(REPO), uv, "run", "--frozen", "python", "-m", "astrobot_probe", "play"]
-    if args.no_frame_generation:
-        play.append("--no-frame-generation")
     comment = "Astro Bot (AstroHybrid Linux), logged and probed by astrobot-linux"
     for path in (MENU, DESKTOP):
         path.parent.mkdir(parents=True, exist_ok=True)

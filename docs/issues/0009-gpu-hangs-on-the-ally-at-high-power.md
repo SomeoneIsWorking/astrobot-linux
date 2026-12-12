@@ -175,6 +175,8 @@ succeeded, `device wedged, but no recovery needed`. The renderer then failed wit
 diagnostics were on but the device fault report was empty. The likely-hang draws differ (a
 `DrawIndexAuto` run in the first, a `DrawIndex` in the second), so no single draw stands out. A
 devcoredump was written at 11:48 but is root-only and was not saved. The user asked to turn frame
-generation off: the shortcuts now start `play --no-frame-generation`
-(`tools/install_shortcut.py --no-frame-generation`), which also tests whether the hangs on this PC
-follow FG.
+generation off: `"FrameGeneration": false` in `~/.config/astrohybrid/settings.json`, which `play`
+reads at every start (openSU keeps its own copy of the shortcut's command, so a shortcut flag did not
+reach it). That also tests whether the hangs on this PC follow FG. Hang dumps: `tools/gpu-coredump`
+(install once with `sudo tools/gpu-coredump/install.sh`) saves each amdgpu devcoredump to
+`/var/log/gpu-coredumps` before the kernel drops it.

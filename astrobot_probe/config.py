@@ -112,7 +112,8 @@ def parse_env(text: str) -> dict[str, str]:
 
 def load(game: Path | None, install: Path | None, **options) -> GameConfig:
     """Fills what the command line leaves out (None) from the launcher's settings, so a run plays
-    what the player plays: GamePath, Width, Height, FpsLimit, Fullscreen, PadMotion, ExtraEnv."""
+    what the player plays: GamePath, Width, Height, FpsLimit, Fullscreen, PadMotion, ExtraEnv.
+    `play` also reads FrameGeneration (default true) itself."""
     settings = launcher_settings()
     if game is None:
         if "GamePath" not in settings:
