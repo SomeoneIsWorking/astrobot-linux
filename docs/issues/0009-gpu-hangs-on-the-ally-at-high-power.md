@@ -197,3 +197,28 @@ ring times out. Next: confirm with `KYTY_INDIRECT_VALIDATE=1` on a session that 
 then clamp the count on the GPU right before the native indexed draw, as `gpu_mesh_indirect.comp`
 does for mesh draws. `KYTY_NATIVE_INDIRECT=0` (CPU path for all indirect draws) is the stopgap, at
 a frame-rate cost not measured yet.
+
+2026-12-12 12:30, the fix for the lead (fork 960c20e7, `KYTY_NATIVE_INDEX_CLAMP`, default on, `0` = the
+old unclamped draw): a native indirect indexed draw no longer hands the guest's argument records to
+the host draw. A small compute dispatch right before the draw copies the records it reads into a
+host slot with each index count clamped to INDEX_BUFFER_SIZE, as the CPU path and the PS5 do (start
+index unchanged), and the draw reads the copy (`renderer/indexClamp.{h,cpp}`,
+`shaders/gpu_index_clamp.comp`). A draw with more than 4096 records takes the CPU path instead. The
+renderer logs one line every 10 s while such draws happen:
+
+`NativeIndexClamp 10s: N native indexed draws, R records drawn, M records clamped (largest count C, INDEX_BUFFER_SIZE S)`
+
+N counts the draws in the window, R their records with a nonzero count and instance count, M those
+of them whose count was above their draw's INDEX_BUFFER_SIZE (the old path drew those past the bound
+range). C is the largest count in the window and S the INDEX_BUFFER_SIZE of its draw: C > S means a
+clamp happened. Each of the first 16 clamped draws also gets its own line (`NativeIndexClamp:
+clamped ... record i: count X -> S ...`). If the cause is right, a play session that used to hang
+shows M > 0 at some point and no ring timeout. M staying 0 through a hang means this lead was wrong.
+
+Smoke test the same day (this PC, clock_tower, performance preset, hidden session, PGO build): the
+level started and rendered correctly, no device loss. Native indexed draws are frequent here, about
+230 a frame at the level start (`NativeIndexClamp 10s: 93353 native indexed draws, 93353 records
+drawn, 0 records clamped (largest count 595584, INDEX_BUFFER_SIZE 595584)`), so the earlier idle
+session's zero was not representative. No record was clamped in about 4 minutes. Cost at the level
+start, one run per arm: 40.0 fps with the clamp, 41.2 fps with `KYTY_NATIVE_INDEX_CLAMP=0`, GPU busy
+84% against 74% (each clamped draw adds a dispatch and ends the rendering instance).
