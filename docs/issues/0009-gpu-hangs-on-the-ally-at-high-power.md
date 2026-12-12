@@ -165,3 +165,16 @@ they go on if a GPU hang recurs.
 
 `play` now runs with `KYTY_GPU_BREADCRUMBS=1` and `KYTY_DEVICE_FAULT_DIAGNOSTICS=1`
 (`docs/probes.md`); the next device loss in the player's game names the GPU operations in flight.
+
+2026-12-12, this PC, the user's own `play` from openSU (renderer 8b3d8b7, FSR frame generation on,
+FG inputs 3840x2160, performance preset): two sessions in a row died the same way, 3 min
+(11:38:56-11:41:48, `env-assets/play-logs/20261212-113856`) and 6.5 min (11:41:59-11:48:31,
+`20261212-114159`) in. Kernel: `ring gfx_0.0.0 timeout` naming AstroBot-NonRT-, ring reset
+succeeded, `device wedged, but no recovery needed`. The renderer then failed with
+`MasterSemaphore: counter query failed: ErrorDeviceLost` and `submit side readback failed`. Fault
+diagnostics were on but the device fault report was empty. The likely-hang draws differ (a
+`DrawIndexAuto` run in the first, a `DrawIndex` in the second), so no single draw stands out. A
+devcoredump was written at 11:48 but is root-only and was not saved. The user asked to turn frame
+generation off: the shortcuts now start `play --no-frame-generation`
+(`tools/install_shortcut.py --no-frame-generation`), which also tests whether the hangs on this PC
+follow FG.
