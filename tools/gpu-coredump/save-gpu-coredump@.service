@@ -3,4 +3,4 @@ Description=Save GPU device coredump %i to /var/log/gpu-coredumps
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/libexec/save-gpu-coredump %i
+ExecStart=/usr/local/bin/save-gpu-coredump %i
