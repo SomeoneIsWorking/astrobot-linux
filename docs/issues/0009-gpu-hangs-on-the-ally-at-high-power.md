@@ -180,3 +180,20 @@ reads at every start (openSU keeps its own copy of the shortcut's command, so a 
 reach it). That also tests whether the hangs on this PC follow FG. Hang dumps: `tools/gpu-coredump`
 (install once with `sudo tools/gpu-coredump/install.sh`) saves each amdgpu devcoredump to
 `/var/log/gpu-coredumps` before the kernel drops it.
+
+2026-12-12 12:00, this PC, the user's `play` with frame generation OFF (`env-assets/play-logs/
+20261212-115707`, renderer 8b3d8b7): the same hang 3 min in, so FG is not the cause. The new saver
+kept its devcoredump (`/var/log/gpu-coredumps/20261212-120002-amdgpu-devcd3.dump`, 5.8 MB): a gfx
+ring timeout with no VM fault (fault address 0, status 0), so the GPU was busy, not lost in memory.
+
+Lead: the likely-hang operation is the same draw as in the 11:48 hang, a native indirect indexed
+draw (`DrawIndex ... args=256,4294967295,0,4294967295,<args addr>` is phase 256 with the counts
+unknown on the CPU), VS=0xac9f19ba5fdfea39 PS=0x4a6940ae373ad4e6. The native indirect path
+(`DrawIndirectNative`, `KYTY_NATIVE_INDIRECT`, default on) hands the guest's argument record to
+`vkCmdDrawIndexedIndirect` unchanged, while the CPU path clamps the index count to
+INDEX_BUFFER_SIZE as the PS5 does in hardware (`ValidateIndirectSource` already says the native draw
+reads past the bound range). A record with a count far past INDEX_BUFFER_SIZE would run until the
+ring times out. Next: confirm with `KYTY_INDIRECT_VALIDATE=1` on a session that reaches the hang,
+then clamp the count on the GPU right before the native indexed draw, as `gpu_mesh_indirect.comp`
+does for mesh draws. `KYTY_NATIVE_INDIRECT=0` (CPU path for all indirect draws) is the stopgap, at
+a frame-rate cost not measured yet.

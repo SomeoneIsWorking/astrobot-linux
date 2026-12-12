@@ -62,7 +62,8 @@ class GameRun:
         if pad_socket is not None:
             env["APS5_PAD_CONTROL"] = str(pad_socket)
         command = config.launch_command()
-        self._log = log_path.open("w", encoding="utf-8", errors="replace")
+        # Line-buffered: a run that is killed (openSU closing it, a crash) keeps its last lines.
+        self._log = log_path.open("w", buffering=1, encoding="utf-8", errors="replace")
         self._frame = 0
         self._rates: list[tuple[float, int, float]] = []
         self._lines: list[str] = []
