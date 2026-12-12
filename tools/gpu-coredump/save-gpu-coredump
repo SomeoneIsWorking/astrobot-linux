@@ -1,0 +1,20 @@
+#!/bin/bash
+# Copies one GPU device coredump (/sys/class/devcoredump/<name>/data) to /var/log/gpu-coredumps,
+# readable by everyone, then frees the kernel's copy so the next hang can write a new one (the
+# kernel drops a new dump while the device still has one pending, and frees it itself after 5 min).
+# Run as root by save-gpu-coredump@<name>.service. DEVCD_ROOT and OUT override the paths for tests.
+set -eu
+name=$1
+dev=${DEVCD_ROOT:-/sys/class/devcoredump}/$name
+out=${OUT:-/var/log/gpu-coredumps}
+mkdir -p "$out"
+chmod 0755 "$out"
+driver=unknown
+if [ -e "$dev/failing_device/driver" ]; then
+    driver=$(basename "$(readlink -f "$dev/failing_device/driver")")
+fi
+file="$out/$(date +%Y%m%d-%H%M%S)-$driver-$name.dump"
+cat "$dev/data" > "$file"
+chmod 0644 "$file"
+echo 1 > "$dev/data"
+echo "saved $(stat -c %s "$file") bytes to $file"

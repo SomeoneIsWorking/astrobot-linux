@@ -1,0 +1,2 @@
+# A GPU hang's device coredump (amdgpu writes one on a ring timeout): save it before it expires.
+ACTION=="add", SUBSYSTEM=="devcoredump", RUN+="/usr/bin/systemctl --no-block start save-gpu-coredump@%k.service"
