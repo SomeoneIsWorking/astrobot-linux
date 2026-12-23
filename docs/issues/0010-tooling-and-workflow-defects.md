@@ -97,4 +97,6 @@ slow exit is not traced yet.
 The user reports that whenever game runs are allowed, agents keep starting the game around the clock, whatever the plan said. The instructions
 already ask for static work first and a single run to prove a finished change, and the user stopped the runs on 2026-12-08. A written rule has
 not been enough, and nothing in the tools counts or refuses a start. Agent starts go through `astrobot_probe/game.py`, so a limit belongs there: no start
-without a number of runs the user granted, each start using one up. Proposed to the user, not built.
+without a number of runs the user granted, each start using one up. The user
+declined it the same day: agents would only report that real testing is blocked. Do not build it. Instead, work that can be answered offline is
+handed out as a task of its own whose result is a number or a table, so that it has no step that needs the game (plan 0017's draw count first).
