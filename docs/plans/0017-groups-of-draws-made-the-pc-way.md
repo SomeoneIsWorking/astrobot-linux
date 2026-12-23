@@ -46,7 +46,22 @@ that only if the shader fetches each draw's data itself, instead of the processo
 fewer draws, 16 to 20 M instructions a frame; everything 3838 fewer, 54 M. A frame took 143 to 145 M without the preset (issue 0005), so at
 most about 13% for the shadows and 38% for everything.
 
-Next, still offline: how the shaders of the largest runs reach their per-draw data, which decides whether they can fetch it themselves.
+## Can the shader fetch a draw's data itself? (offline, 2026-12-23)
+
+For the largest groups, yes. `tools/draw_groups.py aerial-4 --differences 16` lists the user-data words that change between neighbouring draws of a
+run; a throwaway script read the memory behind them (one frame).
+
+- Six vertex shaders of solid objects, the depth pass and shadows (0x5009fff, 0x500a0cc, 0x500a087, 0x500a194, 0x5009a11, 0x500856e) make about 1340 joins a frame, 89 to
+  100% of them with the same model. In the first five only the table addresses change in every draw: v24, and p28 in the solid-object pass.
+- Those tables lie one after another, 0x40 to 0x1c0 bytes apart, so one upload covers a run. What p28 points to is the same from draw to
+  draw in the four largest solid-object groups that use v24. In v24's table 2 to 6 words change: buffer addresses, 0x40 bytes to a few hundred
+  KiB apart.
+- 0x50085ad adds 356 joins, 86% with the same model, with more words changing. The two largest shadow groups (370 and 350 joins) mostly change
+  the model as well, so they need a multi-draw and not instancing.
+
+So a first piece is the six shaders: about 1340 draws, near 19 M instructions a frame at 14 k each, about 13% of the frame's 143 to 145 M. It needs the
+shader translator to read the table through a draw index, and the renderer to upload the buffers of a whole run at once. Not checked: whether a
+run's buffers are all in place when its first draw is read, and what the extra lookup costs the graphics chip.
 
 ## Testing it lightly
 

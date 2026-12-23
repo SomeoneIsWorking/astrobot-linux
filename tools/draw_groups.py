@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import itertools
 import mmap
 import struct
 import sys
@@ -162,7 +163,8 @@ class Walker:
         user = {r for block in USER_DATA for r in block}
         state = hash((tuple(sorted(cx.items())), tuple(sorted((k, v) for k, v in sh.items() if k < 0x200 and k not in user)),
                       tuple(sorted(self.regs[UC].items())), self.index_type))
-        self.draws.append((target, state, model, indices, instances, sh.get(ES_LO, 0) or sh.get(GS_LO, 0), sh.get(PS_LO, 0)))
+        own = tuple(tuple(sh.get(r, 0) for r in block) for block in USER_DATA)
+        self.draws.append((target, state, model, indices, instances, sh.get(ES_LO, 0) or sh.get(GS_LO, 0), sh.get(PS_LO, 0), own))
 
 
 def report(frames: list[list[tuple]], detail: int) -> None:
@@ -170,7 +172,7 @@ def report(frames: list[list[tuple]], detail: int) -> None:
     passes: dict[tuple, dict] = {}
     for draws in frames:
         seen: dict[tuple, dict] = {}
-        for target, state, model, indices, instances, vertex, _pixel in draws:
+        for target, state, model, indices, instances, vertex, _pixel, _own in draws:
             p = seen.setdefault((target[1], target[2], bool(target[0]), len(target[3]), target[0]), collections.defaultdict(set) | {"d": [], "i": 0, "t": 0})
             if indices is None:
                 p["i"] += 1
@@ -197,12 +199,35 @@ def report(frames: list[list[tuple]], detail: int) -> None:
     print(f"{'all':>26}", *(f"{sum(t[n] for t in passes.values()) / count:>10.0f}" for n in names))
 
 
+def differences(frames: list[list[tuple]], runs: int) -> None:
+    """For the longest runs: which user-data words change from draw to draw, and whether they are the low half of an address."""
+    found = collections.defaultdict(lambda: [0, 0, collections.Counter(), collections.Counter()])
+    for draws in frames:
+        for before, after in itertools.pairwise(d for d in draws if d[3] is not None):
+            if before[1] != after[1] or before[0] != after[0]:
+                continue
+            entry = found[(after[0][1], len(after[0][3]), after[5], after[6])]
+            entry[0] += 1
+            entry[1] += before[2] != after[2]
+            for stage, (a, b) in enumerate(zip(before[7], after[7], strict=True)):
+                for word in range(len(a)):
+                    if a[word] != b[word]:
+                        entry[2][("pixel", "vertex", "hull")[stage], word] += 1
+                        high = b[word + 1] if word + 1 < len(b) else 0
+                        entry[3][("pixel", "vertex", "hull")[stage], word] += 0 < high < 0x100 and b[word] % 4 == 0
+    print("\nwords of user data that change inside runs (share of draws, * when an address follows)")
+    for (width, colours, vertex, pixel), (n, other, words, address) in sorted(found.items(), key=lambda x: -x[1][0])[:runs]:
+        text = " ".join(f"{s[0]}{w}{'*' if address[s, w] > k / 2 else ''}:{k * 100 // n}%" for (s, w), k in sorted(words.items()))
+        print(f"  {width} wide, {colours} colours, vs {vertex:x} ps {pixel:x}: {n / len(frames):.0f} joins a frame, other model {other * 100 // n}%: {text}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("capture", help="a capture's name under env-assets/cp-captures/")
     parser.add_argument("--first", type=int, default=10, help="first frame to count (default 10)")
     parser.add_argument("--frames", type=int, default=3, help="frames to count (default 3)")
     parser.add_argument("--passes", type=int, default=14, help="passes to print (default 14)")
+    parser.add_argument("--differences", type=int, default=0, metavar="N", help="for the N largest groups, the user-data words that change")
     args = parser.parse_args()
     folder = REPO / "env-assets/cp-captures" / args.capture
     views, foreign = [], []
@@ -243,6 +268,8 @@ def main() -> int:
     finally:
         path.unlink(missing_ok=True)
     report(frames, args.passes)
+    if args.differences:
+        differences(frames, args.differences)
     return 0
 
 
