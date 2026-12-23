@@ -16,6 +16,18 @@ The command processor's work per draw bounds the PC (issue 0005). A full rewrite
 natively. So one group of draws at a time (sun shadows first, then grass and flowers) is recognised and drawn together by the renderer, and
 the rest stays translated.
 
+## Estimated without running anything
+
+The user prefers this to be simulated offline (2026-12-23), so a step is worked out from recorded data wherever it can be.
+
+From plan 0007's draw distance batch on the PC (performance preset, Aerial Garden): about 1020 fewer draws cut 35.6 M instructions a frame, some
+35 k a draw, and 5.1 ms, some 5 us a draw. About 917 sun shadow draws at that price are 4.6 ms: 37 fps would become about 45 if they cost
+nothing, 41 if half of them went. The graphics chip's 21.6 ms (issue 0005, another configuration) caps it near 46. The base runs differ by
+11%, and the removed draws were scenery, not shadows, so this is a rough bound and not a result.
+
+Next offline: read `aerial-4` with a program that uses no graphics, list each shadow draw's model, shader and state, and count how many could share
+one draw. That number times the price above is the estimate for building it.
+
 ## Testing it lightly
 
 1. An upper bound first: leave one group's draws out in the replay of `aerial-4` (plan 0011) and read the instructions per frame and GPU time.
