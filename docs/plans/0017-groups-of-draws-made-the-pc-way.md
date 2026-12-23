@@ -64,6 +64,29 @@ So a first piece is the six shaders: about 1340 draws, near 19 M instructions a 
 shader translator to read the table through a draw index, and the renderer to upload the buffers of a whole run at once. Not checked: whether a
 run's buffers are all in place when its first draw is read, and what the extra lookup costs the graphics chip.
 
+## Design of the first piece (from the fork's code, 2026-12-23; not built)
+
+Today each draw gets its own buffer descriptors, and every shader adds a small offset per buffer to its addresses: one byte each, packed into the
+draw's shader data by `RebindBuffers` (descriptors.cpp) and unpacked by `EmitMemoryOffsets` (spirvEmitterMemoryHelpers.cpp).
+
+1. A second variant of the chosen vertex shaders loads that offset as a whole 32-bit word, from a table indexed by the draw's number. Its shader
+   data and flattened table come from the same index. A run then keeps one set of descriptors, each covering all of the run's addresses in one buffer.
+2. A run is recorded as one multi-draw, so draws with another model but the same buffers can join too.
+3. A draw joins when program, state, textures and host buffers equal the previous draw's and only the offsets differ. Anything else ends the run
+   and goes the way it goes today.
+4. Finding each buffer and uploading what the processor changed stays per draw and in order, as `DRAW-RESOLVE.md` requires.
+
+What a joined draw saves is a range, not the 14 k above. By plan 0011's table a solid-object draw costs 40.1 k, of which finding buffers
+(`RebindBuffers`, `FindBuffers`, vertex and index) is 14.4 k and mostly stays; a shadow draw costs 15.2 k and the same part is 5.2 k. New work for the offsets
+comes on top. The replay decides.
+
+Risks: a wide descriptor no longer stops a read past the end of a small buffer, so the variant needs its own check or a proof that the shader stays
+inside; an upload between two draws of a run must not change what the first one reads; the pixel shader has no draw number and must have equal data
+in the whole run, which holds for the groups counted above.
+
+Order of work: the variant and its test in the shader tests; joining behind a development switch; the replay's picture and instruction count with
+and without it; then the switch goes, or the change does.
+
 ## Testing it lightly
 
 1. An upper bound first: leave one group's draws out in the replay of `aerial-4` (plan 0011) and read the instructions per frame and GPU time.
