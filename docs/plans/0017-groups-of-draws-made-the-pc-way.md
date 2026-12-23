@@ -1,14 +1,15 @@
 ---
 id: 17
 title: Whole groups of draws made the PC way instead of translated one by one
-status: planned
+status: in-progress
 created: 2026-12-23
 ---
 
 # Whole groups of draws made the PC way instead of translated one by one
 
 The user asked on 2026-12-23 (Fedora) whether rewriting the game for PC would help, and is open to the work and its tokens. The limit they set:
-this PC and the Ally are weak for heavy testing, so the plan has to need little of it. Not started.
+this PC and the Ally are weak for heavy testing, so the plan has to need little of it. On 2026-12-23 the user left the decision to the agent, which goes ahead with the first piece below: static
+work first, then the replay when the PC has the memory free.
 
 ## Idea
 
