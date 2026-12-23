@@ -91,3 +91,10 @@ and code reading; the game is run once to confirm a finished change, not per ste
 runs end that way (`game exit -9` in `measure.py` tables: `ally-built`, `ally-built-2`,
 `tiler-review`). The run's numbers are still valid (they are read before the stop); the cause of the
 slow exit is not traced yet.
+
+## Agents keep the game running all day (2026-12-23, Fedora)
+
+The user reports that whenever game runs are allowed, agents keep starting the game around the clock, whatever the plan said. The instructions
+already ask for static work first and a single run to prove a finished change, and the user stopped the runs on 2026-12-08. A written rule has
+not been enough, and nothing in the tools counts or refuses a start. Agent starts go through `astrobot_probe/game.py`, so a limit belongs there: no start
+without a number of runs the user granted, each start using one up. Proposed to the user, not built.
