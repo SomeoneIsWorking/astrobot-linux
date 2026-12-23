@@ -25,8 +25,28 @@ From plan 0007's draw distance batch on the PC (performance preset, Aerial Garde
 nothing, 41 if half of them went. The graphics chip's 21.6 ms (issue 0005, another configuration) caps it near 46. The base runs differ by
 11%, and the removed draws were scenery, not shadows, so this is a rough bound and not a result.
 
-Next offline: read `aerial-4` with a program that uses no graphics, list each shadow draw's model, shader and state, and count how many could share
-one draw. That number times the price above is the estimate for building it.
+## Counted offline (2026-12-23)
+
+`tools/draw_groups.py aerial-4` reads the capture's own commands, with no game and no graphics device, in about 90 s. Mean of three frames; the
+capture was made without the performance preset. The totals agree with issue 0005 (about 5000 draws, 15 million primitives).
+
+| Pass | Draws | Runs with one shader and state, order kept | Different states, any order | Different models |
+|---|---|---|---|---|
+| Solid objects | 2394 | 274 | 145 | 942 |
+| Sun shadows | 1588 | 411 | 180 | 791 |
+| Depth first | 410 | 28 | 12 | 145 |
+| Everything | 5009 | 1171 | 715 | 2320 |
+
+Registers that only carry a draw's own data (user data) are left out of the comparison. Textures and buffers named in that data are not compared, so
+draws in one run may still use different ones. The counts are the most that could be joined, not what is easy to join.
+
+What it is worth is less than the price above says. The renderer already continues 76% of draws from the one before (plan 0011, `DrawRun`), which is
+the same runs counted here. What is left for such a draw is finding and uploading its own data, about 14 k instructions of the 35 k. Joining saves
+that only if the shader fetches each draw's data itself, instead of the processor resolving it first. At 14 k a draw: shadows 1177 to 1408
+fewer draws, 16 to 20 M instructions a frame; everything 3838 fewer, 54 M. A frame took 143 to 145 M without the preset (issue 0005), so at
+most about 13% for the shadows and 38% for everything.
+
+Next, still offline: how the shaders of the largest runs reach their per-draw data, which decides whether they can fetch it themselves.
 
 ## Testing it lightly
 

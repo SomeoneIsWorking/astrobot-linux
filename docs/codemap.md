@@ -33,6 +33,7 @@
 - `tools/measure.py`: arms of a change measured in the game on `ssh ally` (default) or this PC; one table of fps and CP instructions per present with spread.
 - `tools/gpu_time.py`: GPU ms per pass class and per pipeline of a measure batch taken with `--gpu-time`.
 - `tools/cp_replay.py`: captures the game's command-processor input (fork `KYTY_CP_CAPTURE`) into `env-assets/cp-captures/`, replays it through `kyty_cp_replay` and compares the per-frame CP cost (plan 0011).
+- `tools/draw_groups.py`: counts from a capture alone, without the game or a graphics device, how many draws share shaders and state (plan 0017).
 - `tools/kyty_build.py`: builds `kyty_gpu.so` (or other targets) from the KytyPS5 fork or a worktree of it with Clang, one build at a time under `build/.build.lock`.
 - `tools/dxc.py`: the DXC release the fork's FidelityFX SDK pins (`dxc.json`), installed under `~/dev` from its checked archive for `kyty_build.py`.
 - `docs/probes.md`: how it all works.
