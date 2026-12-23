@@ -1,7 +1,7 @@
 ---
 id: 0010
 title: Tooling and workflow defects found during the optimization passes
-status: fixed
+status: open
 created: 2026-12-05
 ---
 
