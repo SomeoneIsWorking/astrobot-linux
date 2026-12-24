@@ -7,6 +7,8 @@ created: 2026-12-24
 
 Raised by the user on 2026-12-24 (Fedora), as a maybe: this version seems faster than AstroHybrid, so it could be listed on the launchers too.
 
+On hold since 2026-12-24 (the user, Fedora): the PC is too busy with other projects. It starts with step 1 below once the PC has room.
+
 ## What the records show about speed (Aerial Garden, PC, 1920x1080)
 
 - The installed AstroHybrid for Linux ran at 11 fps because its Linux start never applied the project's own release preset. With the preset the
