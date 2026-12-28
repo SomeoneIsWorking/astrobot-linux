@@ -44,3 +44,24 @@ Landed in the pin (fork 8b3d8b7a, 2026-12-06). The PC run of 2026-12-06 19:30 (o
 hero_ape_escape`, four minutes, no input) did not reproduce the fatal; the player's report reads it
 as random on loads (issue 0009). Closes when the player's game passes respawns and level ends
 without it.
+
+## Again with the fix in (2026-12-28, Fedora PC)
+
+Reported by the user: two more crashes. Both are this fatal, now `graphicsRun.cpp:2836`, on renderer 48d6ec71, which
+contains the fix above (3ebfee42 in the current history). Keeping the bases across resets is therefore not enough.
+
+| Play log | Level | Last lines before the fatal |
+| --- | --- | --- |
+| `20261228-120137` | `path_maker_mana_tree` | `PLAY: [3:09] StartLevel mana_tree` |
+| `20261228-160958` | `hero_ape_escape` | `PLAY: [2:26] StartLevel hero_ape_escape` |
+
+- Both stop as the level becomes visible. Neither log shows an indirect draw earlier in the run (no `NativeIndexClamp`
+  or `DrawIndirect cpu` line), so the fatal is probably at the first indirect draws of the process.
+- `20261228-120508` started `mana_tree` on the same renderer without the fatal and drew about 8,000 native indexed
+  indirect draws a second from there, so it is intermittent.
+- After the fix only a SET_BASE packet writes the base (the other writes copy it between front states). At the fatal
+  either no draw SET_BASE had been parsed yet, or the last one carried a null address. The logs cannot tell which.
+
+Next: the fatal reports whether a draw SET_BASE was ever parsed, its address and submission, and the draw's submission,
+queue, front mode (real parse or prefetch) and packet; and the game's callers of `sceAgcDcbSetBaseIndirectArgs`
+(NID `RmaJwLtc8rY`) are read in the decomp for when it sets the base.
