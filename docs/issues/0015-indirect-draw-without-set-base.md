@@ -65,3 +65,6 @@ contains the fix above (3ebfee42 in the current history). Keeping the bases acro
 Next: the fatal reports whether a draw SET_BASE was ever parsed, its address and submission, and the draw's submission,
 queue, front mode (real parse or prefetch) and packet; and the game's callers of `sceAgcDcbSetBaseIndirectArgs`
 (NID `RmaJwLtc8rY`) are read in the decomp for when it sets the base.
+
+On hold since 2026-12-28 (the user, Fedora): no token budget for the full trace now. The cheap first step when it resumes is
+the extra report in the fatal alone, so that the next crash in normal play says which case it is.
