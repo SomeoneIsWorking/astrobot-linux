@@ -48,3 +48,7 @@ also checked on the PC with `tools/measure.py --on pc` on a quiet machine.
 > also acceptable but it doesn't hurt to keep optimizing
 
 (the user, 2026-12-05, Fedora)
+
+Direction (the user, 2026-12-28, Fedora, after the renderer stops of issue 0015): more of the game should be ported.
+Which parts, and in what order, was not said. The nearest work under way is plan 0017 (groups of draws made the PC
+way, sun shadows first); the port as a whole is plan 0003. Further parts get plans of their own as they are chosen.
