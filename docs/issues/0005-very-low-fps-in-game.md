@@ -543,3 +543,24 @@ Continued: the in-level census puts about 92 % of draws in clean speculable unit
 the only lever left on the CP bound. Checkpoint: stage 1's adoption rate decides stages 2-3; under
 about 0.3 the work stops there (stage 2 would gain little, about 38 fps at best), with stage 0's
 refactors kept.
+
+## Two and a half hours of play (2026-12-29, Fedora PC streamed to the Ally, `env-assets/play-logs/20261229-184429`)
+
+Performance preset, all four native pieces, poses not shared. `[fps]` lines, one a second:
+
+| Level | minutes | median fps | seconds below 30 | draws per frame (mean) |
+|---|---|---|---|---|
+| `casino` | 41 | 59 | 1 | 1,611 |
+| `gulliver` | 19 | 54 | 5 | 1,754 |
+| `dirty_bath` (`sponge_dirty_bath`) | 24 | 36 | 342 | 2,701 |
+| `hourglass` | 56 | 58 | 28 | 912 |
+
+- The frame rate follows the number of draws alike in every level: 40 to 50 fps at about 2,350 in `casino` and `gulliver`, 25
+  to 30 at 3,790 and below 25 at 4,850 in `dirty_bath`. That is about 9.5 us a draw, so 60 fps needs about 1,700.
+- `dirty_bath` is the only level where prepared draws are refused as `certunclean` (250 a frame). It costs little: the time per
+  draw there is that of the other levels.
+- The write-tracking handler takes 13 to 20 ms a frame over all threads in `casino` and 50 to 60 ms in `hourglass`, at the same
+  88 faults a frame: 200 us a fault against 600. `hourglass` still runs at 58 fps, so it costs processor time and not speed
+  there. Cause open.
+
+Next: the display lists of `dirty_bath` recorded and weighed (plan 0003).

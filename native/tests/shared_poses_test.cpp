@@ -97,8 +97,9 @@ List makeList(World &world, std::mt19937_64 &random, const std::vector<bool> &ne
     item.listener_value = static_cast<std::uint64_t>(i);
     item.data_offset = static_cast<std::int32_t>(list.items.size());
     list.items.push_back(item);
-    list.sources.push_back(
-        {.request = &request, .share = near[static_cast<std::size_t>(i)] ? 0.5F : 0.05F});
+    list.sources.push_back({.request = &request,
+                            .share = near[static_cast<std::size_t>(i)] ? 0.5F : 0.05F,
+                            .bounds = {}});
   }
   return list;
 }

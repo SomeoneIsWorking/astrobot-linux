@@ -24,7 +24,8 @@ struct Pose {
 // Where an item came from.
 struct PoseSource {
   const DrawRequest *request;
-  float share; // the model's height over the view's
+  float share;   // the model's height over the view's
+  Bounds bounds; // of the copy, in the world
 };
 
 // Gives the small skinned models of a list a few poses in common, so that the walk can draw many of

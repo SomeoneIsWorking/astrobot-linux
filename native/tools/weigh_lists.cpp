@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -98,6 +99,16 @@ struct RecordedList {
                : Pass::Forward;
   }
 };
+
+// Whether the walk draws an item with the one before it, but for its limit of instances.
+bool joins(const RecordedItem &previous, const RecordedItem &item) {
+  return item.material_merges == 1 && item.mesh_merges != 0 && previous.mesh == item.mesh &&
+         previous.material_key == item.material_key && previous.pass == item.pass &&
+         previous.hook_flag == item.hook_flag &&
+         (item.bones == 0 || (previous.bones == item.bones && item.bone_values[0] != 0 &&
+                              std::ranges::equal(previous.bone_values, item.bone_values) &&
+                              previous.bone_flag == item.bone_flag));
+}
 
 struct Palette {
   std::uint64_t model;
@@ -308,8 +319,9 @@ private:
       item.data_offset = static_cast<std::int32_t>(m_items.size());
       m_items.push_back(item);
       const auto found = known.find({from.model, from.instance});
-      m_sources.push_back(
-          {.request = found != known.end() ? found->second : &m_no_request, .share = from.share});
+      m_sources.push_back({.request = found != known.end() ? found->second : &m_no_request,
+                           .share = from.share,
+                           .bounds = {}});
     }
   }
 
@@ -427,7 +439,117 @@ void printPoses(const Recording &recording,
   }
 }
 
-int run(const char *path, Limits limits, bool poses, bool buckets) {
+// The models whose parts make the draws of each pass, as the game's lists have them.
+void printModels(const Recording &recording, double frames) {
+  constexpr std::size_t kShown = 20;
+  std::map<Pass, std::map<std::string, std::size_t>> draws;
+  for (const auto &list : recording.lists) {
+    const RecordedItem *previous = nullptr;
+    for (const auto &item : list.items) {
+      if (previous == nullptr || !joins(*previous, item)) {
+        const auto name = recording.names.find(item.model);
+        ++draws[list.pass()][name != recording.names.end() ? name->second : "?"];
+      }
+      previous = &item;
+    }
+  }
+  for (const auto &[pass, models] : draws) {
+    std::vector<std::pair<std::string, std::size_t>> sorted(models.begin(), models.end());
+    std::ranges::sort(sorted, std::greater<>(), &std::pair<std::string, std::size_t>::second);
+    std::printf("\ndraws per frame by model, %s\n", kPrices[static_cast<std::size_t>(pass)].pass);
+    for (const auto &[name, count] : std::span(sorted).first(std::min(kShown, sorted.size()))) {
+      std::printf("%8.0f  %s\n", static_cast<double>(count) / frames, name.c_str());
+    }
+  }
+}
+
+struct ScreenPoint { // from the picture's top left, 0 to 1
+  float x;
+  float y;
+};
+
+struct Projected {
+  ScreenPoint center;
+  float radius; // of the box's largest side, in picture heights
+  float depth;
+};
+
+std::optional<Projected> project(const ListHeader &header, const RecordedItem &item) {
+  const auto transform = [](const float (&point)[4], const Matrix &matrix, float (&result)[4]) {
+    for (std::size_t column = 0; column < 4; ++column) {
+      result[column] = 0;
+      for (std::size_t row = 0; row < 4; ++row) {
+        result[column] += point[row] * matrix.rows[row][column];
+      }
+    }
+  };
+  const float world[4]{item.center[0], item.center[1], item.center[2], 1};
+  float view[4];
+  float clip[4];
+  transform(world, header.view, view);
+  transform(view, header.projection, clip);
+  if (!(clip[3] > 0)) {
+    return std::nullopt;
+  }
+  const float side = std::ranges::max(item.half_size);
+  return Projected{.center = {.x = (1 + clip[0] / clip[3]) / 2, .y = (1 - clip[1] / clip[3]) / 2},
+                   .radius = std::fabs(side * header.projection.rows[1][1] / clip[3]) / 2,
+                   .depth = clip[3]};
+}
+
+// The models whose boxes cover a point of the picture, the nearest to the camera first.
+void printAt(const Recording &recording, ScreenPoint point) {
+  constexpr float kAspect = 16.0F / 9.0F;
+  struct Hit {
+    Projected at;
+    std::string name;
+    std::string bucket;
+    bool skinned;
+  };
+  std::vector<Hit> hits;
+  std::set<std::pair<std::uint64_t, std::string>> known;
+  for (const auto &list : recording.lists) {
+    if (list.header.orthographic != 0 || list.frame != recording.lists.front().frame) {
+      continue;
+    }
+    const auto bucket = bucketName(list.header.bucket);
+    for (const auto &item : list.items) {
+      const auto at = project(list.header, item);
+      if (!at ||
+          std::hypot((at->center.x - point.x) * kAspect, at->center.y - point.y) > at->radius) {
+        continue;
+      }
+      if (known.emplace(item.instance, bucket).second) {
+        const auto name = recording.names.find(item.model);
+        hits.push_back({.at = *at,
+                        .name = name != recording.names.end() ? name->second : "?",
+                        .bucket = bucket,
+                        .skinned = item.bones != 0});
+      }
+    }
+  }
+  std::ranges::sort(hits, {}, [](const Hit &hit) {
+    return hit.at.depth;
+  });
+  std::printf("\nmodels at %.3f %.3f of the picture\n%9s %7s %7s %7s  %-24s %s\n",
+              static_cast<double>(point.x), static_cast<double>(point.y), "distance", "x", "y",
+              "radius", "bucket", "model");
+  for (const auto &hit : hits) {
+    std::printf("%9.2f %7.3f %7.3f %7.3f  %-24s %s%s\n", static_cast<double>(hit.at.depth),
+                static_cast<double>(hit.at.center.x), static_cast<double>(hit.at.center.y),
+                static_cast<double>(hit.at.radius), hit.bucket.c_str(), hit.name.c_str(),
+                hit.skinned ? " (skinned)" : "");
+  }
+}
+
+struct Report {
+  bool poses = false;
+  bool buckets = false;
+  bool models = false;
+  std::optional<ScreenPoint> at;
+};
+
+int run(const char *path, Limits limits, const Report &report) {
   const Recording recording(path);
   std::set<std::uint32_t> frames;
   std::map<std::pair<Pass, std::string>, Weight> weights;
@@ -462,13 +584,19 @@ int run(const char *path, Limits limits, bool poses, bool buckets) {
     }
     print(price.pass, total, price.instructions);
     for (const auto &[key, weight] : weights) {
-      if (buckets && key.first == pass && weight.items != 0) {
+      if (report.buckets && key.first == pass && weight.items != 0) {
         print("  " + key.second, weight, price.instructions);
       }
     }
   }
-  if (poses) {
+  if (report.models) {
+    printModels(recording, count);
+  }
+  if (report.poses) {
     printPoses(recording, lent);
+  }
+  if (report.at) {
+    printAt(recording, *report.at);
   }
   return 0;
 }
@@ -477,18 +605,20 @@ int run(const char *path, Limits limits, bool poses, bool buckets) {
 
 int main(int argc, char **argv) {
   constexpr const char *kUsage =
-      "usage: weigh_lists RECORDING [--poses] [--buckets] [--screen-share S] [--map-share S]\n\n"
+      "usage: weigh_lists RECORDING [--buckets] [--models] [--poses] [--at X Y]\n"
+      "                   [--screen-share S] [--map-share S]\n\n"
       "Counts and prices the draws of a display list recording (`ctl record_lists`) as the native\n"
       "pieces make them, each item in its own pose and with shared poses.\n\n"
-      "  --poses           which models take another's pose, and how far it is from their own\n"
       "  --buckets         a line for each bucket of a pass\n"
+      "  --models          the models that make the most draws of each pass\n"
+      "  --at X Y          the models at a point of the picture, 0 to 1 from its top left\n"
+      "  --poses           which models take another's pose, and how far it is from their own\n"
       "  --screen-share S  models below this share of the view's height share poses\n"
       "  --map-share S     the same in a shadow map\n";
   try {
     const char *path = nullptr;
     Limits limits;
-    bool poses = false;
-    bool buckets = false;
+    Report report;
     for (int i = 1; i < argc; ++i) {
       const std::string_view argument = argv[i];
       if (argument == "--help") {
@@ -496,9 +626,14 @@ int main(int argc, char **argv) {
         return 0;
       }
       if (argument == "--poses") {
-        poses = true;
+        report.poses = true;
       } else if (argument == "--buckets") {
-        buckets = true;
+        report.buckets = true;
+      } else if (argument == "--models") {
+        report.models = true;
+      } else if (argument == "--at" && i + 2 < argc) {
+        const float x = std::stof(argv[++i]);
+        report.at = ScreenPoint{.x = x, .y = std::stof(argv[++i])};
       } else if (argument == "--screen-share" && i + 1 < argc) {
         limits.screen = std::stof(argv[++i]);
       } else if (argument == "--map-share" && i + 1 < argc) {
@@ -514,7 +649,7 @@ int main(int argc, char **argv) {
       std::fputs(kUsage, stderr);
       return 2;
     }
-    return run(path, limits, poses, buckets);
+    return run(path, limits, report);
   } catch (const std::exception &error) {
     std::fprintf(stderr, "weigh_lists: %s\n", error.what());
     return 1;

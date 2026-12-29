@@ -43,7 +43,7 @@ std::uint64_t address(const void *object) noexcept {
 
 recording::RecordedItem recorded(const DisplayListItem &item, const PoseSource &source) {
   auto *const material = item.material->material;
-  const auto &bounds = source.request->bounds;
+  const auto &bounds = source.bounds;
   recording::RecordedItem result{};
   result.mesh = address(item.mesh);
   result.bones = address(item.bones);

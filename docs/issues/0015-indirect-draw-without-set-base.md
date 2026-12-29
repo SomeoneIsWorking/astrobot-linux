@@ -113,3 +113,10 @@ Leaving the list out is what the game's other culled path does with one.
 
 Not seen: the casino level's switch between its parts, 4 to 9 minutes in, where the four crashes were; the run only started
 the level. Closes when the casino level has been played through.
+
+## Played (2026-12-29, Fedora PC streamed to the Ally, `env-assets/play-logs/20261229-184429`)
+
+The user's son played two and a half hours without a crash, 41 minutes of it in `casino`, past the 6 to 11 minutes where the
+game had stopped. The walk left out ten lists of 11 to 160 items there, all called from guest 0x7094b5a; each would have been
+this fatal. The log shows a normal return to the world map, not whether the level was finished. Closes when the player says it
+was.

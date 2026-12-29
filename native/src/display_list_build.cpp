@@ -562,7 +562,7 @@ private:
       candidate.copy_flag = request.copy_flags[place.copy];
     }
     m_listener_values[slot] = request.listener_value;
-    m_sources.push_back({.request = &request, .share = place.share});
+    m_sources.push_back({.request = &request, .share = place.share, .bounds = place.bounds});
     if (subject.copy_count != 0 && request.copy_data != nullptr) {
       m_storage.data[slot] = request.copy_data + place.copy;
     }
