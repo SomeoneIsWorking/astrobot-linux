@@ -17,7 +17,6 @@ using guest::callSlot;
 using guest::field;
 using recording::Chunk;
 
-constexpr std::size_t kModelName = 0x10;
 struct BoneBinding {
   static constexpr std::size_t first = 0x8, count = 0xa;
 };
@@ -142,7 +141,7 @@ void ListRecorder::add(const List &list) {
       std::vector<std::byte> name;
       append(name, recording::NameHeader{.model = address(request->model)});
       std::byte text[0x80]{};
-      if (readOwn(field<std::uint64_t>(request->model, kModelName), text)) {
+      if (readOwn(field<std::uint64_t>(request->model, Pose::kModelName), text)) {
         auto *const end = std::ranges::find(text, std::byte{0});
         name.insert(name.end(), std::begin(text), end);
       }

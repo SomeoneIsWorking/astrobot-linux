@@ -100,7 +100,11 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
-  // A file `lighter` in the folder names the choices to use instead of the installed ones. Called
+  // Other choices than the installed ones; {} builds the lists of the game. Called before any
+  // build.
+  static void choose(const ListChoices &choices) noexcept;
+
+  // A file `lighter` in the folder names the choices to use instead of these. Called
   // once, before the game runs.
   static void controlledBy(std::filesystem::path folder);
 
@@ -113,6 +117,7 @@ public:
 private:
   [[nodiscard]] static ListChoices choices();
 
+  static inline ListChoices s_choices = kInstalledChoices;
   static inline std::filesystem::path s_control;
   static inline MainView s_main_view;
 };

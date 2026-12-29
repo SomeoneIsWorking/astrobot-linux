@@ -15,6 +15,7 @@ struct Pose {
   std::uint64_t previous_bones = 0;
   std::uint8_t own_bones = 0; // whether the instance animates them itself
 
+  static constexpr std::size_t kModelName = 0x10;     // a pointer to its text
   static constexpr std::size_t kInstanceBones = 0x40; // four pointers of an instance
 
   [[nodiscard]] static Pose of(const DrawRequest &request) noexcept;
@@ -50,11 +51,13 @@ public:
 private:
   struct Model {
     const void *model;
-    const DrawRequest *leaders[kPoses];
+    const DrawRequest *leaders[kPoses]; // null for a model that keeps its poses
   };
 
+  // Characters whose moves the player has to read keep their own.
+  [[nodiscard]] static bool mayShare(void *model) noexcept;
   [[nodiscard]] static std::size_t poseIndex(const DrawRequest &request) noexcept;
-  [[nodiscard]] const Model &leaders(const void *model);
+  [[nodiscard]] const Model &leaders(void *model);
   void applyToRun(std::span<DisplayListItem> run, std::span<const PoseSource> sources,
                   bool reorders);
 

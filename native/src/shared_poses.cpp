@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <string_view>
 
 namespace astrobot {
 namespace {
@@ -48,18 +49,30 @@ std::uint64_t Pose::ofModel(void *model) noexcept {
   return field<std::uint64_t>(model, kModelBones);
 }
 
+bool SharedPoses::mayShare(void *model) noexcept {
+  const auto *const text = field<const char *>(model, Pose::kModelName);
+  if (text == nullptr) {
+    return true;
+  }
+  const std::string_view name(text);
+  return !name.starts_with("enemy") && !name.starts_with("bot");
+}
+
 std::size_t SharedPoses::poseIndex(const DrawRequest &request) noexcept {
   constexpr std::uint64_t kGolden = 0x9e3779b97f4a7c15;
   constexpr unsigned kTopBits = 32;
   return (reinterpret_cast<std::uintptr_t>(request.instance) * kGolden >> kTopBits) % kPoses;
 }
 
-const SharedPoses::Model &SharedPoses::leaders(const void *model) {
+const SharedPoses::Model &SharedPoses::leaders(void *model) {
   if (const auto known = std::ranges::find(m_models, model, &Model::model);
       known != m_models.end()) {
     return *known;
   }
   auto &result = m_models.emplace_back(Model{.model = model, .leaders = {}});
+  if (!mayShare(model)) {
+    return result;
+  }
   for (const auto *const request : m_requests) {
     if (request->model != model || request->instance == nullptr) {
       continue;
@@ -98,11 +111,14 @@ void SharedPoses::applyToRun(std::span<DisplayListItem> run, std::span<const Pos
     const auto *const request = source.request;
     auto group = kPoses;
     if (request->model != nullptr && request->instance != nullptr && source.share < m_below) {
-      group = poseIndex(*request);
-      const auto pose = Pose::of(*leaders(request->model).leaders[group]);
-      item.bone_values[0] = pose.bones;
-      item.bone_values[1] = pose.previous_bones;
-      item.bone_flag = pose.own_bones;
+      const auto index = poseIndex(*request);
+      if (const auto *const leader = leaders(request->model).leaders[index]; leader != nullptr) {
+        group = index;
+        const auto pose = Pose::of(*leader);
+        item.bone_values[0] = pose.bones;
+        item.bone_values[1] = pose.previous_bones;
+        item.bone_flag = pose.own_bones;
+      }
     }
     m_groups[group].push_back(item);
   }

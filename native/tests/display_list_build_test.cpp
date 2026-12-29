@@ -775,6 +775,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   try {
+    DisplayListBuild::choose({}); // the lists of the game
     return test(argv[1]);
   } catch (const std::exception &error) {
     std::fprintf(stderr, "%s\n", error.what());

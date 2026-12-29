@@ -57,6 +57,7 @@ struct World {
     for (auto &mesh : meshes) {
       mesh.vtable = &vtable;
     }
+    field<const char *>(models[0], Pose::kModelName) = "enemy_basic";
     for (int i = 0; i < kRequests; ++i) {
       const auto number = static_cast<std::uint64_t>(i) + 1;
       field<std::uint64_t>(&instances[i], random() % 2 == 0 ? 0x40 : 0x50) = number << 8U;
@@ -125,7 +126,8 @@ bool check(std::uint64_t seed, Totals &totals) {
     for (std::size_t i = 0; i < list.items.size(); ++i) {
       const auto &item = list.items[i];
       const auto from = static_cast<std::size_t>(item.data_offset);
-      const bool keeps = list.sources[from].share > 0.1F;
+      const auto &source = list.sources[from];
+      const bool keeps = source.share > 0.1F || source.request->model == world->models[0];
       const auto [known, added] = poses.try_emplace(item.listener_value, item.bone_values[0]);
       if (found[from] || item.mesh != before[i].mesh ||
           item.listener_value != before[from].listener_value || (pass == 2 && from != i) ||
@@ -160,5 +162,5 @@ int main(int argc, char ** /*argv*/) {
   }
   std::printf("%lu frames: %zu skinned items in %zu draws, the same pose in every pass\n", kSeeds,
               totals.items, totals.draws);
-  return totals.draws * 3 < totals.items ? 0 : 1;
+  return totals.draws * 2 < totals.items ? 0 : 1;
 }

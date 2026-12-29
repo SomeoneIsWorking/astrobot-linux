@@ -807,13 +807,17 @@ void DisplayListBuild::controlledBy(std::filesystem::path folder) {
   s_control = std::move(folder);
 }
 
+void DisplayListBuild::choose(const ListChoices &choices) noexcept {
+  s_choices = choices;
+}
+
 ListChoices DisplayListBuild::choices() {
   if (s_control.empty()) {
-    return kInstalledChoices;
+    return s_choices;
   }
   std::ifstream file(s_control / "lighter");
   if (!file) {
-    return kInstalledChoices;
+    return s_choices;
   }
   ListChoices result;
   for (std::string name; file >> name;) {

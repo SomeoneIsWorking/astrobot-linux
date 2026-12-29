@@ -250,7 +250,8 @@ struct Lent { // an item drawn in another's pose
 
 class Weigher {
 public:
-  explicit Weigher(const Changes &changes) : m_changes(changes) {
+  Weigher(const Changes &changes, const std::map<std::uint64_t, std::string> &names)
+      : m_changes(changes), m_names(names) {
     m_mesh_slots[MeshSlot::merges / 8] = slot(merges);
     m_mesh_slots[MeshSlot::index_count / 8] = slot(indices);
     m_mesh_slots[MeshSlot::base_vertex / 8] = slot(none);
@@ -320,6 +321,9 @@ private:
       request.model = m_memory.object(record.model, kObject);
       request.instance = m_memory.object(record.instance, kObject);
       field<std::uint64_t>(request.model, kModelBones) = record.model_bones;
+      const auto name = m_names.find(record.model);
+      field<const char *>(request.model, Pose::kModelName) =
+          name != m_names.end() ? name->second.c_str() : nullptr;
       std::memcpy(&field<std::byte>(request.instance, Pose::kInstanceBones), record.instance_bones,
                   sizeof(record.instance_bones));
       if (Pose::ofModel(request.model) != record.model_bones) {
@@ -382,6 +386,7 @@ private:
   static constexpr std::size_t kObject = 0x240;
   static constexpr std::size_t kModelBones = 0x198;
   const Changes m_changes;
+  const std::map<std::uint64_t, std::string> &m_names;
   MainView m_main_view;
   void *m_mesh_slots[0x40]{};
   void *m_material_slots[0x40]{};
@@ -587,7 +592,7 @@ int run(const char *path, const Changes &changes, const Report &report) {
   std::set<std::uint32_t> frames;
   std::map<std::pair<Pass, std::string>, Weight> weights;
   std::map<std::uint32_t, std::vector<Lent>> lent;
-  Weigher weigher(changes);
+  Weigher weigher(changes, recording.names);
   for (const auto &list : recording.lists) {
     weigher.see(list.header);
   }
