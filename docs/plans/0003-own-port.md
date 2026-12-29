@@ -109,7 +109,7 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
 1. The display list walk, `display_list_draw_items` and `display_list_draw_items_culled` (decomp
    `docs/notes/display-list-walk.md`): it draws nearly every mesh list, its whole behaviour is calls through known slots, and
    the culled one hands the null argument address of issue 0015 to the renderer.
-2. The list's arrays, guest 0x709d7a0: it fills every per-item array of a list, groups the items as the walk does and is
+2. The list's arrays, `display_list_fill_arrays` (decomp `docs/notes/display-list-arrays.md`): it fills every per-item array of a list, groups the items as the walk does and is
    the only writer of the culling arguments, so it decides which lists the culled walk may draw.
 3. The display list build, where instances and parts are culled; it would take over the machine-code patches for grass
    density, flowers and view culling.

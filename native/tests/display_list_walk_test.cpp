@@ -6,6 +6,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "original_code.h"
+#include "recorder.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -25,7 +26,14 @@ using astrobot::MaterialReference;
 using astrobot::WalkStatistics;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
+using astrobot::test::code;
+using astrobot::test::Event;
+using astrobot::test::Object;
 using astrobot::test::OriginalCode;
+using astrobot::test::Recorder;
+using astrobot::test::slot;
+using astrobot::test::value;
+using astrobot::test::Vtable;
 
 // Import stubs both walks reach only in the original, and its stack guard pointer.
 constexpr std::uint64_t kTimeCounterStub = 0x74bc0f0;
@@ -40,18 +48,6 @@ constexpr int kBuffers = 24;
 // The words below the thread pointer: the walk clears one of the game's thread-local variables
 // there.
 alignas(64) thread_local std::uint64_t thread_words[8] = {1, 1, 1, 1, 1, 1, 1, 1};
-
-using Event = std::vector<std::uint64_t>;
-
-struct Object {
-  void *vtable;
-  std::uint64_t id;
-  std::byte fields[0x70];
-};
-
-struct Vtable {
-  void *slots[0x40];
-};
 
 struct Buffer {
   std::byte bytes[0x260];
@@ -99,45 +95,6 @@ struct Case {
   bool with_override;
   std::uint64_t values[3];
 };
-
-class Recorder {
-public:
-  static void begin(std::uint64_t seed) {
-    s_events.clear();
-    s_random = seed;
-  }
-  static std::vector<Event> take() {
-    return std::move(s_events);
-  }
-  static void note(std::initializer_list<std::uint64_t> event) {
-    s_events.emplace_back(event);
-  }
-  static void note(Event event) {
-    s_events.push_back(std::move(event));
-  }
-  static std::uint64_t chance(std::uint64_t one_in) {
-    return static_cast<std::uint64_t>(next() % one_in == 0);
-  }
-  static std::uint64_t below(std::uint64_t limit) {
-    return next() % limit;
-  }
-
-private:
-  static inline std::vector<Event> s_events;
-  static inline std::uint64_t s_random = 0;
-
-  // splitmix64
-  static std::uint64_t next() {
-    s_random += 0x9e3779b97f4a7c15;
-    auto mixed = (s_random ^ (s_random >> 30u)) * 0xbf58476d1ce4e5b9;
-    mixed = (mixed ^ (mixed >> 27u)) * 0x94d049bb133111eb;
-    return mixed ^ (mixed >> 31u);
-  }
-};
-
-std::uint64_t value(const void *object) {
-  return reinterpret_cast<std::uint64_t>(object);
-}
 
 enum Call : std::uint8_t {
   MaterialMerges = 1,
@@ -287,13 +244,6 @@ std::uint64_t timeCounter() {
 }
 std::uint64_t timeFrequency() {
   return 1000000;
-}
-
-template <typename Function> void *slot(Function *function) {
-  return reinterpret_cast<void *>(function);
-}
-template <typename Function> auto code(Function *function) {
-  return reinterpret_cast<void (*)()>(function);
 }
 
 struct Vtables {

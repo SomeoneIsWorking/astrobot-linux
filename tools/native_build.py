@@ -1,6 +1,6 @@
 """Builds the native pieces (`native/`) into build/native/astrobot_native.so with Clang.
 
-`--test` then runs display_list_walk_test: the game's own functions, mapped from the installed executable, against the
+`--test` then runs the tests of the pieces: the game's own functions, mapped from the installed executable, against the
 native ones on the same input.
 """
 
@@ -19,7 +19,7 @@ from astrobot_probe import config as game_config  # noqa: E402
 from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
 
 BUILD = LIBRARY.parent
-TEST = "display_list_walk_test"
+TESTS = ("display_list_arrays_test", "display_list_walk_test")
 
 
 def build(jobs: int) -> None:
@@ -37,7 +37,8 @@ def main() -> None:
     build(args.jobs)
     if args.test:
         config = game_config.load(None, None)
-        subprocess.run([str(BUILD / TEST), str(config.run_folder / config.variant)], check=True)
+        for test in TESTS:
+            subprocess.run([str(BUILD / test), str(config.run_folder / config.variant)], check=True)
 
 
 if __name__ == "__main__":

@@ -13,20 +13,12 @@ namespace {
 using guest::callSlot;
 using guest::field;
 
-constexpr std::int32_t kMaxInstances = 64;
 constexpr std::uint16_t kNoBuffer = 0xffff;
 constexpr std::uint16_t kNoStencil = 0xffff;
 constexpr std::uint32_t kArgumentStride = 32;
 constexpr std::uint32_t kRefusalReports = 16;
 
 // Slots of the game's vtables, in bytes.
-struct MaterialSlot {
-  static constexpr std::size_t bind = 0x10, item_data = 0x40, draw = 0x48, draw_indirect = 0x50,
-                               merges = 0xc0, stencil_key = 0x1e8;
-};
-struct MeshSlot {
-  static constexpr std::size_t merges = 0x10, buffers = 0x18, index_count = 0x30;
-};
 struct ListenerSlot {
   static constexpr std::size_t pass = 0x10, bound = 0x18, begin = 0x20, end = 0x28;
 };
@@ -37,10 +29,6 @@ constexpr std::size_t kBoneBind = 0x00;
 constexpr std::size_t kInstancesBind = 0x10;
 constexpr std::size_t kConstantsWrite = 0x28;
 constexpr std::size_t kPassOverride = 0x00;
-
-struct Material {
-  static constexpr std::size_t key = 0x4c, stencil = 0x5c;
-};
 
 // The graphics context's state object.
 struct State {
