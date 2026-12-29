@@ -149,6 +149,7 @@ def run_play(args) -> int:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
+    config = native_pieces.preload(config)
     game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log")

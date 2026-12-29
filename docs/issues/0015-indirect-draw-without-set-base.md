@@ -98,3 +98,18 @@ culling on. The renderer reports the case itself: the fatal names the SET_BASE h
 Investigation stopped 2026-12-29 by the user's decision to port the parts of the game that fail (plan 0003, "Native pieces").
 The check of the trace in the running game was never run, so the grass depth prepass remains the probable source, not a seen
 one. The native display list walk owns the null argument address; this issue closes when the casino level is played through.
+
+## Seen in the running game, and handled (2026-12-29, Fedora PC, hidden run)
+
+The native display list walk (plan 0003) reports a culled list without arguments and leaves it out. Starting
+`hero_ape_escape` and `path_maker_mana_tree` each gave exactly one report, at the level's start:
+
+    culled display list of 731 items without draw arguments left out, called from 0x7494b5a
+    culled display list of 2325 items without draw arguments left out, called from 0x7494b5a
+
+The caller is guest 0x7094b5a, `display_list_execute_culled`, the path of the grass depth prepass, so the trace above holds:
+the game draws one list as culled that was built without culling, and the game went on past the point where it used to stop.
+Leaving the list out is what the game's other culled path does with one.
+
+Not seen: the casino level's switch between its parts, 4 to 9 minutes in, where the four crashes were; the run only started
+the level. Closes when the casino level has been played through.

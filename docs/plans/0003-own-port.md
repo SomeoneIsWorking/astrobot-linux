@@ -109,10 +109,15 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
 1. The display list walk, `display_list_draw_items` and `display_list_draw_items_culled` (decomp
    `docs/notes/display-list-walk.md`): it draws nearly every mesh list, its whole behaviour is calls through known slots, and
    the culled one hands the null argument address of issue 0015 to the renderer.
-2. The culled grass path around it: the GPU culling pass, the grass depth prepass and the G-buffer grass.
+2. The list's arrays, guest 0x709d7a0: it fills every per-item array of a list, groups the items as the walk does and is
+   the only writer of the culling arguments, so it decides which lists the culled walk may draw.
 3. The display list build, where instances and parts are culled; it would take over the machine-code patches for grass
    density, flowers and view culling.
 
 How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
 body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
 ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs both on the same input.
+
+Piece 1 in the game (2026-12-29, hidden run, renderer `build/kyty`): both walks installed; `hero_ape_escape` drawn as before.
+In `hero_ape_escape` and `mana_tree` the culled walk left out one list each, at the level's start, which is the draw that
+stopped the game in issue 0015.

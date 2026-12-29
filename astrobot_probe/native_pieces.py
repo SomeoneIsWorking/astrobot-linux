@@ -1,4 +1,4 @@
-"""The library of native pieces (`native/`), preloaded into the games `serve` starts.
+"""The library of native pieces (`native/`), preloaded into the games `serve` and `play` start.
 
 It puts native code in place of functions of the game before the game's first instruction runs. ASTROBOT_NATIVE=0
 (`serve --env ASTROBOT_NATIVE 0`) leaves the game's own functions in place.
