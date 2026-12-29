@@ -33,7 +33,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/shared_poses.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/scene_depth.cpp src/shared_poses.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
 
@@ -49,7 +49,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk shared_poses)
+foreach(piece display_list_arrays display_list_build display_list_walk scene_depth shared_poses)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

@@ -351,12 +351,15 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   from, the models' names and the bone matrices. `ctl lighter NAME...` chooses what
   the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`), nothing without a name. Before it is called the lists
   are those of the player's game.
+  The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
+  `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.
   Recordings kept for later live in gitignored `env-assets/display-lists/`: `aerial-garden.lists` (the start of the path) and
-  `sponge-bath.lists` (the start of `sponge_dirty_bath`).
+  `sponge-bath.lists` (the start of `sponge_dirty_bath`), and `sponge-bath-depth.lists` with its `.depth` (the same spot).
 - `build/native/weigh_lists RECORDING` runs the recorded items through the shipping `SharedPoses`, `ListCuts` and
   `DisplayListArrays` and prints, for each pass, lists, items, the game's draws, those of the lighter lists, and the price in
   command processor time. `--only poses|prepass|shadows` weighs one change, `--models` names the models that make the
   draws, `--at X Y` the models at a point of the picture.
+  `--hidden` also leaves out the models behind others (`native/src/scene_depth.h`) and lists them.
   `--buckets` splits the passes, `--poses` lists the models that take another's pose and how far it is from their own,
   `--screen-share` and `--map-share` try other limits.
 - Prices: microseconds of the command processor for a pass's mean draw, from one run on the PC, and 0.6 of it for a draw that

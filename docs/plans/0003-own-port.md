@@ -159,6 +159,21 @@ That run also corrected the prices: a solid object's draw costs 12.8 us, a depth
 23 ms the solid objects are 17, so shadows and prepass are nearly used up. Next: models hidden behind others, which are drawn
 in full; the game's own occlusion switch is off and its culling happens after the draw is recorded.
 
+Hidden models (2026-12-30, `weigh_lists --hidden` on a recording with the scene's depth, start of the sponge bath, one spot):
+the lighter lists draw 1,161 solid objects' draws a frame, 702 without the models whose boxes lie wholly behind what was
+seen. By price that is 6.3 ms of the 23, the largest cut found so far. The depth has to be the one from before the water is
+drawn (`KYTY_SCENE_DEPTH` in the renderer): Astro swims below the surface and is missing from the depth at the end of the
+frame. The recorded depth fits the recorded models: of 1,117 small ones, 0.1% have the seen surface behind their box, 9.5%
+with the picture shifted by 60 pixels.
+
+The count uses the depth of the same view. In the game it is the depth of a frame before, so to build:
+
+1. the renderer writes the solid objects' depth every frame, reduced to the farthest value of each cell, where the native
+   library can read it, with nothing waiting for it;
+2. the library moves that depth into the new view and treats what it does not cover as open, so a model that comes into
+   view is drawn; the recording is weighed again with an older view to see what is left of the saving;
+3. shadow lists keep the models that are hidden, since their shadows may be seen.
+
 How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
 depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames
 once; an offline tool runs them through the shipping native code with and without the cut and counts draws, binds and

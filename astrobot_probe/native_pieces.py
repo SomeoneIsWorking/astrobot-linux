@@ -18,6 +18,7 @@ LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 
 START = "start"  # names the library reads and writes in its control folder
 RECORDING = "lists.bin"
+DEPTH = "depth.bin"  # written by the renderer (its sceneDepth.h)
 LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows")
 
 
@@ -32,7 +33,8 @@ def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
 def controlled(config: GameConfig, folder: Path) -> GameConfig:
     """`config` with a library that `record_lists` and `choose_lighter` reach through `folder`."""
     folder.mkdir(parents=True)
-    return replace(config, extra_env=config.extra_env | {"ASTROBOT_NATIVE_CONTROL": str(folder)})
+    return replace(config, extra_env=config.extra_env | {"ASTROBOT_NATIVE_CONTROL": str(folder),
+                                                        "KYTY_SCENE_DEPTH": str(folder / DEPTH)})
 
 
 def require_control(folder: Path) -> None:
@@ -51,12 +53,16 @@ def choose_lighter(folder: Path, names: list[str]) -> None:
 
 
 def record_lists(folder: Path, target: Path, timeout_s: float = 60) -> Path:
-    """The display lists of the next two whole frames, for `build/native/weigh_lists`."""
+    """The display lists of the next two whole frames, for `build/native/weigh_lists`, with the scene's depth
+    of one of the frames around them beside it (`<name>.depth`): the camera has to stand still."""
     require_control(folder)
     (folder / START).touch()
+    (folder / f"{DEPTH}.request").touch()
     deadline = time.monotonic() + timeout_s
-    while not (folder / RECORDING).exists():
-        if time.monotonic() > deadline:
-            raise TimeoutError(f"no display list recording within {timeout_s:.0f} s")
-        time.sleep(0.1)
+    for name, what in ((RECORDING, "display list recording"), (DEPTH, "scene depth from the renderer")):
+        while not (folder / name).exists():
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"no {what} within {timeout_s:.0f} s")
+            time.sleep(0.1)
+    (folder / DEPTH).rename(target.with_suffix(".depth"))
     return (folder / RECORDING).rename(target)

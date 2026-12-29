@@ -5,6 +5,7 @@
 #include "guest_memory.h"
 #include "list_cuts.h"
 #include "list_recording.h"
+#include "scene_depth.h"
 #include "shared_poses.h"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -170,6 +172,26 @@ struct Recording {
   }
 };
 
+// The scene's depth saved beside the recording, seen with the camera that drew the solid objects.
+SceneDepth readDepth(const Recording &recording, const std::filesystem::path &path) {
+  const auto main = std::ranges::find_if(recording.lists, [](const RecordedList &list) {
+    return list.header.bucket == bucketHash("Opaque") && list.header.orthographic == 0;
+  });
+  std::ifstream file(path, std::ios::binary);
+  std::uint32_t size[2]{};
+  file.read(reinterpret_cast<char *>(size), sizeof(size));
+  if (!file || main == recording.lists.end()) {
+    throw std::runtime_error("no scene depth in " + path.string());
+  }
+  std::vector<float> depths(std::size_t{size[0]} * size[1]);
+  file.read(reinterpret_cast<char *>(depths.data()),
+            static_cast<std::streamsize>(depths.size() * sizeof(float)));
+  if (!file) {
+    throw std::runtime_error(path.string() + " ends early");
+  }
+  return {size[0], size[1], depths, main->header.view, main->header.projection};
+}
+
 // Memory at the addresses the game's objects had: the choice of a pose depends on them.
 class Memory {
 public:
@@ -250,8 +272,9 @@ struct Lent { // an item drawn in another's pose
 
 class Weigher {
 public:
-  Weigher(const Changes &changes, const std::map<std::uint64_t, std::string> &names)
-      : m_changes(changes), m_names(names) {
+  Weigher(const Changes &changes, const std::map<std::uint64_t, std::string> &names,
+          const SceneDepth *depth)
+      : m_changes(changes), m_names(names), m_depth(depth) {
     m_mesh_slots[MeshSlot::merges / 8] = slot(merges);
     m_mesh_slots[MeshSlot::index_count / 8] = slot(indices);
     m_mesh_slots[MeshSlot::base_vertex / 8] = slot(none);
@@ -308,6 +331,10 @@ private:
       std::erase_if(m_items, [this](const DisplayListItem &item) {
         return m_changes.cuts.leavesOutShadow(
             m_main_view, m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
+      });
+    } else if (m_depth != nullptr) {
+      std::erase_if(m_items, [this](const DisplayListItem &item) {
+        return m_depth->hides(m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
       });
     }
   }
@@ -387,6 +414,7 @@ private:
   static constexpr std::size_t kModelBones = 0x198;
   const Changes m_changes;
   const std::map<std::uint64_t, std::string> &m_names;
+  const SceneDepth *const m_depth; // null: hidden models stay
   MainView m_main_view;
   void *m_mesh_slots[0x40]{};
   void *m_material_slots[0x40]{};
@@ -580,10 +608,40 @@ void printAt(const Recording &recording, ScreenPoint point) {
   }
 }
 
+// The models whose boxes lie wholly behind what was seen.
+void printHidden(const Recording &recording, const SceneDepth &depth) {
+  std::map<std::string, std::pair<std::size_t, std::size_t>> models; // hidden and all
+  for (const auto &list : recording.lists) {
+    if (list.frame != recording.lists.front().frame || list.pass() != Pass::GBuffer) {
+      continue;
+    }
+    for (const auto &item : list.items) {
+      const auto name = recording.names.find(item.model);
+      auto &[hidden, all] = models[name != recording.names.end() ? name->second : "?"];
+      ++all;
+      hidden += static_cast<std::size_t>(
+          depth.hides({.center = {item.center[0], item.center[1], item.center[2], 1},
+                       .half_size = {item.half_size[0], item.half_size[1], item.half_size[2], 0}}));
+    }
+  }
+  std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>> sorted(models.begin(),
+                                                                                  models.end());
+  std::ranges::sort(sorted, std::greater<>(), [](const auto &entry) {
+    return entry.second.first;
+  });
+  std::printf("\nsolid parts hidden, of all, by model\n");
+  for (const auto &[name, count] : sorted) {
+    if (count.first != 0) {
+      std::printf("%7zu %7zu  %s\n", count.first, count.second, name.c_str());
+    }
+  }
+}
+
 struct Report {
   bool poses = false;
   bool buckets = false;
   bool models = false;
+  bool hidden = false;
   std::optional<ScreenPoint> at;
 };
 
@@ -592,7 +650,11 @@ int run(const char *path, const Changes &changes, const Report &report) {
   std::set<std::uint32_t> frames;
   std::map<std::pair<Pass, std::string>, Weight> weights;
   std::map<std::uint32_t, std::vector<Lent>> lent;
-  Weigher weigher(changes, recording.names);
+  std::optional<SceneDepth> depth;
+  if (report.hidden) {
+    depth = readDepth(recording, std::filesystem::path(path).replace_extension(".depth"));
+  }
+  Weigher weigher(changes, recording.names, depth ? &*depth : nullptr);
   for (const auto &list : recording.lists) {
     weigher.see(list.header);
   }
@@ -635,6 +697,9 @@ int run(const char *path, const Changes &changes, const Report &report) {
   if (report.models) {
     printModels(recording, count);
   }
+  if (depth) {
+    printHidden(recording, *depth);
+  }
   if (report.poses) {
     printPoses(recording, lent);
   }
@@ -656,6 +721,9 @@ int main(int argc, char **argv) {
       "  --only CHANGE     of these only `poses`, `prepass` or `shadows`; may be repeated\n"
       "  --buckets         a line for each bucket of a pass\n"
       "  --models          the models that make the most draws of each pass\n"
+      "  --hidden          also leaves out the models behind others, by the scene's depth beside "
+      "the\n"
+      "                    recording (<name>.depth), and lists them\n"
       "  --at X Y          the models at a point of the picture, 0 to 1 from its top left\n"
       "  --poses           which models take another's pose, and how far it is from their own\n"
       "  --screen-share S  models below this share of the view's height share poses\n"
@@ -675,6 +743,8 @@ int main(int argc, char **argv) {
         report.poses = true;
       } else if (argument == "--buckets") {
         report.buckets = true;
+      } else if (argument == "--hidden") {
+        report.hidden = true;
       } else if (argument == "--models") {
         report.models = true;
       } else if (argument == "--only" && i + 1 < argc) {
