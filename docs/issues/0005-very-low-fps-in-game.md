@@ -560,7 +560,9 @@ Performance preset, all four native pieces, poses not shared. `[fps]` lines, one
 - `dirty_bath` is the only level where prepared draws are refused as `certunclean` (250 a frame). It costs little: the time per
   draw there is that of the other levels.
 - The write-tracking handler takes 13 to 20 ms a frame over all threads in `casino` and 50 to 60 ms in `hourglass`, at the same
-  88 faults a frame: 200 us a fault against 600. `hourglass` still runs at 58 fps, so it costs processor time and not speed
-  there. Cause open.
+  88 faults a frame: 200 us a fault against 600. The figure is elapsed time, not processor time. The protection calls are
+  about 4 of `hourglass`'s 60 ms. The rest is most likely waiting: a fault on memory the GPU has written waits for the
+  copy back (`RenderContext`'s fault handler, `BufferCache::ReadMemory`, `on_flush` in `memoryTracker.h`). Not
+  measured; `KYTY_FAULT_MAP=1` splits it by part. `hourglass` runs at 58 fps, so it comes after `dirty_bath`.
 
 Next: the display lists of `dirty_bath` recorded and weighed (plan 0003).
