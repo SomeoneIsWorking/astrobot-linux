@@ -20,6 +20,9 @@ add_custom_command(
   COMMAND Python3::Interpreter "${repo}/tools/guest_symbols.py" --symbols "${decomp_symbols}" --out "${guest_symbols}"
           display_list_draw_items display_list_draw_items_culled material_state_apply register_writer_put
           walk_stencil_registers gpu_resource_registry display_list_fill_arrays vtable_display_list_instances
+          display_list_build display_list_init display_list_set_view display_list_order_parts view_frustum_from_matrix
+          view_frustum_test model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
+          vtable_sort_key_function import_process_time_counter import_process_time_frequency
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -27,9 +30,9 @@ add_custom_command(
 add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gline-tables-only -gz=zstd)
 
 # The console's CPU has both; the game's own code uses them throughout.
-set_source_files_properties(src/display_list_arrays.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
+set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_walk.cpp src/guest_entry.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
 
@@ -41,7 +44,7 @@ target_link_options(astrobot_native PRIVATE -Wl,--no-undefined
                     "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
 set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
 
-foreach(piece display_list_arrays display_list_walk)
+foreach(piece display_list_arrays display_list_build display_list_walk)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

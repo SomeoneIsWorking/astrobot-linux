@@ -1,4 +1,5 @@
 #include "display_list_arrays.h"
+#include "display_list_build.h"
 #include "display_list_walk.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
@@ -29,6 +30,11 @@ const Replacement kPieces[]{
      .size = 0xfb6,
      .hash = 0xf6ca0ca39eb10a60,
      .native = reinterpret_cast<void (*)()>(&DisplayListArrays::fill)},
+    {.name = "display_list_build",
+     .entry = guest_symbols::display_list_build,
+     .size = 0x257e,
+     .hash = 0xef980d606ece901f,
+     .native = reinterpret_cast<void (*)()>(&DisplayListBuild::build)},
 };
 
 [[gnu::constructor]] void install() {

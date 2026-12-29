@@ -1,0 +1,108 @@
+#pragma once
+
+#include "display_list.h"
+
+#include <cstddef>
+#include <cstdint>
+
+// Builds a display list from a bucket's draw requests: decomp docs/notes/display-list-build.md.
+namespace astrobot {
+
+// One mesh of a model.
+struct ModelPart {
+  void *mesh; // PartMeshSlot
+  std::int32_t node;
+  std::int16_t binding;
+  std::byte unknown_0e[0x2];
+  std::int16_t group;
+  std::byte unknown_12[0x6];
+  float depth_bias;
+  std::byte unknown_1c[0x4];
+};
+static_assert(sizeof(ModelPart) == 0x20 && offsetof(ModelPart, depth_bias) == 0x18);
+
+// Parts that are culled together.
+struct ModelPartGroup {
+  std::byte unknown_00[0x12];
+  std::uint16_t node;
+  std::byte unknown_14[0x4];
+};
+static_assert(sizeof(ModelPartGroup) == 0x18);
+
+struct DrawRequest {
+  void *model;    // Model, or null
+  void *instance; // ModelInstance
+  const Bounds *part_bounds;
+  const std::uint8_t *group_shown; // null: all
+  const ModelPart *parts;
+  const Matrix *nodes;
+  const Matrix *copies; // the matrices of `copy_count` copies
+  const Matrix *previous_copies;
+  const std::byte (*copy_data)[0x10];
+  const std::uint8_t *copy_flags;
+  std::byte unknown_50[0x8];
+  void *const *bindings; // each part's material by ModelPart::binding
+  const void *const *part_data;
+  std::uint64_t listener_value;
+  Bounds bounds;
+  std::uint32_t copy_count; // 0: the model itself
+  std::uint16_t part_count;
+  std::byte unknown_96[0x4];
+  std::uint8_t options; // Options
+  std::uint8_t culling; // Culling
+
+  struct Options {
+    static constexpr std::uint8_t one_depth = 0x1, no_bounds = 0x2;
+  };
+  struct Culling {
+    static constexpr std::uint8_t view = 0x1, per_part = 0x2, size = 0x4, group_size = 0x8,
+                                  filter = 0x10, for_copies = 0xf5;
+  };
+};
+static_assert(offsetof(DrawRequest, bindings) == 0x58 && offsetof(DrawRequest, bounds) == 0x70 &&
+              offsetof(DrawRequest, options) == 0x9a);
+
+// One pass's view and what it wants of its list.
+struct PassJob {
+  std::byte unknown_00[0x10];
+  Matrix projection;
+  Matrix view;
+  float camera[4];
+  float view_radius;        // +0xa0
+  float smallest_on_screen; // parts that cover less are left out
+  std::uint8_t culls;
+  std::byte unknown_a9[0x7];
+  std::uint64_t started; // +0xb0, microseconds
+  std::uint64_t ended;
+  std::uint64_t took;
+  std::uint32_t wants; // DisplayListArrays::Wants
+  std::byte unknown_cc[0x4];
+  std::uint8_t sorts_parts;
+  std::uint8_t gpu_culled;
+};
+static_assert(offsetof(PassJob, camera) == 0x90 && offsetof(PassJob, started) == 0xb0 &&
+              offsetof(PassJob, wants) == 0xc8 && offsetof(PassJob, gpu_culled) == 0xd1);
+
+struct BuildServices {
+  void *scratch; // allocators
+  void *frame;
+  void *mesh_picker;
+  std::int32_t thread; // which of a material's marks this build may use
+};
+
+struct BuildFilter {
+  void *vtable;
+  float smallest;
+  std::uint8_t front_to_back;
+};
+
+class DisplayListBuild {
+public:
+  // The entry, with the calling convention of the function it replaces.
+  static DisplayList *build(PassJob *job, const BuildServices *services,
+                            const DrawRequest *const *const *requests, BuildFilter *filter,
+                            std::int32_t capacity, std::int32_t request_count,
+                            const GuestHook *sort_key) noexcept;
+};
+
+} // namespace astrobot

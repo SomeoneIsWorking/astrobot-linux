@@ -1,80 +1,27 @@
 #include "display_list_arrays.h"
 
+#include "guest_math.h"
 #include "guest_memory.h"
 
 #include <cstring>
-#include <immintrin.h>
 #include <limits>
 #include <span>
 
 namespace astrobot {
 namespace {
 
+using guest::allocate;
 using guest::callSlot;
 using guest::field;
+using namespace guest_math; // NOLINT(google-build-using-namespace)
 
-constexpr std::size_t kAllocate = 0x10;
-constexpr std::size_t kAlignment = 0x10;
-
-template <typename T> T *allocate(void *allocator, std::size_t count) noexcept {
-  return static_cast<T *>(
-      callSlot<kAllocate, void *>(allocator, count * sizeof(T), std::size_t{kAlignment}));
-}
-
-// The arithmetic keeps the game's order of operations and estimate instructions, so the results are
-// the same to the bit.
-struct Rows {
-  __m128 x;
-  __m128 y;
-  __m128 z;
-};
-
-__m128 zero() noexcept {
-  return _mm_setzero_ps();
-}
-
-template <int Lane> __m128 lane(__m128 value) noexcept {
-  return _mm_shuffle_ps(value, value, _MM_SHUFFLE(Lane, Lane, Lane, Lane));
-}
-
-// (y, z, x, w)
-__m128 rotate(__m128 value) noexcept {
-  return _mm_shuffle_ps(value, value, _MM_SHUFFLE(3, 0, 2, 1));
-}
-
-Rows load(const Matrix &matrix) noexcept {
-  return {.x = _mm_loadu_ps(matrix.rows[0]),
-          .y = _mm_loadu_ps(matrix.rows[1]),
-          .z = _mm_loadu_ps(matrix.rows[2])};
-}
-
-// x * rows.x + y * rows.y + z * rows.z
-__m128 combine(__m128 x, __m128 y, __m128 z, const Rows &rows) noexcept {
-  return _mm_fmadd_ps(z, rows.z, _mm_fmadd_ps(y, rows.y, _mm_mul_ps(x, rows.x)));
-}
-
-// The reciprocal square root estimate after two Newton steps.
-__m128 inverseRoot(__m128 value) noexcept {
-  const auto half = _mm_set1_ps(0.5F);
-  const auto three = _mm_set1_ps(3.0F);
-  auto root = _mm_rsqrt_ps(value);
-  for (int step = 0; step < 2; ++step) {
-    root = _mm_mul_ps(_mm_mul_ps(root, half), _mm_fnmadd_ps(root, _mm_mul_ps(root, value), three));
-  }
-  return root;
-}
+constexpr std::size_t kAlignment = 0x10; // of an item's material data
 
 // The length of a row's first three lanes, in every lane; 0 for a row too short to have one.
 __m128 length(__m128 row) noexcept {
-  const auto squares = _mm_mul_ps(row, row);
-  const auto sum = _mm_add_ps(_mm_add_ps(lane<0>(squares), lane<1>(squares)), lane<2>(squares));
-  const auto one = _mm_set1_ps(1.0F);
-  const auto valid = _mm_cmplt_ps(_mm_set1_ps(std::numeric_limits<float>::min()), sum);
-  const auto safe = _mm_blendv_ps(one, sum, valid);
-  const auto no_root =
-      _mm_or_ps(_mm_cmpeq_ps(safe, zero()), _mm_cmpeq_ps(_mm_rsqrt_ps(safe), zero()));
-  const auto root = _mm_blendv_ps(inverseRoot(safe), one, no_root);
-  return _mm_and_ps(valid, _mm_mul_ps(root, safe));
+  const auto squares = sum3(_mm_mul_ps(row, row));
+  const auto valid = _mm_cmplt_ps(_mm_set1_ps(std::numeric_limits<float>::min()), squares);
+  return _mm_and_ps(valid, rootOf(_mm_blendv_ps(_mm_set1_ps(1.0F), squares, valid)));
 }
 
 // The axes of a model that stands upright in the world and turns to the camera. `camera` is the
@@ -158,12 +105,7 @@ public:
       const auto &rows = m_items[i].matrices[0]->rows;
       const auto sum = _mm_add_ps(_mm_add_ps(_mm_loadu_ps(rows[0]), _mm_loadu_ps(rows[2])),
                                   _mm_add_ps(_mm_loadu_ps(rows[1]), _mm_loadu_ps(rows[3])));
-      auto estimate = _mm_rcp_ps(sum);
-      for (int step = 0; step < 2; ++step) {
-        estimate =
-            _mm_fnmadd_ps(estimate, _mm_mul_ps(estimate, sum), _mm_add_ps(estimate, estimate));
-      }
-      _mm_storeu_ps(result[i].lanes, estimate);
+      _mm_storeu_ps(result[i].lanes, reciprocal(sum));
     }
     return result;
   }

@@ -40,7 +40,7 @@ public:
   // Which arrays a pass job wants (its dword +0xc8).
   struct Wants {
     static constexpr std::uint32_t reciprocals = 0x2, matrices_2 = 0x4, matrices_3 = 0x8,
-                                   matrices_1 = 0x10, culling = 0x20;
+                                   matrices_1 = 0x10, culling = 0x20, copy_flags = 0x40;
   };
 
   // The entry, with the calling convention of the function it replaces.

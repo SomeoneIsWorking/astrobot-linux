@@ -1,19 +1,13 @@
 #pragma once
 
+#include "guest_hook.h"
+
 #include <cstddef>
 #include <cstdint>
 
 // The game's display list, its items and the objects they name: decomp
 // docs/notes/display-list-walk.md and docs/notes/display-list-arrays.md.
 namespace astrobot {
-
-// libc++'s std::function: `body` is the inline buffer itself or a heap object.
-struct GuestHook {
-  alignas(16) std::byte buffer[0x20];
-  void *body;
-  void *reserved;
-};
-static_assert(sizeof(GuestHook) == 0x30);
 
 struct MaterialReference {
   void *material;
@@ -25,6 +19,14 @@ struct Matrix {
   float rows[4][4];
 };
 static_assert(sizeof(Matrix) == 0x40);
+
+// A box: its centre and half its size.
+struct Bounds {
+  float center[4];
+  float half_size[4];
+};
+static_assert(sizeof(Bounds) == 0x20);
+inline constexpr std::size_t kCullingResultSize = 0x100;
 
 struct DisplayListItem {
   const Matrix *matrices[4];
@@ -43,15 +45,15 @@ static_assert(sizeof(DisplayListItem) == 0x60 && offsetof(DisplayListItem, data_
 
 struct DisplayList {
   DisplayListItem *items;
-  std::byte unknown_08[0x8];
+  std::uint64_t *keys;       // the sort key of each item
   std::uint64_t matrices[4]; // +0x10, +0x18, +0x20, +0x28
   std::uint64_t vectors;
   std::uint64_t item_data;
   std::int32_t *index_list;     // each item's place in its group
   std::int32_t *bounds_indices; // +0x48: into the culling bounds, -1 for none
-  std::byte unknown_50[0x8];
+  Bounds *bounds;
   std::uint64_t draw_arguments;
-  std::byte unknown_60[0x8];
+  std::byte *culling_results; // kCullingResultSize for each of the bounds
   std::int32_t count;
   GuestHook material_hook;
   std::uint64_t material_hook_value;
@@ -64,9 +66,15 @@ struct DisplayList {
   std::uint8_t instance_flag; // +0x252
   std::byte unknown_253;
   std::int32_t argument_groups; // +0x254
-  std::byte unknown_258[0x4];
+  std::int32_t bounds_count;
   std::uint16_t arguments_buffer; // +0x25c
   std::uint16_t index_buffer;     // +0x25e
+  std::byte unknown_260[0x8];
+  DisplayListItem *built_items; // +0x268: in the order they were added
+  DisplayListItem *sorted_items;
+  std::uint64_t *key_buffer;
+  void *sorter;
+  std::byte unknown_288[0x8];
 };
 static_assert(
     offsetof(DisplayList, item_data) == 0x38 && offsetof(DisplayList, bounds_indices) == 0x48 &&
@@ -75,7 +83,8 @@ static_assert(
     offsetof(DisplayList, constants) == 0xf0 && offsetof(DisplayList, applies_state) == 0x250 &&
     offsetof(DisplayList, argument_groups) == 0x254 &&
     offsetof(DisplayList, arguments_buffer) == 0x25c &&
-    offsetof(DisplayList, index_buffer) == 0x25e);
+    offsetof(DisplayList, index_buffer) == 0x25e && offsetof(DisplayList, sorter) == 0x280 &&
+    sizeof(DisplayList) == 0x290);
 
 // The most items one instanced draw takes.
 inline constexpr std::int32_t kMaxInstances = 64;
@@ -83,8 +92,9 @@ inline constexpr std::int32_t kMaxInstances = 64;
 // Slots of the game's vtables, in bytes.
 struct MaterialSlot {
   static constexpr std::size_t bind = 0x10, item_data = 0x40, draw = 0x48, draw_indirect = 0x50,
-                               merges = 0xc0, write_item_data = 0x1c0, item_data_size = 0x1d0,
-                               stencil_key = 0x1e8;
+                               prepare = 0xa0, kind = 0xa8, set_name = 0xb8, merges = 0xc0,
+                               data_per_part = 0x110, override_pass = 0x128, pass = 0x130,
+                               write_item_data = 0x1c0, item_data_size = 0x1d0, stencil_key = 0x1e8;
 };
 struct MeshSlot {
   static constexpr std::size_t merges = 0x10, buffers = 0x18, index_count = 0x30,

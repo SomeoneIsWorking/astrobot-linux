@@ -111,8 +111,9 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
    the culled one hands the null argument address of issue 0015 to the renderer.
 2. The list's arrays, `display_list_fill_arrays` (decomp `docs/notes/display-list-arrays.md`): it fills every per-item array of a list, groups the items as the walk does and is
    the only writer of the culling arguments, so it decides which lists the culled walk may draw.
-3. The display list build, where instances and parts are culled; it would take over the machine-code patches for grass
-   density, flowers and view culling.
+3. The display list build, `display_list_build` (decomp `docs/notes/display-list-build.md`), where instances and parts are
+   culled. `--grass-density` and the model thinning patch this function; with either on, the game's own patched code runs
+   until the native build does their work.
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The

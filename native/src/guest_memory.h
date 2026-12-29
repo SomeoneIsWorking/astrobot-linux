@@ -24,4 +24,12 @@ Result callSlot(void *object, Args... args) noexcept {
   return field<Function>(field<void *>(object, 0), Slot)(object, args...);
 }
 
+// Memory for `count` objects from one of the game's allocators, which free everything at once.
+template <typename T>
+[[nodiscard]] T *allocate(void *allocator, std::size_t count,
+                          std::size_t alignment = 0x10) noexcept {
+  constexpr std::size_t kAllocate = 0x10;
+  return static_cast<T *>(callSlot<kAllocate, void *>(allocator, count * sizeof(T), alignment));
+}
+
 } // namespace astrobot::guest

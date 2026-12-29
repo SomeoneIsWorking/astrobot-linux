@@ -1,5 +1,6 @@
 #include "display_list_walk.h"
 
+#include "guest_hook.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "lucent/log.h"
@@ -21,9 +22,6 @@ constexpr std::uint32_t kRefusalReports = 16;
 // Slots of the game's vtables, in bytes.
 struct ListenerSlot {
   static constexpr std::size_t pass = 0x10, bound = 0x18, begin = 0x20, end = 0x28;
-};
-struct HookSlot {
-  static constexpr std::size_t clone = 0x00, call = 0x10, destroy = 0x20;
 };
 constexpr std::size_t kBoneBind = 0x00;
 constexpr std::size_t kInstancesBind = 0x10;
@@ -80,38 +78,6 @@ bool meshBuffersReady(std::uint16_t vertices, std::uint16_t indices) noexcept {
          (field<std::uint32_t>(index_buffer, 0x8) != 0 ||
           field<std::uint16_t>(index_buffer, 0xc) != 0);
 }
-
-// The caller's hook, or the list's own when that is empty, copied for the walk as the game does.
-class Hook {
-public:
-  Hook(const GuestHook &given, GuestHook &fallback) noexcept {
-    const auto &source = given.body != nullptr ? given : fallback;
-    if (source.body != nullptr) {
-      void *const target = source.body == source.buffer ? m_buffer : nullptr;
-      m_body = callSlot<HookSlot::clone, void *>(source.body, target);
-    }
-  }
-  ~Hook() {
-    if (m_body != nullptr) {
-      callSlot<HookSlot::destroy>(m_body, std::uint32_t{m_body != m_buffer});
-    }
-  }
-  Hook(const Hook &) = delete;
-  Hook &operator=(const Hook &) = delete;
-  Hook(Hook &&) = delete;
-  Hook &operator=(Hook &&) = delete;
-
-  explicit operator bool() const noexcept {
-    return m_body != nullptr;
-  }
-  void operator()(void *context, void *subject, std::uint64_t value) const noexcept {
-    callSlot<HookSlot::call>(m_body, context, subject, &value);
-  }
-
-private:
-  alignas(16) std::byte m_buffer[0x20];
-  void *m_body = nullptr;
-};
 
 // What `instance_arrays_bind` reads: the list's arrays.
 struct InstanceBlock {
@@ -266,7 +232,7 @@ private:
     }
     boundConstants() = 0;
     if (m_binding_hook) {
-      m_binding_hook(m_context, &m_list, m_binding_value);
+      m_binding_hook.call(m_context, &m_list, &m_binding_value);
     } else {
       for (const auto &block : kConstantBlocks) {
         auto *const target = state();
@@ -276,7 +242,7 @@ private:
       }
     }
     if (m_material_hook) {
-      m_material_hook(m_context, material, m_hook_values[item.hook_flag & 1u]);
+      m_material_hook.call(m_context, material, &m_hook_values[item.hook_flag & 1u]);
     }
     m_statistics.material_binds++;
     return pass;

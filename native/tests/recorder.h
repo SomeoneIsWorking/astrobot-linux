@@ -1,7 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <initializer_list>
 #include <utility>
 #include <vector>
@@ -65,6 +67,24 @@ template <typename Function> [[nodiscard]] void *slot(Function *function) {
 }
 template <typename Function> [[nodiscard]] auto code(Function *function) {
   return reinterpret_cast<void (*)()>(function);
+}
+
+// Whether both runs made the same calls; says where they part.
+[[nodiscard]] inline bool sameCalls(const std::vector<Event> &original,
+                                    const std::vector<Event> &native, std::uint64_t seed) {
+  const auto events = std::min(original.size(), native.size());
+  for (std::size_t i = 0; i < events; ++i) {
+    if (original[i] != native[i]) {
+      std::printf("seed %lu: call %zu differs: original kind %lu, native kind %lu\n", seed, i,
+                  original[i][0], native[i][0]);
+      return false;
+    }
+  }
+  if (original.size() != native.size()) {
+    std::printf("seed %lu: %zu calls, native %zu\n", seed, original.size(), native.size());
+    return false;
+  }
+  return true;
 }
 
 } // namespace astrobot::test

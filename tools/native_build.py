@@ -19,7 +19,7 @@ from astrobot_probe import config as game_config  # noqa: E402
 from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
 
 BUILD = LIBRARY.parent
-TESTS = ("display_list_arrays_test", "display_list_walk_test")
+TESTS = ("display_list_arrays_test", "display_list_build_test", "display_list_walk_test")
 
 
 def build(jobs: int) -> None:

@@ -31,6 +31,7 @@ using astrobot::test::Event;
 using astrobot::test::Object;
 using astrobot::test::OriginalCode;
 using astrobot::test::Recorder;
+using astrobot::test::sameCalls;
 using astrobot::test::slot;
 using astrobot::test::value;
 using astrobot::test::Vtable;
@@ -274,9 +275,7 @@ Outcome run(World &world, const std::vector<std::byte> &start, const Case &fill_
 }
 
 bool same(const Outcome &original, const Outcome &native, std::uint64_t seed) {
-  if (original.events != native.events) {
-    std::printf("seed %lu: the calls differ (%zu, native %zu)\n", seed, original.events.size(),
-                native.events.size());
+  if (!sameCalls(original.events, native.events, seed)) {
     return false;
   }
   for (std::size_t i = 0; i < original.memory.size(); ++i) {
