@@ -1,13 +1,14 @@
 ---
 id: 19
-title: The port's options inside the running game
+title: The game's own options menu restructured as a PC game's
 status: open
 created: 2026-12-29
 ---
 
-# The port's options inside the running game
+# The game's own options menu restructured as a PC game's
 
-The user, 2026-12-29 (Fedora): the port may have its own options within the game, not only as launch options.
+The user, 2026-12-29 (Fedora): the port may have its own options within the game, and they belong in the game's own options
+menu, restructured the way a PC game's is. A separate overlay is not what is wanted.
 
 ## Where it stands
 
@@ -17,17 +18,19 @@ what it decides can follow a value that changes from one frame to the next.
 
 ## Design (not built)
 
-- A menu drawn by the renderer over the game, opened by a controller combination and a key, used with the controller. The
-  game gets no input while it is open. The game's own menus stay as they are.
-- One owner holds the options' values and saves them outside the install; `play` starts with the saved ones and the menu
+- The game's options menu, in its own look, sound and controls, with the pages a PC game has: Graphics, Display, Audio,
+  Controls, and the game's own remaining settings (language, accessibility and the like) kept, none lost.
+- Console-only entries that do nothing on a PC leave the menu.
+- One owner holds the port's values and saves them outside the install; `play` starts with the saved ones and the menu
   changes the same ones.
-- Changed at once: what the native build decides (small objects, small shadow casters, shared poses, later grass and
-  flowers), frame generation if the renderer allows it.
+- Changed at once: what the native build decides (small objects, small shadow casters, later grass and flowers).
 - Changed at the next start, and marked so in the menu: what sizes the game's buffers (render scale, shadow map size, FSR to
   4K).
 
-The renderer fork already has an F10 cheat menu (`src/hybrid/cheats/`) over the game, used by controller, keyboard or mouse, which
-keeps the input from the game while open. The options become a page of it instead of a second menu; its F10 needs a controller
-way in, if it has none.
+## Order
 
-Order: small objects and small shadow casters first, as the native build already applies both limits; they prove the menu.
+1. Decomp: how the options menu is built (code, script or data), what its entries are, how a value is read and saved.
+2. One real port option in the game's menu, working and saved: small shadow casters, which the native build already limits.
+3. The pages, then the remaining options.
+
+The renderer fork's F10 cheat menu (`src/hybrid/cheats/`) stays what it is; the options do not go there.
