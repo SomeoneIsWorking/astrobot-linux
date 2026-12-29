@@ -7,6 +7,7 @@ It puts native code in place of functions of the game before the game's first in
 from __future__ import annotations
 
 import os
+import time
 from dataclasses import replace
 from pathlib import Path
 
@@ -15,6 +16,10 @@ from .config import GameConfig
 REPO = Path(__file__).resolve().parent.parent
 LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 
+START = "start"  # names the library reads and writes in its control folder
+RECORDING = "lists.bin"
+SHARED_POSES = "shared-poses"
+
 
 def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
     """`config` with the library in front of whatever LD_PRELOAD already holds."""
@@ -22,3 +27,35 @@ def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
         raise SystemExit(f"no native pieces at {library}: build them with tools/native_build.py")
     already = config.extra_env.get("LD_PRELOAD", os.environ.get("LD_PRELOAD", ""))
     return replace(config, extra_env=config.extra_env | {"LD_PRELOAD": ":".join(filter(None, (str(library), already)))})
+
+
+def controlled(config: GameConfig, folder: Path) -> GameConfig:
+    """`config` with a library that `record_lists` and `share_poses` reach through `folder`."""
+    folder.mkdir(parents=True)
+    return replace(config, extra_env=config.extra_env | {"ASTROBOT_NATIVE_CONTROL": str(folder)})
+
+
+def require_control(folder: Path) -> None:
+    if not folder.is_dir():
+        raise ValueError("this session's native pieces take no commands: start it with `serve --native-control`")
+
+
+def share_poses(folder: Path, on: bool) -> None:
+    """Small skinned models take poses in common from the next frame on, or their own again."""
+    require_control(folder)
+    if on:
+        (folder / SHARED_POSES).touch()
+    else:
+        (folder / SHARED_POSES).unlink(missing_ok=True)
+
+
+def record_lists(folder: Path, target: Path, timeout_s: float = 60) -> Path:
+    """The display lists of the next two whole frames, for `build/native/weigh_lists`."""
+    require_control(folder)
+    (folder / START).touch()
+    deadline = time.monotonic() + timeout_s
+    while not (folder / RECORDING).exists():
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"no display list recording within {timeout_s:.0f} s")
+        time.sleep(0.1)
+    return (folder / RECORDING).rename(target)

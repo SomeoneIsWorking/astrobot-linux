@@ -15,6 +15,9 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
                                                  (with `serve --gpu-time`, also GPU time per pass)
+  {"record_lists": "garden"}                     two frames' display lists for weigh_lists
+                                                 (with `serve --native-control`)
+  {"shared_poses": true}                         small skinned models share poses, or not (same option)
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
   {"profile": "level", "seconds": 5, "threads": 3}   where the busiest threads spend their samples
       "focus": "Engine::Commit"                        and where one function's samples go, by callee
@@ -28,7 +31,7 @@ import json
 import re
 from pathlib import Path
 
-from . import capture, memory
+from . import capture, memory, native_pieces
 from .profile import profile
 from .game import GameRun
 from .gpu_time import GpuTimeWindow
@@ -39,6 +42,7 @@ from .pad import PadControl
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
+CONTROL = "native-control"  # the native pieces' folder in the session's
 INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
 
 
@@ -84,6 +88,10 @@ class StepRunner:
             path, frame = capture.frame_picture(self.out, self.out / f"{step['screenshot']}-{self.game.frame}.png")
             self.report.append(f"[screenshot] {step['screenshot']}: {frame}")
             self.files.append(path)
+        elif "record_lists" in step:
+            self.files.append(native_pieces.record_lists(self.out / CONTROL, self.out / f"{step['record_lists']}.lists"))
+        elif "shared_poses" in step:
+            native_pieces.share_poses(self.out / CONTROL, bool(step["shared_poses"]))
         elif "profile" in step:
             lines, data = profile(self.game.pid, step["profile"], int(step.get("seconds", 5)),
                                   int(step.get("threads", 3)), self.out, step.get("focus"))

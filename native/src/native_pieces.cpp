@@ -3,10 +3,12 @@
 #include "display_list_walk.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
+#include "list_recorder.h"
 #include "lucent/log.h"
 
 #include <cstdlib>
 #include <exception>
+#include <filesystem>
 #include <string_view>
 
 // The library the port preloads into the game: puts each native piece in place of the game's
@@ -34,8 +36,7 @@ const Replacement kPieces[]{
      .entry = guest_symbols::display_list_build,
      .size = 0x257e,
      .hash = 0xef980d606ece901f,
-     .native =
-         reinterpret_cast<void (*)()>(&DisplayListBuild::build<DisplayListBuild::Poses::Own>)},
+     .native = reinterpret_cast<void (*)()>(&DisplayListBuild::build)},
 };
 
 [[gnu::constructor]] void install() {
@@ -43,6 +44,11 @@ const Replacement kPieces[]{
   if (const auto *value = std::getenv("ASTROBOT_NATIVE");
       value != nullptr && std::string_view(value) == "0") {
     return;
+  }
+  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists` and `ctl shared_poses` work through it.
+  if (const auto *const folder = std::getenv("ASTROBOT_NATIVE_CONTROL"); folder != nullptr) {
+    ListRecorder::arm(folder);
+    DisplayListBuild::sharePosesWhile(std::filesystem::path(folder) / "shared-poses");
   }
   try {
     for (const auto &piece : kPieces) {

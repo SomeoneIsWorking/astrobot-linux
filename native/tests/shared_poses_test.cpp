@@ -19,6 +19,7 @@ using astrobot::DisplayListItem;
 using astrobot::DrawRequest;
 using astrobot::MaterialReference;
 using astrobot::Pose;
+using astrobot::PoseSource;
 using astrobot::samePose;
 using astrobot::SharedPoses;
 using astrobot::guest::field;
@@ -68,7 +69,7 @@ struct World {
 
 struct List {
   std::vector<DisplayListItem> items;
-  std::vector<const DrawRequest *> sources;
+  std::vector<PoseSource> sources;
 };
 
 // A list that sees some of the requests, sorted by model as the game sorts by mesh.
@@ -96,7 +97,8 @@ List makeList(World &world, std::mt19937_64 &random, const std::vector<bool> &ne
     item.listener_value = static_cast<std::uint64_t>(i);
     item.data_offset = static_cast<std::int32_t>(list.items.size());
     list.items.push_back(item);
-    list.sources.push_back(near[static_cast<std::size_t>(i)] ? nullptr : &request);
+    list.sources.push_back(
+        {.request = &request, .share = near[static_cast<std::size_t>(i)] ? 0.5F : 0.05F});
   }
   return list;
 }
@@ -117,12 +119,12 @@ bool check(std::uint64_t seed, Totals &totals) {
   for (int pass = 0; pass < 3; ++pass) {
     auto list = makeList(*world, random, near);
     const auto before = list.items;
-    SharedPoses(world->all).apply(list.items, list.sources, pass != 2);
+    SharedPoses(world->all, 0.1F).apply(list.items, list.sources, pass != 2);
     std::vector<bool> found(before.size());
     for (std::size_t i = 0; i < list.items.size(); ++i) {
       const auto &item = list.items[i];
       const auto from = static_cast<std::size_t>(item.data_offset);
-      const bool keeps = list.sources[from] == nullptr;
+      const bool keeps = list.sources[from].share > 0.1F;
       const auto [known, added] = poses.try_emplace(item.listener_value, item.bone_values[0]);
       if (found[from] || item.mesh != before[i].mesh ||
           item.listener_value != before[from].listener_value || (pass == 2 && from != i) ||

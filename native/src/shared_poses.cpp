@@ -13,8 +13,8 @@ using guest::field;
 
 constexpr std::size_t kModelBones = 0x198;
 struct InstanceBones {
-  static constexpr std::size_t shared = 0x40, previous_shared = 0x48, own = 0x50,
-                               previous_own = 0x58;
+  static constexpr std::size_t shared = Pose::kInstanceBones, previous_shared = shared + 0x8,
+                               own = shared + 0x10, previous_own = shared + 0x18;
 };
 
 bool sameDraw(const DisplayListItem &left, const DisplayListItem &right) noexcept {
@@ -36,12 +36,16 @@ Pose Pose::of(const DrawRequest &request) noexcept {
         return matrices;
       }
     }
-    return field<std::uint64_t>(request.model, kModelBones);
+    return ofModel(request.model);
   };
   return {.bones = pick(InstanceBones::own, InstanceBones::shared),
           .previous_bones = pick(InstanceBones::previous_own, InstanceBones::previous_shared),
           .own_bones = static_cast<std::uint8_t>(
               field<std::uint64_t>(request.instance, InstanceBones::own) != 0)};
+}
+
+std::uint64_t Pose::ofModel(void *model) noexcept {
+  return field<std::uint64_t>(model, kModelBones);
 }
 
 std::size_t SharedPoses::poseIndex(const DrawRequest &request) noexcept {
@@ -68,8 +72,8 @@ const SharedPoses::Model &SharedPoses::leaders(const void *model) {
   return result;
 }
 
-void SharedPoses::apply(std::span<DisplayListItem> items,
-                        std::span<const DrawRequest *const> sources, bool reorders) {
+void SharedPoses::apply(std::span<DisplayListItem> items, std::span<const PoseSource> sources,
+                        bool reorders) {
   for (std::size_t first = 0; first < items.size();) {
     auto last = first + 1;
     while (last < items.size() && sameDraw(items[first], items[last])) {
@@ -84,15 +88,16 @@ void SharedPoses::apply(std::span<DisplayListItem> items,
   }
 }
 
-void SharedPoses::applyToRun(std::span<DisplayListItem> run,
-                             std::span<const DrawRequest *const> sources, bool reorders) {
+void SharedPoses::applyToRun(std::span<DisplayListItem> run, std::span<const PoseSource> sources,
+                             bool reorders) {
   for (auto &group : m_groups) {
     group.clear();
   }
   for (auto &item : run) {
-    const auto *const request = sources[static_cast<std::size_t>(item.data_offset)];
+    const auto &source = sources[static_cast<std::size_t>(item.data_offset)];
+    const auto *const request = source.request;
     auto group = kPoses;
-    if (request != nullptr) {
+    if (request->model != nullptr && request->instance != nullptr && source.share < m_below) {
       group = poseIndex(*request);
       const auto pose = Pose::of(*leaders(request->model).leaders[group]);
       item.bone_values[0] = pose.bones;

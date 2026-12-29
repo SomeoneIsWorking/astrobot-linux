@@ -5,6 +5,7 @@
 #include "guest_math.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "list_recorder.h"
 #include "shared_poses.h"
 
 #include <algorithm>
@@ -241,17 +242,18 @@ public:
     return m_job.smallest_on_screen >= size / m_half_height;
   }
 
-  // Whether the box looks small enough on the screen, or in a shadow map, to take a shared pose.
-  // Views from one camera agree on it.
-  [[nodiscard]] bool sharesPose(const Bounds &bounds) const noexcept {
-    constexpr float kScreenShare = 0.1F; // of the view's height
-    constexpr float kMapShare = 0.03F;
+  [[nodiscard]] bool orthographic() const noexcept {
+    return m_orthographic;
+  }
+
+  // The box's largest side over the view's height. Views from one camera agree on it.
+  [[nodiscard]] float share(const Bounds &bounds) const noexcept {
     const float size = largestSide(bounds) * m_job.projection.rows[1][1];
     if (m_orthographic) {
-      return size < kMapShare;
+      return size;
     }
     const auto offset = _mm_sub_ps(_mm_loadu_ps(bounds.center), _mm_loadu_ps(m_job.camera));
-    return size < kScreenShare * _mm_cvtss_f32(rootOf(sum3(_mm_mul_ps(offset, offset))));
+    return size / _mm_cvtss_f32(rootOf(sum3(_mm_mul_ps(offset, offset))));
   }
 
 private:
@@ -318,7 +320,7 @@ struct Placement {
   std::uint32_t copy;
   Bounds bounds;
   bool shares_bounds = false; // its parts have no culling bounds of their own
-  bool shares_pose = false;
+  float share = 0;
   Pose pose{};
   const void *data = nullptr;
   const std::uint8_t *override_counts = nullptr;
@@ -358,9 +360,8 @@ public:
     }
   }
 
-  // `requests` lends small models their poses; empty: each keeps its own.
-  DisplayList *finish(const GuestHook &sort_key,
-                      std::span<const DrawRequest *const> requests) noexcept {
+  DisplayList *finish(const GuestHook &sort_key, std::span<const DrawRequest *const> requests,
+                      bool shares_poses, std::uint32_t bucket) noexcept {
     auto *const list = allocate<DisplayList>(m_services.scratch, 1);
     pointer<void(DisplayList *, void *, std::int32_t, std::int32_t)>(
         guest_symbols::display_list_init)(list, m_services.scratch, m_count, m_count * 2);
@@ -373,9 +374,23 @@ public:
         callSlot<kSort>(list->sorter, list->key_buffer, list->sorted_items, list->built_items,
                         list->count);
         list->items = list->sorted_items;
-        if (!requests.empty()) {
-          SharedPoses(requests).apply({list->items, static_cast<std::size_t>(list->count)},
-                                      m_pose_sources, m_filter.front_to_back != 0);
+        const std::span items{list->items, static_cast<std::size_t>(list->count)};
+        if (auto *const recorder = ListRecorder::armed(); recorder != nullptr) {
+          recorder->add({.items = items,
+                         .sources = m_sources,
+                         .requests = requests,
+                         .frame = m_services.frame,
+                         .view = &m_job.view,
+                         .projection = &m_job.projection,
+                         .bucket = bucket,
+                         .orthographic = m_view.orthographic(),
+                         .front_to_back = m_filter.front_to_back != 0,
+                         .gpu_culled = m_job.gpu_culled != 0});
+        }
+        if (shares_poses) {
+          SharedPoses(requests,
+                      m_view.orthographic() ? SharedPoses::kMapShare : SharedPoses::kScreenShare)
+              .apply(items, m_sources, m_filter.front_to_back != 0);
         }
         fillArrays(*list, data_size);
       }
@@ -474,7 +489,7 @@ private:
     }
 
     place.pose = Pose::of(request);
-    place.shares_pose = subject.has_bones && m_view.sharesPose(place.bounds);
+    place.share = m_view.share(place.bounds);
     if (subject.has_bones) {
       place.data = field<const void *>(instance, ModelInstance::data);
       place.override_counts = field<const std::uint8_t *>(instance, ModelInstance::override_counts);
@@ -547,7 +562,7 @@ private:
       candidate.copy_flag = request.copy_flags[place.copy];
     }
     m_listener_values[slot] = request.listener_value;
-    m_pose_sources.push_back(place.shares_pose ? &request : nullptr);
+    m_sources.push_back({.request = &request, .share = place.share});
     if (subject.copy_count != 0 && request.copy_data != nullptr) {
       m_storage.data[slot] = request.copy_data + place.copy;
     }
@@ -745,12 +760,30 @@ private:
   Matrix *const m_previous;
   Bounds *const m_bounds;
   std::int32_t *const m_bounds_indices;
-  std::vector<const DrawRequest *> m_pose_sources; // null: the item keeps its own pose
+  std::vector<PoseSource> m_sources;
 
   const ViewCulling m_view;
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
 };
+
+// The bucket whose list is built: a local of the game's function two calls up, 0 for another
+// caller.
+std::uint32_t callersBucket(void *frame) noexcept {
+  constexpr std::size_t kBucket = 0xa0;
+  constexpr std::uint64_t kCallSize = 5;
+  const auto returnsTo = [](void *of, std::uint64_t address) {
+    return field<void *>(of, sizeof(void *)) == pointer<void>(address + kCallSize);
+  };
+  if (!returnsTo(frame, guest_symbols::display_list_build_named_call)) {
+    return 0;
+  }
+  auto *const named = field<void *>(frame, 0);
+  if (!returnsTo(named, guest_symbols::pass_job_list_build_call)) {
+    return 0;
+  }
+  return field<std::uint32_t>(field<std::byte *>(named, 0) - kBucket, 0);
+}
 
 template <typename T> std::size_t bytes(std::size_t count) noexcept {
   return std::max<std::size_t>(count, 1) * sizeof(T);
@@ -758,7 +791,15 @@ template <typename T> std::size_t bytes(std::size_t count) noexcept {
 
 } // namespace
 
-template <DisplayListBuild::Poses poses>
+void DisplayListBuild::sharePosesWhile(std::filesystem::path file) {
+  s_shares_poses = std::move(file);
+}
+
+bool DisplayListBuild::sharesPoses() noexcept {
+  std::error_code error;
+  return !s_shares_poses.empty() && std::filesystem::exists(s_shares_poses, error);
+}
+
 DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services,
                                      const DrawRequest *const *const *requests, BuildFilter *filter,
                                      std::int32_t capacity, std::int32_t request_count,
@@ -783,21 +824,13 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   for (std::int32_t i = 0; i < request_count; ++i) {
     builder.add(*list[i]);
   }
-  std::span<const DrawRequest *const> lenders;
-  if constexpr (poses == Poses::Shared) {
-    lenders = {list, static_cast<std::size_t>(request_count)};
-  }
-  auto *const result = builder.finish(*sort_key, lenders);
+  const auto bucket =
+      ListRecorder::armed() != nullptr ? callersBucket(__builtin_frame_address(0)) : 0;
+  auto *const result = builder.finish(*sort_key, {list, static_cast<std::size_t>(request_count)},
+                                      sharesPoses(), bucket);
   job->ended = microseconds();
   job->took = job->ended - job->started;
   return result;
 }
-
-template DisplayList *DisplayListBuild::build<DisplayListBuild::Poses::Own>(
-    PassJob *, const BuildServices *, const DrawRequest *const *const *, BuildFilter *,
-    std::int32_t, std::int32_t, const GuestHook *) noexcept;
-template DisplayList *DisplayListBuild::build<DisplayListBuild::Poses::Shared>(
-    PassJob *, const BuildServices *, const DrawRequest *const *const *, BuildFilter *,
-    std::int32_t, std::int32_t, const GuestHook *) noexcept;
 
 } // namespace astrobot

@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 
 // Builds a display list from a bucket's draw requests: decomp docs/notes/display-list-build.md.
 namespace astrobot {
@@ -98,15 +99,20 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
-  // Own: the game's lists. Shared: small skinned models take poses in common (shared_poses.h).
-  enum class Poses : std::uint8_t { Own, Shared };
+  // Small skinned models take poses in common (shared_poses.h) as long as the file exists. Called
+  // once, before the game runs; without it the lists are the game's.
+  static void sharePosesWhile(std::filesystem::path file);
 
   // The entry, with the calling convention of the function it replaces.
-  template <Poses poses>
   static DisplayList *build(PassJob *job, const BuildServices *services,
                             const DrawRequest *const *const *requests, BuildFilter *filter,
                             std::int32_t capacity, std::int32_t request_count,
                             const GuestHook *sort_key) noexcept;
+
+private:
+  [[nodiscard]] static bool sharesPoses() noexcept;
+
+  static inline std::filesystem::path s_shares_poses;
 };
 
 } // namespace astrobot

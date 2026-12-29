@@ -19,7 +19,7 @@ from . import game_lock, gpu_health, native_pieces
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root
-from .scenario import BOOT_TIMEOUT_S, StepRunner, load_route
+from .scenario import CONTROL, BOOT_TIMEOUT_S, StepRunner, load_route
 from .session import Session, serve
 from .watchdog import FreezeWatchdog
 
@@ -72,6 +72,9 @@ def add_serve(sub) -> None:
                      help="time the GPU's work per render pass (passes) or per draw (ops), or both in turn "
                      "(alternate), in sampled frames of each `measure` window: <label>-gpu.json and [gpu] lines "
                      "(our renderer only)")
+    run.add_argument("--native-control", action="store_true",
+                     help="let `ctl record_lists` save the game's display lists for build/native/weigh_lists and "
+                     "`ctl shared_poses` switch pose sharing")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -204,6 +207,10 @@ def add_ctl(sub) -> None:
     prof.add_argument("--seconds", type=int, default=5)
     prof.add_argument("--threads", type=int, default=3, help="how many of the busiest threads to report")
     prof.add_argument("--focus", help="part of a function name: split its samples over its callees")
+    cmd.add_parser("record_lists", help="save two frames' display lists as <session>/NAME.lists "
+                   "(with `serve --native-control`)").add_argument("name")
+    cmd.add_parser("shared_poses", help="small skinned models share poses, or not "
+                   "(with `serve --native-control`)").add_argument("state", choices=("on", "off"))
     usage = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     usage.add_argument("label")
     usage.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -280,6 +287,8 @@ def run_serve_locked(args) -> int:
     overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
     config = native_pieces.preload(config)
+    if args.native_control:
+        config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
@@ -318,6 +327,10 @@ def ctl_step(args) -> dict:
         return {name: [int(value) for value in args.values], "reads": args.reads}
     if name == "shot":
         return {"screenshot": args.name}
+    if name == "record_lists":
+        return {"record_lists": args.name}
+    if name == "shared_poses":
+        return {"shared_poses": args.state == "on"}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
     if name == "wait_reads":

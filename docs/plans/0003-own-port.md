@@ -129,13 +129,14 @@ This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command p
 draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
 vertex shaders place each instance by its number and poses are in the model's own space (aerial-4 capture), so it can work.
 Built (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen) but not installed: the build
-runs with `Poses::Own` until the defect below is fixed.
+leaves every model its own pose until the defect below is settled; `serve --native-control` can switch it.
 
 How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
 depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames
 once; an offline tool runs them through the shipping native code with and without the cut and counts draws, binds and
 instances per pass, priced in instructions per operation from the renderer's bench and replay. The game is started only to
-make a recording and to look at the picture of a finished cut. Not built yet.
+make a recording and to look at the picture of a finished cut. Built 2026-12-29 (`docs/probes.md`, Weighing the draw lists):
+its counts agree with the two runs below within 3%.
 
 How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
 body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
@@ -159,4 +160,6 @@ frame:
 22% fewer draws and 12% fewer instructions, about 17 k for each draw saved and not the 35 k of plan 0017: those draws were the
 cheap ones that continue the one before. No frame rate gain shown (25 to 26 fps on both sides). Defect: a flat black disc at
 the crown of a tree right of the path in two of the pictures, absent in the game's own; its model and cause are not known.
-Next: the offline recording above, with each item's model and bones, to find it and to weigh further cuts.
+The disc moves and comes and goes, and small dark specks fly near that tree in the game's own pictures too, so it is not yet
+shown that shared poses cause it. Next: one run that switches them on and off at that spot (`ctl shared_poses`), with a picture
+and a recording each time; then a new `aerial-garden.lists`, since the file format has gained the camera.

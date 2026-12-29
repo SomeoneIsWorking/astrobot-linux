@@ -23,6 +23,7 @@ add_custom_command(
           display_list_build display_list_init display_list_set_view display_list_order_parts view_frustum_from_matrix
           view_frustum_test model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
           vtable_sort_key_function import_process_time_counter import_process_time_frequency
+          display_list_build_named_call pass_job_list_build_call
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -32,7 +33,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp src/shared_poses.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp src/list_recorder.cpp src/shared_poses.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
 
@@ -43,6 +44,10 @@ target_link_libraries(astrobot_native PRIVATE astrobot_pieces)
 target_link_options(astrobot_native PRIVATE -Wl,--no-undefined
                     "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
 set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
+
+# Weighs a recording of display lists offline.
+add_executable(weigh_lists tools/weigh_lists.cpp)
+target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
 foreach(piece display_list_arrays display_list_build display_list_walk shared_poses)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
