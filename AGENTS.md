@@ -15,6 +15,8 @@ Facts for agents; rules live in the global instructions.
   only to load a changed library. Focused check after a change: `ctl route routes/title.json`.
 - Focused test for the executable mods (`render_scale`, `lod_bias`, `shadows`, `grass_density`, `model_thinning`):
   `uv run --frozen python -m unittest tests.test_executable_mods` (copies the installed executable under `scratch/tests/`).
+- Native pieces (`native/`, plan 0003): `uv run --frozen python tools/native_build.py --test` builds the preloaded library and
+  compares it with the installed game's own code, read in place. `serve --env ASTROBOT_NATIVE 0` runs without them.
 - Focused test of `tools/grass_materials.py`: `uv run --frozen python -m unittest tests.test_grass_materials`.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is

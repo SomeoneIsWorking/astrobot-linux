@@ -18,6 +18,8 @@
 - `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.
 - `astrobot_probe/model_thinning.py`, `model_thinning.s`: `serve --flamingo-flock` and `--flowers`, a share of chosen models' instances (`MODELS`) left out at `display_list_build`'s instance cull by code appended after the game's; `instance_hash.inc` is the instance hash it shares with `grass_density.s`.
 - `tools/grass_materials.py` (with `grass_materials_gdb.py`): a running level's grass-bucket materials, ids and object sizes, to classify canopies.
+- `native/`: the game's functions replaced by native C++ in the running game: `src/display_list_walk.*` (the walks that turn display lists into draws), `src/guest_entry.*` (checks a function's body and redirects its entry), `src/guest_memory.h` (typed access to the game's memory), `src/native_pieces.cpp` (the list of pieces and the preloaded library's start).
+- `astrobot_probe/native_pieces.py`: preloads that library into the games `serve` starts; `tools/native_build.py` builds it (`--test` compares it with the game's own code); `tools/guest_symbols.py` writes its header of guest addresses from the decomp.
 - `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.

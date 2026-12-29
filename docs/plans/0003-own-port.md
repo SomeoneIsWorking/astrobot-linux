@@ -101,3 +101,18 @@ lookups), so the next profile is inclusive, by call chain.
 Parts of the game's own code are replaced one at a time by native code the running game calls: first the hottest piece
 whose behaviour the decomp can prove, running in the game before the next one starts. Each has a small simulation test
 against the original code. The order and its reasons are recorded here once measured.
+
+Order (2026-12-29). The user's later decision the same day puts parts that fail first, so the order follows control over
+failures and what the decomp can prove. It is not based on a profile of the game's side: none was taken, and in Aerial
+Garden the PC is bound by the renderer's command-processor thread, so these pieces are not expected to raise the frame rate.
+
+1. The display list walk, `display_list_draw_items` and `display_list_draw_items_culled` (decomp
+   `docs/notes/display-list-walk.md`): it draws nearly every mesh list, its whole behaviour is calls through known slots, and
+   the culled one hands the null argument address of issue 0015 to the renderer.
+2. The culled grass path around it: the GPU culling pass, the grass depth prepass and the G-buffer grass.
+3. The display list build, where instances and parts are culled; it would take over the machine-code patches for grass
+   density, flowers and view culling.
+
+How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
+body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
+ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs both on the same input.

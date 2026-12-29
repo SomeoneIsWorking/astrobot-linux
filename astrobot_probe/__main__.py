@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from . import capture, game_options, gpu_time, grass_density, memory, render_scale
 from . import config as game_config
-from . import game_lock, gpu_health
+from . import game_lock, gpu_health, native_pieces
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root
@@ -278,6 +278,7 @@ def run_serve_locked(args) -> int:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
+    config = native_pieces.preload(config)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)

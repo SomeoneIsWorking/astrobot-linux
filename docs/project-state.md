@@ -1,6 +1,6 @@
 # Project state
 
-Updated 2026-12-06.
+Updated 2026-12-29.
 
 Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://github.com/SomeoneIsWorking/astrobot-decomp)), the symbol map and RE notes for `eboot.elf` 01.019.000.
 
@@ -18,6 +18,7 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
 | GPU time and draws per pass and pipeline in a measured window | verified | `serve --gpu-time`, `tools/gpu_time.py`; batch `gpu-time`, plan 0001 step 2: busy 21.6 ms p50 of a 30 ms frame, G-buffer geometry-bound |
+| Parts of the game replaced by native code | partial | plan 0003: the display list walks make the same calls as the game's own on 20,000 random lists (`tools/native_build.py --test`); `serve` preloads them, not yet seen in the game; `play` still runs the game's own |
 | Menu-ready signal | missing | the save-slot menu is driven by `press … until_log` |
 
 ## Current focus

@@ -7,3 +7,6 @@
 [submodule "external/KytyPS5"]
 	path = external/KytyPS5
 	url = https://github.com/SomeoneIsWorking/KytyPS5.git
+[submodule "external/lucent"]
+	path = external/lucent
+	url = https://github.com/SomeoneIsWorking/lucent.git

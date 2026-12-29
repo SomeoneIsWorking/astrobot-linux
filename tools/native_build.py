@@ -1,0 +1,44 @@
+"""Builds the native pieces (`native/`) into build/native/astrobot_native.so with Clang.
+
+`--test` then runs display_list_walk_test: the game's own functions, mapped from the installed executable, against the
+native ones on the same input.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO))
+
+from astrobot_probe import config as game_config  # noqa: E402
+from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
+
+BUILD = LIBRARY.parent
+TEST = "display_list_walk_test"
+
+
+def build(jobs: int) -> None:
+    subprocess.run(["cmake", "-S", str(REPO / "native"), "-B", str(BUILD), "-G", "Ninja",
+                    "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_COMPILER=clang++"], check=True)
+    subprocess.run(["cmake", "--build", str(BUILD), "--parallel", str(jobs)], check=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--jobs", type=int, default=int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", os.cpu_count() or 1)),
+                        help="parallel compile jobs (default: what build_turn.py grants, else all CPUs)")
+    parser.add_argument("--test", action="store_true", help="compare the pieces with the game's own code afterwards")
+    args = parser.parse_args()
+    build(args.jobs)
+    if args.test:
+        config = game_config.load(None, None)
+        subprocess.run([str(BUILD / TEST), str(config.run_folder / config.variant)], check=True)
+
+
+if __name__ == "__main__":
+    main()
