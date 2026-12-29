@@ -122,6 +122,13 @@ and the build decides which exist. Candidates by draws in a captured Aerial Gard
 (plan 0017): sun shadows 1588 of 5009, solid objects 2394, depth first 410. Sun shadows come first: fewer casters, or a
 simple stand-in for small ones. What each saves is counted before it is kept.
 
+Far animated models (the user's idea, 2026-12-29, Fedora): let the skeleton pose of far objects change less often. A slower
+pose alone removes no draw, since every skinned item is a draw of its own (plan 0007, Flowers). It goes together with shared
+poses: far items of one mesh take one of a few poses, so the walk can merge them, and those poses may then update less often.
+This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command processor against 1.9 to 2.7 us for a shadow
+draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. Not built; whether
+the skinned vertex shaders place each instance by its number is being checked first.
+
 How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
 body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
 ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs both on the same input.
@@ -129,3 +136,6 @@ ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs
 Piece 1 in the game (2026-12-29, hidden run, renderer `build/kyty`): both walks installed; `hero_ape_escape` drawn as before.
 In `hero_ape_escape` and `mana_tree` the culled walk left out one list each, at the level's start, which is the draw that
 stopped the game in issue 0015.
+
+Pieces 1 to 3 in the game (2026-12-29, hidden run, Aerial Garden, performance preset): all four functions installed, no error,
+and two pictures at the start of the path show the whole scene as before. Speed was not compared.
