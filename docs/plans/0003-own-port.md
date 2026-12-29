@@ -95,3 +95,9 @@ instructions per present against 392 M for the installed PGO+ThinLTO build (+22%
 4.2 fps in that run, read with swap in use. Its profile is flat by function (none above 4%:
 DrawPrep `ReadyHead`, `RenderExecutor::CommitBindings`, `ExecutePreparedDraw`, `TextureCache`
 lookups), so the next profile is inclusive, by call chain.
+
+## Native pieces (asked by the user, 2026-12-29, Fedora)
+
+Parts of the game's own code are replaced one at a time by native code the running game calls: first the hottest piece
+whose behaviour the decomp can prove, running in the game before the next one starts. Each has a small simulation test
+against the original code. The order and its reasons are recorded here once measured.
