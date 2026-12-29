@@ -2,6 +2,6 @@
  {"wait_log": "Level has started: title_controller_ship", "timeout_s": 300},
  {"wait_log": "LoadLevelResources: worldmap ", "timeout_s": 300},
  {"screenshot": "title"},
- {"wait_reads": 900},
+ {"wait_frames": 1800},
  {"screenshot": "title-end"}
 ]

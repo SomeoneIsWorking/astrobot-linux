@@ -11,7 +11,7 @@ uv run --frozen python -m astrobot_probe serve [--save <name>] [--level <name>] 
 uv run --frozen python -m astrobot_probe ctl status
 uv run --frozen python -m astrobot_probe ctl route routes/title.json
 uv run --frozen python -m astrobot_probe ctl tilt 128 30 --reads 12
-uv run --frozen python -m astrobot_probe ctl wait_reads 300
+uv run --frozen python -m astrobot_probe ctl wait_frames 300
 uv run --frozen python -m astrobot_probe ctl shot after-tilt
 uv run --frozen python -m astrobot_probe ctl log --grep '^\[pad\]' --last 3
 uv run --frozen python -m astrobot_probe ctl stop
@@ -160,8 +160,6 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout, a ca
 |---|---|
 | `status` | pid, running, frame, fps, log line count, folder |
 | `log [--since N] [--grep RE] [--last N]` | log lines with their index |
-| `press BUTTONS`, `stick X Y`, `right_stick X Y`, `tilt PITCH ROLL` (`--reads N`) | holds the input for N game pad reads; returns once the game has read it, with the read counter |
-| `wait_reads N` | no input for N game pad reads |
 | `cancel` | ends the step in progress |
 | `shot NAME` | the next presented frame at the game's output size as `<NAME>-<frame>.png`, written by our renderer (`FrameCapture` in the fork) whatever the window system or what covers the window; `--renderer ours` only |
 | `wait_frames N`, `wait_log RE [--timeout-s]` | waits on presents or on a log line logged during the wait |
@@ -171,7 +169,7 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout, a ca
 | `route FILE` | the steps of a route file in order, stopping at the first error; its log waits also match lines from boot on, so steps already passed go by at once |
 
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
-so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `pad.sock`, `args.txt` (with `--level`)
+so far), pictures, `<label>-perf.csv`, `<label>-smaps.tsv`, `args.txt` (with `--level`)
 and, while the game runs, `root/` (the copies of the executable, renderer and save), removed when
 the session ends.
 
@@ -197,9 +195,7 @@ With our renderer `play` runs with crash tracing on (`KYTY_GPU_BREADCRUMBS`,
 Each launch gets `env-assets/play-logs/<time>/` with `game.log`, and serves the same control
 channel; talk to it with `ctl --play …`: status, log, measure, and with our renderer shot and
 memory (its frame capture socket and guest memory map are in that folder). Like a session, `play`
-overlays our `libScePad.prx` and serves its pad control (`pad.sock`), so `press`, `stick`, `tilt`,
-`wait_reads` and routes drive the player's game too; the injected input is added to the player's
-own pad, which keeps working. SIGTERM, SIGINT or
+overlays our `libScePad.prx`. SIGTERM, SIGINT or
 SIGHUP to `play` (or to the `uv` in front of it) stop the game; the game also gets SIGTERM if
 `play` dies. The session file goes before the game is stopped, since Painted Wall kills the scope a
 few seconds after its close. `play` first stops a running probe session (`serve`), and `serve` refuses to start
@@ -246,37 +242,31 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   for `ctl shot`. Its symbols name functions in `ctl profile`.
 - `--renderer instrumented` runs the PGO-instrumented build (`tools/kyty_build.py --instrumented`),
   which writes `<session>/kyty-<pid>.profraw` every 20 s while a level is
-  played live through `ctl`, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next
+  running, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next
   `tools/kyty_build.py` builds `build/kyty` with (PGO and ThinLTO).
 - The game starts through that `astrohybrid.py run --hybrid` with the renderer's release preset
   (`external/KytyPS5/tools/u59-preset.json`, which the Linux helper leaves out), then what the player's launcher
   settings say (`Width`, `Height`, `FpsLimit`, `Fullscreen`, `PadMotion`, `ExtraEnv`; command-line options
-  override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second) and
-  `APS5_PAD_CONTROL`. The frame counter counts rendered frames; frames a frame generator adds
+  override them), plus `ASTROHYBRID_FPS_LOG=1` (a `[fps] frame=N` line each second). The frame counter counts rendered frames; frames a frame generator adds
   are not in it. The game writes to a terminal, so its lines arrive as they are written.
 - The helper execs the game, so the child PID is the game's; stop is SIGINT, then kill after 10 s.
 
-## Control (`pad`, `scenario`)
+## Control (`scenario`)
 
-Every session overlays `libs/libScePad.prx` with our AnyPS5 build (`external/AnyPS5`, branch
-`astrobot`), which serves a pad control socket inside the game at `APS5_PAD_CONTROL`
-(`<session>/pad.sock`). A request is one line,
-`<id> <buttons> <reads> [lx ly rx ry] [touch(x,y,id,active)] [tilt(pitch,roll)]`: the input is
-applied to exactly `<reads>` of the game's port-0 pad reads, then released, and the reply
-`<id> done read=<n>` carries the game's read counter. The game reads the pad about 30 times a
-second whatever its frame rate, so input timing is the game's own input clock, not wall time. A
-client that hangs up cancels its request. Tilt is 0..255 per axis, 128 level, ±45° at the ends; the
-pad turns toward it at 3 rad/s and back to level on release, reporting the turn as angular velocity;
-a rock prompt wants alternating tilts (`tilt 128 30`, `tilt 128 226`, 12 reads each).
+No command, step or test sends the game input (rule of 2026-12-30): a state is reached through the game's own
+commands (`serve --level`, `--save`), and whether pads and keys work is for the player to see. Every session overlays
+`libs/libScePad.prx` with the build of `external/AnyPS5` (branch `astrobot`), the one the player gets. That library can
+still serve a socket for injected input at `APS5_PAD_CONTROL`; nothing sets it, and the code goes when the library is
+next built.
 
 `--env APS5_PAD_TRACE 1` (fork) logs once a second what port 0 reported: reads by `scePadRead` and
-`scePadReadState`, motion enabled, the injected tilt, orientation, gyro, its peak, acceleration.
+`scePadReadState`, motion enabled, orientation, gyro, its peak, acceleration.
 The game reads with `scePadRead` 30 times a second.
 
 Game facts the routes rely on:
 
 - The title loads the worldmap on its own (`LoadLevelResources: worldmap`) and takes input only
-  after that; a press can take a few seconds to show, so gate on the log, not on the picture.
+  after that.
 - New Game and loading a slot both open `levels/hub_crashsite_tutorial/anim`; the intro is
   `Level has started: intro_next`; the crash site's first prompt (rock the pad) follows
   `hub_crashsite_tutorial], state changed 6->7` by about 2400 frames.
@@ -417,4 +407,4 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 | `routes/title.json` | the title, taking input |
 | `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
 
-A route sends no input. Walking a level live through `ctl` is the last resort, after a small program that shows the defect.
+A route sends no input.

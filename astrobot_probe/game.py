@@ -15,9 +15,12 @@ import tty
 from pathlib import Path
 
 from .config import GameConfig
-from .pad import Cancelled
 
 PR_SET_PDEATHSIG = 1
+
+
+class Cancelled(RuntimeError):
+    """A wait ended by `ctl cancel`."""
 
 
 def _end_with_parent() -> None:
@@ -53,14 +56,10 @@ def running_games() -> list[int]:
 class GameRun:
     """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
 
-    def __init__(self, config: GameConfig, pad_socket: Path | None, log_path: Path,
-                 first_out_of_memory: bool = False) -> None:
-        """`pad_socket`: where our libScePad serves its pad control (APS5_PAD_CONTROL);
-        `first_out_of_memory`: the kernel kills this game before anything else when memory runs out."""
+    def __init__(self, config: GameConfig, log_path: Path, first_out_of_memory: bool = False) -> None:
+        """`first_out_of_memory`: the kernel kills this game before anything else when memory runs out."""
         env = os.environ.copy()
         env["ASTROHYBRID_FPS_LOG"] = "1"
-        if pad_socket is not None:
-            env["APS5_PAD_CONTROL"] = str(pad_socket)
         command = config.launch_command()
         # Line-buffered: a run that is killed (openSU closing it, a crash) keeps its last lines.
         self._log = log_path.open("w", buffering=1, encoding="utf-8", errors="replace")

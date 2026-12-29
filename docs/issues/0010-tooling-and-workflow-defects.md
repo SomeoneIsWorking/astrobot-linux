@@ -45,7 +45,7 @@ Defects, each to be fixed in the tracked tools:
 - 5: `tools/kyty_build.py --source <worktree> [--target NAME]` builds a worktree into
   `build/<worktree>-build` (plain release, so branches compare alike) and every build holds
   `build/.build.lock`.
-- 6: `routes/level-quick.json` settles 900 pad reads and measures 300 frames on foot in the grass,
+- 6: `routes/level-quick.json` settles 900 frames and measures 300 frames on foot in the grass,
   the slow part of Aerial Garden on both machines; `level-pc.json` is gone.
 - 7: AGENTS.md says to `submodule deinit --all -f` a worktree before removing it.
 - Measurements go to the Ally (AGENTS.md).
