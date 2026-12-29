@@ -95,7 +95,15 @@ def configure(source: Path, build: Path, options: list[str]) -> None:
     if missing:
         raise SystemExit(f"KytyPS5 submodules are missing: git -C {source} submodule update --init "
                          "--depth 1 " + " ".join(f"3rdparty/{name}" for name in missing))
-    subprocess.run(configure_command(source, build, options), check=True)
+    subprocess.run(configure_command(source, build, [*compilers(), *options]), check=True)
+
+
+def compilers() -> list[str]:
+    """Clang by its full path. A bare name that PATH resolves elsewhere than the build tree's cache (ccache's
+    own `clang` links) makes CMake throw the cache away and configure again without the other options."""
+    path = os.pathsep.join(folder for folder in os.environ["PATH"].split(os.pathsep) if "ccache" not in folder)
+    return [f"-DCMAKE_{language}_COMPILER={shutil.which(name, path=path)}"
+            for language, name in (("C", "clang"), ("CXX", "clang++"))]
 
 
 def checkout_sdk(source: Path) -> None:
@@ -222,6 +230,11 @@ def merge(raw: list[Path]) -> Path:
     return PROFILE
 
 
+def build_jobs() -> int:
+    """The jobs build_turn.py granted this build, else every core."""
+    return int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or os.cpu_count())
+
+
 def profile_copy() -> Path:
     """The profile under a name that changes with its contents."""
     data = PROFILE.read_bytes()
@@ -249,7 +262,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--target", action="append", default=[], metavar="NAME",
                         help="build this target instead of kyty_gpu (repeatable), e.g. "
                         "shader_recompiler_compute_tests")
-    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: all CPUs here, 6 on the Ally)")
+    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: what build_turn.py grants, else all CPUs; 6 on the Ally)")
     parser.add_argument("--sanitize", choices=("thread",),
                         help="worktree builds: build with ThreadSanitizer into build/<worktree name>-tsan-build "
                         "(the CP bench's kyty_cp_replay and test programs; the runtime is linked shared)")
@@ -303,7 +316,7 @@ def main(argv: list[str]) -> int:
         print(build_on_ally(source, directory.resolve(), options, min(args.jobs or 6, 6), targets,
                             args.sanitize))
         return 0
-    print(build(source, directory.resolve(), options, args.jobs or os.cpu_count(), targets))
+    print(build(source, directory.resolve(), options, args.jobs or build_jobs(), targets))
     return 0
 
 

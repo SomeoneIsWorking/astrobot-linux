@@ -66,5 +66,31 @@ Next: the fatal reports whether a draw SET_BASE was ever parsed, its address and
 queue, front mode (real parse or prefetch) and packet; and the game's callers of `sceAgcDcbSetBaseIndirectArgs`
 (NID `RmaJwLtc8rY`) are read in the decomp for when it sets the base.
 
-On hold since 2026-12-28 (the user, Fedora): no token budget for the full trace now. The cheap first step when it resumes is
-the extra report in the fatal alone, so that the next crash in normal play says which case it is.
+On hold 2026-12-28 to 2026-12-29 (token budget); resumed 2026-12-29 as the first task, since the casino level cannot be
+finished with it.
+
+## Four times in a row in the casino level (2026-12-29, Fedora PC, from the play logs)
+
+`20261229-101610`, `-102722`, `-103849` and `-104531` all end in this fatal (renderer 48d6ec71) in the level `casino`
+(`StartLevel casino` at 1:37 to 1:54), after about 11, 11, 6 and 6 minutes of session. A fifth launch was closed at once. The level
+was not finished in any of them, so "intermittent" does not describe it there.
+
+## Trace (2026-12-29, static, the game's code)
+
+The logs of the casino runs show tens of thousands of native indexed indirect draws every 10 s before the fatal, and bases
+survive `Reset` and both front-state copies. So the last SET_BASE carried a null address, set by the game. Addresses are
+guest addresses in `eboot.elf`:
+
+- `sceAgcDcbSetBaseIndirectArgs` is called by three draw helpers: 0x4840a0 (base from the buffer object's `+0x8`), 0x484300
+  and 0x484500 (from `+0x18`). None checks the address.
+- 0x4840a0 serves the water, flow volume and fluid (SDF) surfaces. Their argument buffers have constant sizes, so their
+  address is null only when an allocation fails.
+- 0x484300 and 0x484500 serve the GPU-culled mesh draws. The list walker 0x4aaec0 writes the display list's argument
+  address (list `+0x58`) into a placeholder buffer object just before each draw. `display_list_build` sets `+0x58` only for a
+  pass job with flag 0x20 and the byte at job `+0xd1`; otherwise it stays null.
+- The culled draws check the list's culling arrays (`+0x40`, `+0x50`, `+0x60`) before drawing in 0x7094c10, but the
+  grass depth prepass (`ZPrepassGrass`, 0x7464d70 through 0x742eaa0 and 0x7094a60) walks the list without that check.
+
+Inferred from this and not yet seen running: a grass depth prepass list built without culling arguments is drawn with
+culling on. The renderer reports the case itself: the fatal names the SET_BASE history (fork 9e9d4e35), and
+`AgcDcbSetBaseIndirectArgs` logs the guest call chain that recorded a null draw base (fork 1fffc157).
