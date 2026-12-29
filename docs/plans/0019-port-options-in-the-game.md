@@ -26,4 +26,8 @@ what it decides can follow a value that changes from one frame to the next.
 - Changed at the next start, and marked so in the menu: what sizes the game's buffers (render scale, shadow map size, FSR to
   4K).
 
+The renderer fork already has an F10 cheat menu (`src/hybrid/cheats/`) over the game, used by controller, keyboard or mouse, which
+keeps the input from the game while open. The options become a page of it instead of a second menu; its F10 needs a controller
+way in, if it has none.
+
 Order: small objects and small shadow casters first, as the native build already applies both limits; they prove the menu.
