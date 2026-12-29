@@ -394,4 +394,4 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 | `routes/title.json` | the title, taking input |
 | `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
 
-A route sends no input: a level is walked by playing it live through `ctl`.
+A route sends no input. Walking a level live through `ctl` is the last resort, after a small program that shows the defect.
