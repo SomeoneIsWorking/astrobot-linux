@@ -1,7 +1,7 @@
 ---
 id: 20
 title: Bug reports with the last seconds recorded
-status: open
+status: on hold
 created: 2026-12-29
 ---
 
@@ -9,6 +9,10 @@ created: 2026-12-29
 
 The user wants a bug report with a short recording in every project (2026-12-29, passed on by the coordinator). It comes after
 the porting work of plan 0003 and the options menu of plan 0019.
+
+On hold: the user thinks it may be too heavy for this game (2026-12-29, Fedora). Nothing here is built without their go. A lighter
+form that records nothing while playing: one key saves a folder with the picture on screen, the end of the log, the level and
+the options in use. Screenshots and logs exist already.
 
 ## Design (not built)
 
