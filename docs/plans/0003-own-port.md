@@ -129,6 +129,12 @@ This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command p
 draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. Not built; whether
 the skinned vertex shaders place each instance by its number is being checked first.
 
+How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
+depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames
+once; an offline tool runs them through the shipping native code with and without the cut and counts draws, binds and
+instances per pass, priced in instructions per operation from the renderer's bench and replay. The game is started only to
+make a recording and to look at the picture of a finished cut. Not built yet.
+
 How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
 body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
 ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs both on the same input.
