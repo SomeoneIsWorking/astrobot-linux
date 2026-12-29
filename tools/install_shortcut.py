@@ -1,11 +1,10 @@
 """Installs this machine's Astro Bot shortcuts, which start the game through `astrobot_probe play`.
 
-- ~/.local/share/applications/astro-bot.desktop: the menu entry, also Painted Wall's game entry
-  (Painted Wall runs it in its own gamescope).
+- ~/.local/share/applications/astro-bot.desktop: the menu entry, which openSU lists by itself; it names
+  the game's art and the label of Play (openSU docs/guide/stores.md).
 - ~/Desktop/astro-bot.desktop: the same command, on the desktop (the window is high-pixel-density,
   so the picture is the screen's own pixels).
-Then refreshes the Painted Wall entry (`paintedwall games add`, idempotent) if Painted Wall is
-installed. Per machine; nothing here is committed. Re-run after changing the launch.
+Per machine; nothing here is committed. Re-run after changing the launch.
 """
 
 from __future__ import annotations
@@ -23,12 +22,15 @@ MENU = Path.home() / ".local" / "share" / "applications" / "astro-bot.desktop"
 DESKTOP = Path.home() / "Desktop" / "astro-bot.desktop"
 ICON = Path.home() / ".local" / "share" / "icons" / "astro-bot.png"
 
+BOX_ART = "steamgriddb/5454475/Astro Bot"
+LABEL = "AstroHybrid"  # at most 24 characters, no platform
+
 
 def entry(command: list[str], comment: str) -> str:
     return "\n".join([
         "[Desktop Entry]", "Type=Application", "Name=Astro Bot", f"Comment={comment}",
         f"Exec={shlex.join(command)}", f"Path={REPO}", f"Icon={ICON}", "Categories=Game;",
-        "Terminal=false", ""])
+        "Terminal=false", f"X-OpenSU-BoxArt={BOX_ART}", f"X-OpenSU-Label={LABEL}", ""])
 
 
 def main(argv: list[str]) -> int:
@@ -46,8 +48,6 @@ def main(argv: list[str]) -> int:
     for path in (MENU, DESKTOP):
         subprocess.run(["desktop-file-validate", str(path)], check=True)
         print(f"wrote {path}")
-    if shutil.which("paintedwall"):
-        subprocess.run(["paintedwall", "games", "add", str(MENU), "--title", "Astro Bot"], check=True)
     return 0
 
 

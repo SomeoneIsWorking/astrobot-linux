@@ -29,7 +29,7 @@
 - `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
 - `tests/`: focused tests (`uv run --frozen python -m unittest tests.<module>`); `test_executable_mods` and `test_game_fixes` patch a copy of the installed executable and run the appended code natively.
 - `routes/`: step lists that reach a scene inside a session.
-- `tools/install_shortcut.py`: this machine's menu, Desktop and Painted Wall entries for `play`.
+- `tools/install_shortcut.py`: this machine's menu, Desktop and openSU entries for `play`.
 - `tools/anyps5_build.py`, `tools/build-image/`: builds the AnyPS5 fork (`external/AnyPS5`) in a Fedora container.
 - `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
 - `tools/measure.py`: arms of a change measured in the game on `ssh ally` (default) or this PC; one table of fps and CP instructions per present with spread.
