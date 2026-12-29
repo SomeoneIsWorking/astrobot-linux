@@ -128,8 +128,8 @@ poses: far items of one mesh take one of a few poses, so the walk can merge them
 This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command processor against 1.9 to 2.7 us for a shadow
 draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
 vertex shaders place each instance by its number and poses are in the model's own space (aerial-4 capture), so it can work.
-Built (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen) but not installed: the build
-leaves every model its own pose until the defect below is settled; `ctl lighter shared-poses` switches it.
+Installed (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen); models named `enemy*` and
+`bot*` keep their own poses, since the player reads their moves.
 
 What makes the draws (the recording of 2026-12-29, one frame at the start of the path, the game's lists): of 2,141 G-buffer
 draws the flock of `wildlife_flamingo_far_bg` in the background makes 309, the level's own ground `aerial_garden_area_4v` 234,
@@ -153,7 +153,7 @@ The depth prepass spares the graphics chip only; the G-buffer writes the same de
 One hidden run at that spot (2026-12-29, busy PC), three windows a side switched in turn: 143.6, 147.1 and 153.7 M
 instructions a present with the game's lists, 129.5, 133.3 and 148.2 M with all three; the pictures alike but for what moves;
 no frame rate difference shown (17 to 24 fps on both sides, moved by the PC's load). The last two are installed since then
-(`kInstalledChoices`); shared poses wait for the black disc below. Not yet seen by the user.
+(`kInstalledChoices`), and shared poses after them. Not yet seen by the user.
 
 That run also corrected the prices: a solid object's draw costs 12.8 us, a depth prepass one 3.0, a sun shadow one 2.6. Of the
 23 ms the solid objects are 17, so shadows and prepass are nearly used up. Next: models hidden behind others, which are drawn
@@ -186,8 +186,4 @@ frame:
 | shared poses | 3,142 | 1,560 | 189 | 789 | 109.7 M |
 
 22% fewer draws and 12% fewer instructions, about 17 k for each draw saved and not the 35 k of plan 0017: those draws were the
-cheap ones that continue the one before. No frame rate gain shown (25 to 26 fps on both sides). Defect: a flat black disc at
-the crown of a tree right of the path in two of the pictures, absent in the game's own; its model and cause are not known.
-The disc moves and comes and goes, and small dark specks fly near that tree in the game's own pictures too, so it is not yet
-shown that shared poses cause it. Next: one run that switches them on and off at that spot (`ctl lighter`), with a picture
-and a recording each time; then a new `aerial-garden.lists`, since the file format has gained the camera.
+cheap ones that continue the one before. No frame rate gain shown (25 to 26 fps on both sides). The flat black disc first blamed on it is a falling leaf of the pink trees, drawn black by the game's own code too (issue 0017).
