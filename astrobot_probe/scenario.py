@@ -1,5 +1,6 @@
 """Steps that drive and observe a live game: sent one at a time over the session's control
-channel, or a route file (a JSON list of steps) replayed into the session.
+channel, or a route file (a JSON list of steps) replayed into the session. A route waits and measures;
+input steps are for live play and are refused in one.
 
 Input is counted in the game's own pad reads (about 30 a second), presents in its frames:
   {"wait_reads": 30}                             no input for 30 game reads
@@ -7,8 +8,6 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"wait_log": "Level has started: title_controller_ship", "timeout_s": 300}
                                                  a regex over lines logged since the previous step began
   {"press": "cross", "reads": 6}                 buttons joined by "+", or "release"
-  {"press": "cross", "until_log": "LoadLevelResources: c01", "every_reads": 60, "tries": 10}
-                                                 for a menu that logs nothing when it takes input
   {"stick": [128, 0], "reads": 30}               left stick X Y, 0..255, 128 centre
   {"right_stick": [255, 128], "reads": 15}
   {"tilt": [128, 255], "reads": 15}              pitch, roll
@@ -40,6 +39,7 @@ from .pad import PadControl
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
+INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
 
 
 class StepRunner:
@@ -74,9 +74,7 @@ class StepRunner:
         elif "wait_log" in step:
             return self.game.wait_log(re.compile(step["wait_log"]), self.log_cursor,
                                       float(step.get("timeout_s", STEP_TIMEOUT_S)))
-        elif "until_log" in step:
-            return self.press_until(step)
-        elif any(name in step for name in ("press", "stick", "right_stick", "tilt")):
+        elif any(name in step for name in INPUT_STEPS):
             left = tuple(step["stick"]) if "stick" in step else None
             right = tuple(step["right_stick"]) if "right_stick" in step else None
             tilt = tuple(step["tilt"]) if "tilt" in step else None
@@ -129,25 +127,15 @@ class StepRunner:
             raise ValueError("this session has no pad control")
         self.report.append(f"[pad] {json.dumps(step)} done at read {command(self.pad)}")
 
-    def press_until(self, step: dict) -> int:
-        """Presses, waits `every_reads` game reads, and looks for the line; up to `tries` times."""
-        pattern = re.compile(step["until_log"])
-        hold = int(step.get("reads", 6))
-        every = int(step.get("every_reads", 60))
-        tries = int(step.get("tries", 10))
-        for _ in range(tries):
-            first = self.game.line_count
-            self.reads(step, lambda pad: pad.hold(step["press"], hold))
-            self.reads(step, lambda pad: pad.wait(every))
-            for index, line in enumerate(self.game.lines(self.log_cursor), self.log_cursor):
-                if pattern.search(line):
-                    return index
-            self.log_cursor = min(self.log_cursor, first)
-        raise TimeoutError(f"{step['press']} {tries} times without a line matching {pattern.pattern!r}")
-
 
 def load_route(path: Path) -> list[dict]:
     steps = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(steps, list):
         raise ValueError(f"{path}: a route is a JSON list of steps")
+    pending = list(steps)
+    while pending:
+        step = pending.pop()
+        pending += step.get("steps", [])
+        if any(name in step for name in INPUT_STEPS):
+            raise ValueError(f"{path}: {json.dumps(step)}: a route sends no input; play it live with `ctl`")
     return steps

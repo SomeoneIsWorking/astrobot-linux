@@ -9,7 +9,7 @@ while it keeps running. It changes nothing in the install and never touches the 
 ```sh
 uv run --frozen python -m astrobot_probe serve [--save <name>] [--level <name>] [--renderer ours] [--windowed --width 1920 --height 1080] [--env NAME VALUE]
 uv run --frozen python -m astrobot_probe ctl status
-uv run --frozen python -m astrobot_probe ctl route routes/crashsite.json
+uv run --frozen python -m astrobot_probe ctl route routes/title.json
 uv run --frozen python -m astrobot_probe ctl tilt 128 30 --reads 12
 uv run --frozen python -m astrobot_probe ctl wait_reads 300
 uv run --frozen python -m astrobot_probe ctl shot after-tilt
@@ -245,8 +245,8 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   worktree's, `tools/kyty_build.py --source <worktree>`), and sets `KYTY_FRAME_CAPTURE_SOCKET=<session>/frame.sock`
   for `ctl shot`. Its symbols name functions in `ctl profile`.
 - `--renderer instrumented` runs the PGO-instrumented build (`tools/kyty_build.py --instrumented`),
-  which writes `<session>/kyty-<pid>.profraw` every 20 s; `routes/pgo-train.json` is the recording
-  route, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next
+  which writes `<session>/kyty-<pid>.profraw` every 20 s while a level is
+  played live through `ctl`, and `tools/kyty_build.py --merge <files>` turns the result into the profile the next
   `tools/kyty_build.py` builds `build/kyty` with (PGO and ThinLTO).
 - The game starts through that `astrohybrid.py run --hybrid` with the renderer's release preset
   (`external/KytyPS5/tools/u59-preset.json`, which the Linux helper leaves out), then what the player's launcher
@@ -392,5 +392,6 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 | File | Reaches |
 |---|---|
 | `routes/title.json` | the title, taking input |
-| `routes/crashsite.json` | new game (or slot 1 of a save), intro, the crash site's rock prompt |
-| `routes/level-walk.json` | `level-quick.json` (the measure default), then six pictures 20 pad reads apart while Astro walks forward (pop-in of distant parts) |
+| `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
+
+A route sends no input: a level is walked by playing it live through `ctl`.
