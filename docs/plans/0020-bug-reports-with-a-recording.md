@@ -24,4 +24,6 @@ the porting work of plan 0003 and the options menu of plan 0019.
 
 ## Open
 
-- Whether the form, a separate window, can open over the game in full screen, and how it is opened with a controller.
+- The form is an RmlUi 6.3 document in the application's own context. The renderer draws its overlays with ImGui and has no
+  RmlUi, so it needs a context and a Vulkan render interface that also decodes the attached pictures.
+- The form expects a frozen game: how the game is held while it is open, and how it is opened with a controller.
