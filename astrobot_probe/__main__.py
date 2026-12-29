@@ -17,6 +17,7 @@ from . import capture, game_options, gpu_time, grass_density, memory, render_sca
 from . import config as game_config
 from . import game_lock, gpu_health, native_pieces
 from .game import GameRun, running_games
+from .pad import PadControl
 from .run_root import build_run_root
 from .scenario import CONTROL, BOOT_TIMEOUT_S, StepRunner, load_route
 from .session import Session, serve
@@ -152,8 +153,9 @@ def run_play(args) -> int:
                             player_save=not args.save)
     config = native_pieces.preload(config)
     game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
-    game = GameRun(config, out / "game.log")
-    session = Session(game, StepRunner(game, out), out)
+    # No pad control: nothing but the player's own pad and keys plays this game.
+    game = GameRun(config, None, out / "game.log")
+    session = Session(game, StepRunner(game, None, out), out)
     watchdog = FreezeWatchdog(game, out)
     for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
         signal.signal(number, lambda *_: session.request_stop())
@@ -186,8 +188,15 @@ def add_ctl(sub) -> None:
                            "its log waits also match lines logged before it started, so steps the "
                            "game has already passed go by at once")
     route.add_argument("file", type=Path)
+    for name, nargs, meta in (("press", 1, ("BUTTONS",)), ("stick", 2, ("X", "Y")),
+                              ("right_stick", 2, ("X", "Y")), ("tilt", 2, ("PITCH", "ROLL"))):
+        p = cmd.add_parser(name, help=f"{name} then wait out the hold; values 0..255, 128 centre"
+                           if name != "press" else "buttons joined by '+', or 'release'")
+        p.add_argument("values", nargs=nargs, metavar=meta)
+        p.add_argument("--reads", type=int, default=6, help="game pad reads to hold it (about 30 a second)")
     cmd.add_parser("shot", help="picture of the presented frame (our renderer)").add_argument("name")
     cmd.add_parser("wait_frames", help="wait for N presents").add_argument("frames", type=int)
+    cmd.add_parser("wait_reads", help="no input for N game pad reads").add_argument("reads", type=int)
     cmd.add_parser("cancel", help="end the step in progress")
     wait_log = cmd.add_parser("wait_log", help="wait for a log line matching a regex")
     wait_log.add_argument("pattern")
@@ -269,6 +278,7 @@ def run_serve_locked(args) -> int:
                               upscale=args.upscale)
     out.mkdir(parents=True)
     overlays = {name: Path(path) for name, path in args.overlay}
+    # Driving goes through the pad control in our libScePad.
     overlays["libs/libScePad.prx"] = FORK_PAD
     if renderer := renderer_file(args):
         overlays["libs/kyty_gpu.so"] = renderer
@@ -280,10 +290,11 @@ def run_serve_locked(args) -> int:
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
-    game = GameRun(config, out / "game.log", first_out_of_memory=True)
+    pad = PadControl(out / "pad.sock")
+    game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
     gpu = gpu_time.GpuTimeWindow(game, out / GPU_TIME_FOLDER) if args.gpu_time else None
-    session = Session(game, StepRunner(game, out, grass, gpu), out)
+    session = Session(game, StepRunner(game, pad, out, grass, gpu), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
         print(f"serving {out}", flush=True)
@@ -310,6 +321,10 @@ def ctl_step(args) -> dict:
     name = args.ctl
     if name == "step":
         return json.loads(args.json)
+    if name == "press":
+        return {"press": args.values[0], "reads": args.reads}
+    if name in ("stick", "right_stick", "tilt"):
+        return {name: [int(value) for value in args.values], "reads": args.reads}
     if name == "shot":
         return {"screenshot": args.name}
     if name == "record_lists":
@@ -318,6 +333,8 @@ def ctl_step(args) -> dict:
         return {"lighter": args.names}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
+    if name == "wait_reads":
+        return {"wait_reads": args.reads}
     if name == "wait_log":
         return {"wait_log": args.pattern, "timeout_s": args.timeout_s}
     if name == "profile":
@@ -338,7 +355,8 @@ def run_ctl(args) -> int:
         request(session_file, "/cancel", {})
         raise SystemExit(128 + number)
 
-    if args.ctl in ("step", "route", "wait_frames", "wait_log", "measure"):
+    if args.ctl in ("step", "route", "press", "stick", "right_stick", "tilt", "wait_frames", "wait_reads",
+                    "wait_log", "measure"):
         for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(number, cancel_step)
     if args.ctl == "status":

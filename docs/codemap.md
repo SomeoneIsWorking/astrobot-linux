@@ -5,7 +5,8 @@
 - `astrobot_probe/config.py`: where the dump and install are, the launcher's default game settings, and the renderer switches a run asks for (frame generation).
 - `astrobot_probe/run_root.py`: the launcher tree of a session or a `play` launch, its save memory (a private copy or the player's own), file overlays.
 - `astrobot_probe/game.py`: one game process: launch, log capture, frame counter, log waits, stop.
-- `astrobot_probe/scenario.py`: the steps a session runs (waits, pictures, memory, measured windows).
+- `astrobot_probe/pad.py`: controller commands for `APS5_PAD_INPUT_FILE` (buttons, sticks, tilt).
+- `astrobot_probe/scenario.py`: the steps a session runs (waits, input, pictures, memory, measured windows).
 - `astrobot_probe/capture.py`: pictures of the presented frame, requested from our renderer's `frame.sock`.
 - `astrobot_probe/executable.py`: the session copy of the game executable, read and patched at guest addresses from the decomp's symbol map.
 - `astrobot_probe/render_scale.py`: `serve --render-scale`, the game's render size per DRS level (and what derives from it) scaled in a session copy of the executable.
@@ -24,7 +25,7 @@
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
 - `astrobot_probe/gpu_time.py`: `serve --gpu-time`, the renderer's gated GPU timestamp captures of a measured window summed per render pass and pipeline, and the per-batch report.
 - `external/astrobot-decomp/`: the decomp (symbol map `symbols/eboot.csv`, RE notes); guest addresses come from here.
-- `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` is the pad library the game loads.
+- `external/AnyPS5/`: our AnyPS5 fork; `core/libs/prx/libScePad` holds the pad control (`PadControl`).
 - `external/KytyPS5/`: our KytyPS5 fork with AstroHybrid's series, the renderer `kyty_gpu.so` (`cmake/kytyGpuModule.cmake`, `src/hybrid/kytyGpuBridge.cpp`).
 - `tests/`: focused tests (`uv run --frozen python -m unittest tests.<module>`); `test_executable_mods` and `test_game_fixes` patch a copy of the installed executable and run the appended code natively.
 - `routes/`: step lists that reach a scene inside a session.

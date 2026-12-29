@@ -10,8 +10,10 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 |---|---|---|
 | Launch the installed build with a private save and stop it | verified | `scratch/runs/*-crashsite/root/Build/RunHybrid/_sd_mem` written, the player's stays empty |
 | Live session over a control channel (`serve`/`ctl`) | verified | one game process driven command by command, game-window pictures |
+| Buttons and sticks held for N game pad reads, inside the game | verified | `APS5_PAD_CONTROL`, fork 20a0bbe6dc; in Aerial Garden the game reads the pad once per frame |
 | Start a level directly | verified | `serve --level underwater_aerial_garden` (the game's `-lvl`), `StartLevel aerial_garden` at 0:23 game time |
 | Cancel a step in progress | verified | `ctl cancel`; an interrupted `ctl` cancels its step |
+| Motion input by command | verified | `ctl tilt`, fork 53b5ddf634; the crash-site rock prompt passed (issue 0001) |
 | Controller and mic features the game reads, against ours | partial | issue 0002 audit from imports, call sites and level data; a mic blower not yet seen in the running game |
 | CPU cost per thread per present | verified | `crashsite-idle`, two runs, p50 spread 0.2–6 % per thread |
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |

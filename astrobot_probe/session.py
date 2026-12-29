@@ -3,7 +3,7 @@
 The game starts once; a client sends steps (the step format of scenario.py) one at a time and gets
 back what each produced: the log lines it caused, report lines and files. Steps run one at a time.
 
-  POST /step   {"wait_frames": 60} -> {"frame", "lines", "report", "files"}
+  POST /step   {"press": "cross"}  -> {"frame", "lines", "report", "files"}
   GET  /status                     -> {"pid", "running", "frame", "fps", "line_count", "out"}
   GET  /log?since=N&grep=RE&last=N -> {"lines": [[index, text], ...], "line_count"}
   POST /stop                       -> {"exit"}
@@ -57,8 +57,10 @@ class Session:
                     "files": [str(path) for path in self.runner.files[first_file:]]}
 
     def cancel(self) -> dict:
-        """Ends the step in progress (its waits); not behind the step lock."""
+        """Ends the step in progress (its waits and its pad command); not behind the step lock."""
         self.game.cancel_waits()
+        if self.runner.pad is not None:
+            self.runner.pad.cancel()
         return {"cancelled": True}
 
     def status(self) -> dict:

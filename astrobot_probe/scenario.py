@@ -1,10 +1,16 @@
 """Steps that drive and observe a live game: sent one at a time over the session's control
 channel, or a route file (a JSON list of steps) replayed into the session. A route waits and measures;
-no step sends input.
+input steps are for live play and are refused in one.
 
+Input is counted in the game's own pad reads (about 30 a second), presents in its frames:
+  {"wait_reads": 30}                             no input for 30 game reads
   {"wait_frames": 600}
   {"wait_log": "Level has started: title_controller_ship", "timeout_s": 300}
                                                  a regex over lines logged since the previous step began
+  {"press": "cross", "reads": 6}                 buttons joined by "+", or "release"
+  {"stick": [128, 0], "reads": 30}               left stick X Y, 0..255, 128 centre
+  {"right_stick": [255, 128], "reads": 15}
+  {"tilt": [128, 255], "reads": 15}              pitch, roll
   {"screenshot": "title"}                        the presented frame (our renderer only)
   {"measure": "worldmap", "frames": 1800}        cost lines for that many presents
   {"measure": "walk", "steps": [...]}            cost lines while the inner steps run
@@ -32,17 +38,20 @@ from .game import GameRun
 from .gpu_time import GpuTimeWindow
 from .grass_density import GrassCounters
 from .meter import WindowMeter
+from .pad import PadControl
 
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
 CONTROL = "native-control"  # the native pieces' folder in the session's
+INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
 
 
 class StepRunner:
-    def __init__(self, game: GameRun, out: Path,
+    def __init__(self, game: GameRun, pad: PadControl | None, out: Path,
                  grass: GrassCounters | None = None, gpu: GpuTimeWindow | None = None) -> None:
         self.game = game
+        self.pad = pad
         self.out = out
         self.grass = grass
         self.gpu = gpu
@@ -63,11 +72,19 @@ class StepRunner:
         self.log_cursor = start if matched is None else matched + 1
 
     def run_step(self, step: dict) -> int | None:
-        if "wait_frames" in step:
+        if "wait_reads" in step:
+            self.reads(step, lambda pad: pad.wait(int(step["wait_reads"])))
+        elif "wait_frames" in step:
             self.wait(int(step["wait_frames"]))
         elif "wait_log" in step:
             return self.game.wait_log(re.compile(step["wait_log"]), self.log_cursor,
                                       float(step.get("timeout_s", STEP_TIMEOUT_S)))
+        elif any(name in step for name in INPUT_STEPS):
+            left = tuple(step["stick"]) if "stick" in step else None
+            right = tuple(step["right_stick"]) if "right_stick" in step else None
+            tilt = tuple(step["tilt"]) if "tilt" in step else None
+            self.reads(step, lambda pad: pad.hold(step.get("press", "release"), int(step.get("reads", 6)),
+                                                  left, right, tilt))
         elif "screenshot" in step:
             path, frame = capture.frame_picture(self.out, self.out / f"{step['screenshot']}-{self.game.frame}.png")
             self.report.append(f"[screenshot] {step['screenshot']}: {frame}")
@@ -113,9 +130,21 @@ class StepRunner:
             raise ValueError(f"unknown step {step}")
         return None
 
+    def reads(self, step: dict, command) -> None:
+        """Runs a pad command; the game's read counter at its end goes in the report."""
+        if self.pad is None:
+            raise ValueError("this session has no pad control")
+        self.report.append(f"[pad] {json.dumps(step)} done at read {command(self.pad)}")
+
 
 def load_route(path: Path) -> list[dict]:
     steps = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(steps, list):
         raise ValueError(f"{path}: a route is a JSON list of steps")
+    pending = list(steps)
+    while pending:
+        step = pending.pop()
+        pending += step.get("steps", [])
+        if any(name in step for name in INPUT_STEPS):
+            raise ValueError(f"{path}: {json.dumps(step)}: a route sends no input; play it live with `ctl`")
     return steps

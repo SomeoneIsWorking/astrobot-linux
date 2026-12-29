@@ -34,8 +34,8 @@ released). A DS4 full pull reaches 255 (SDL's trigger axis 0..32767, `PadInput.c
 
 ## Check
 
-`play` with `--save` and `--level hard_spring_punch` (gloves from the start); the player pulls L2 and R2,
-and the glove extends.
+A session with `--level hard_spring_punch` (gloves from the start), `ctl press l2` / `ctl press r2`,
+and a shot during the press shows the glove extending.
 
 Not yet shown in the game: the Ally was busy with another agent's back-to-back measurement runs
 (the probe allows one game at a time), so the check above has not run. `guest_pad` passes (Ally,
