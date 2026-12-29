@@ -89,6 +89,14 @@ static_assert(
 // The most items one instanced draw takes.
 inline constexpr std::int32_t kMaxInstances = 64;
 
+// Whether two skinned items can share one instanced draw, which has a single set of bones.
+[[nodiscard]] inline bool samePose(const DisplayListItem &left,
+                                   const DisplayListItem &right) noexcept {
+  return left.bones != nullptr && left.bones == right.bones && left.bone_values[0] != 0 &&
+         left.bone_values[0] == right.bone_values[0] &&
+         left.bone_values[1] == right.bone_values[1] && left.bone_flag == right.bone_flag;
+}
+
 // Slots of the game's vtables, in bytes.
 struct MaterialSlot {
   static constexpr std::size_t bind = 0x10, item_data = 0x40, draw = 0x48, draw_indirect = 0x50,

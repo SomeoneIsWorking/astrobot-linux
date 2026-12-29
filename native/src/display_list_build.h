@@ -98,7 +98,11 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
+  // Own: the game's lists. Shared: small skinned models take poses in common (shared_poses.h).
+  enum class Poses : std::uint8_t { Own, Shared };
+
   // The entry, with the calling convention of the function it replaces.
+  template <Poses poses>
   static DisplayList *build(PassJob *job, const BuildServices *services,
                             const DrawRequest *const *const *requests, BuildFilter *filter,
                             std::int32_t capacity, std::int32_t request_count,

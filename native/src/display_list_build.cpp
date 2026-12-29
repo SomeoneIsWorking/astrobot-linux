@@ -5,11 +5,14 @@
 #include "guest_math.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "shared_poses.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <span>
+#include <vector>
 
 namespace astrobot {
 namespace {
@@ -34,11 +37,10 @@ constexpr std::size_t kSort = 0x00;
 
 struct Model {
   static constexpr std::size_t group_count = 0x4a, groups = 0xb0, group_parts = 0xb8,
-                               group_ends = 0xc0, nodes = 0xd8, bones = 0x198;
+                               group_ends = 0xc0, nodes = 0xd8;
 };
 struct ModelInstance {
-  static constexpr std::size_t nodes = 0x8, previous_nodes = 0x10, skin = 0x18, bones = 0x40,
-                               previous_bones = 0x48, own_bones = 0x50, own_previous_bones = 0x58,
+  static constexpr std::size_t nodes = 0x8, previous_nodes = 0x10, skin = 0x18, own_bones = 0x50,
                                own_bounds = 0xd0, group_data = 0x110, data = 0x118,
                                override_counts = 0x120, overrides = 0x128, world = 0x140,
                                key_flag = 0x23a;
@@ -239,6 +241,19 @@ public:
     return m_job.smallest_on_screen >= size / m_half_height;
   }
 
+  // Whether the box looks small enough on the screen, or in a shadow map, to take a shared pose.
+  // Views from one camera agree on it.
+  [[nodiscard]] bool sharesPose(const Bounds &bounds) const noexcept {
+    constexpr float kScreenShare = 0.1F; // of the view's height
+    constexpr float kMapShare = 0.03F;
+    const float size = largestSide(bounds) * m_job.projection.rows[1][1];
+    if (m_orthographic) {
+      return size < kMapShare;
+    }
+    const auto offset = _mm_sub_ps(_mm_loadu_ps(bounds.center), _mm_loadu_ps(m_job.camera));
+    return size < kScreenShare * _mm_cvtss_f32(rootOf(sum3(_mm_mul_ps(offset, offset))));
+  }
+
 private:
   static constexpr double kOrthographic = 1e-10;
 
@@ -283,19 +298,6 @@ struct Subject {
     has_bones = true;
   }
 
-  // The bone matrices an item is drawn with: the instance's own, its shared ones or the model's.
-  [[nodiscard]] std::uint64_t bones(std::size_t own, std::size_t shared) const noexcept {
-    if (!has_bones) {
-      return 0;
-    }
-    for (const auto offset : {own, shared}) {
-      if (const auto matrices = field<std::uint64_t>(request.instance, offset); matrices != 0) {
-        return matrices;
-      }
-    }
-    return field<std::uint64_t>(request.model, Model::bones);
-  }
-
   const DrawRequest &request;
   const std::uint32_t copy_count;
   Matrix world = kIdentity;
@@ -316,9 +318,8 @@ struct Placement {
   std::uint32_t copy;
   Bounds bounds;
   bool shares_bounds = false; // its parts have no culling bounds of their own
-  std::uint64_t bones = 0;
-  std::uint64_t previous_bones = 0;
-  std::uint8_t own_bones = 0;
+  bool shares_pose = false;
+  Pose pose{};
   const void *data = nullptr;
   const std::uint8_t *override_counts = nullptr;
   const PassOverride *const *overrides = nullptr;
@@ -357,7 +358,9 @@ public:
     }
   }
 
-  DisplayList *finish(const GuestHook &sort_key) noexcept {
+  // `requests` lends small models their poses; empty: each keeps its own.
+  DisplayList *finish(const GuestHook &sort_key,
+                      std::span<const DrawRequest *const> requests) noexcept {
     auto *const list = allocate<DisplayList>(m_services.scratch, 1);
     pointer<void(DisplayList *, void *, std::int32_t, std::int32_t)>(
         guest_symbols::display_list_init)(list, m_services.scratch, m_count, m_count * 2);
@@ -370,6 +373,10 @@ public:
         callSlot<kSort>(list->sorter, list->key_buffer, list->sorted_items, list->built_items,
                         list->count);
         list->items = list->sorted_items;
+        if (!requests.empty()) {
+          SharedPoses(requests).apply({list->items, static_cast<std::size_t>(list->count)},
+                                      m_pose_sources, m_filter.front_to_back != 0);
+        }
         fillArrays(*list, data_size);
       }
       for (std::int32_t i = 0; i < m_count; ++i) {
@@ -466,11 +473,9 @@ private:
       return;
     }
 
-    place.bones = subject.bones(ModelInstance::own_bones, ModelInstance::bones);
-    place.previous_bones =
-        subject.bones(ModelInstance::own_previous_bones, ModelInstance::previous_bones);
+    place.pose = Pose::of(request);
+    place.shares_pose = subject.has_bones && m_view.sharesPose(place.bounds);
     if (subject.has_bones) {
-      place.own_bones = static_cast<std::uint8_t>(moves_bones);
       place.data = field<const void *>(instance, ModelInstance::data);
       place.override_counts = field<const std::uint8_t *>(instance, ModelInstance::override_counts);
       place.overrides = field<const PassOverride *const *>(instance, ModelInstance::overrides);
@@ -521,9 +526,9 @@ private:
     const auto slot = static_cast<std::size_t>(m_count);
     auto &candidate = m_storage.candidates[slot];
     candidate = {.mesh = part->mesh,
-                 .bones = place.bones,
-                 .previous_bones = place.previous_bones,
-                 .own_bones = place.own_bones,
+                 .bones = place.pose.bones,
+                 .previous_bones = place.pose.previous_bones,
+                 .own_bones = place.pose.own_bones,
                  .key_flag = subject.key_flag,
                  .copy_flag = 0};
     placeMatrices(subject, place, *part, slot);
@@ -542,6 +547,7 @@ private:
       candidate.copy_flag = request.copy_flags[place.copy];
     }
     m_listener_values[slot] = request.listener_value;
+    m_pose_sources.push_back(place.shares_pose ? &request : nullptr);
     if (subject.copy_count != 0 && request.copy_data != nullptr) {
       m_storage.data[slot] = request.copy_data + place.copy;
     }
@@ -739,6 +745,7 @@ private:
   Matrix *const m_previous;
   Bounds *const m_bounds;
   std::int32_t *const m_bounds_indices;
+  std::vector<const DrawRequest *> m_pose_sources; // null: the item keeps its own pose
 
   const ViewCulling m_view;
   std::int32_t m_count = 0;
@@ -751,6 +758,7 @@ template <typename T> std::size_t bytes(std::size_t count) noexcept {
 
 } // namespace
 
+template <DisplayListBuild::Poses poses>
 DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services,
                                      const DrawRequest *const *const *requests, BuildFilter *filter,
                                      std::int32_t capacity, std::int32_t request_count,
@@ -775,10 +783,21 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   for (std::int32_t i = 0; i < request_count; ++i) {
     builder.add(*list[i]);
   }
-  auto *const result = builder.finish(*sort_key);
+  std::span<const DrawRequest *const> lenders;
+  if constexpr (poses == Poses::Shared) {
+    lenders = {list, static_cast<std::size_t>(request_count)};
+  }
+  auto *const result = builder.finish(*sort_key, lenders);
   job->ended = microseconds();
   job->took = job->ended - job->started;
   return result;
 }
+
+template DisplayList *DisplayListBuild::build<DisplayListBuild::Poses::Own>(
+    PassJob *, const BuildServices *, const DrawRequest *const *const *, BuildFilter *,
+    std::int32_t, std::int32_t, const GuestHook *) noexcept;
+template DisplayList *DisplayListBuild::build<DisplayListBuild::Poses::Shared>(
+    PassJob *, const BuildServices *, const DrawRequest *const *const *, BuildFilter *,
+    std::int32_t, std::int32_t, const GuestHook *) noexcept;
 
 } // namespace astrobot

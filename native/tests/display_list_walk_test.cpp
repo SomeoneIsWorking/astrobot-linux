@@ -468,6 +468,50 @@ std::size_t count(const Outcome &outcome, Call call) {
   return found;
 }
 
+// Items in one pose: the original draws each alone, the native walk 64 at a time.
+bool sharesDraws(World &world, Vtables &vtables, PlainWalk plain) {
+  const Scene scene(world, vtables, 11);
+  constexpr int kPosed = 150;
+  world.list.count = kPosed;
+  for (auto &buffer : world.buffers) {
+    std::memset(&buffer, 1, sizeof(buffer));
+  }
+  for (int i = 0; i < kBuffers; ++i) {
+    world.slots[i].buffer = &world.buffers[i];
+  }
+  for (int i = 0; i < kPosed; ++i) {
+    world.references[i] = {.material = &world.materials[0], .binding = nullptr, .pass = 0};
+    auto &item = world.items[i];
+    item.material = &world.references[i];
+    item.mesh = &world.meshes[0];
+    item.bones = &world.bones;
+    item.bone_values[0] = i < 100 ? 1 : 2;
+    item.bone_values[1] = 3;
+    item.bone_flag = 0;
+    item.hook_flag = 0;
+  }
+  const Case walk_case{
+      .culled = false, .with_listener = false, .with_override = false, .values = {}};
+  const auto *const bytes = reinterpret_cast<const std::byte *>(&world);
+  const std::vector<std::byte> start(bytes, bytes + sizeof(World));
+  // The fake mesh sometimes names a missing buffer, so the original loses a few of the items.
+  const auto alone = run(world, start, walk_case, 0, plain, nullptr);
+  const auto shared = run(world, start, walk_case, 0, &DisplayListWalk::draw, nullptr);
+  std::vector<std::uint64_t> instances;
+  std::vector<std::uint64_t> poses;
+  for (const auto &event : shared.events) {
+    if (event[0] == MaterialDraw) {
+      instances.push_back(event[4]);
+    } else if (event[0] == BoneBind) {
+      poses.push_back(event[4]);
+    }
+  }
+  std::printf("%d items in two poses: original %zu draws, native %zu\n", kPosed,
+              count(alone, MaterialDraw), instances.size());
+  return count(alone, MaterialDraw) > 100 && instances == std::vector<std::uint64_t>{64, 36, 50} &&
+         poses == std::vector<std::uint64_t>{1, 1, 2};
+}
+
 int test(const char *executable) {
   const OriginalCode original(executable);
   OriginalCode::redirect(kTimeCounterStub, code(timeCounter));
@@ -508,6 +552,10 @@ int test(const char *executable) {
   }
   std::printf("%lu lists: %zu plain draws, %zu culled draws, %zu calls the same\n", kSeeds,
               draws[0], draws[1], calls);
+
+  if (!sharesDraws(*world, *vtables, plain)) {
+    return 1;
+  }
 
   // A culled list without an argument address: the original draws from the null address, the native
   // walk leaves it out.

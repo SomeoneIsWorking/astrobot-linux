@@ -191,8 +191,9 @@ private:
       return true;
     }
     const auto &previous = item[-1];
-    return !material_merges || !mesh_merges || item->bones != nullptr ||
-           previous.mesh != item->mesh || previous.hook_flag != item->hook_flag ||
+    return !material_merges || !mesh_merges ||
+           (item->bones != nullptr && !samePose(previous, *item)) || previous.mesh != item->mesh ||
+           previous.hook_flag != item->hook_flag ||
            previous.material->pass != item->material->pass ||
            field<std::int32_t>(previous.material->material, Material::key) !=
                field<std::int32_t>(material, Material::key);

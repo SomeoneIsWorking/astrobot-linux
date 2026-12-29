@@ -34,7 +34,8 @@ const Replacement kPieces[]{
      .entry = guest_symbols::display_list_build,
      .size = 0x257e,
      .hash = 0xef980d606ece901f,
-     .native = reinterpret_cast<void (*)()>(&DisplayListBuild::build)},
+     .native =
+         reinterpret_cast<void (*)()>(&DisplayListBuild::build<DisplayListBuild::Poses::Own>)},
 };
 
 [[gnu::constructor]] void install() {

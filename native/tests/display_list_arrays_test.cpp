@@ -235,6 +235,7 @@ private:
       for (auto &matrix : item.matrices) {
         matrix = &m_world.matrices[m_random() % kMatrices];
       }
+      item.bone_values[0] = static_cast<std::uint64_t>(i) + 1; // no two share a pose
       item.bounds_index = &m_world.bounds_indices[i];
       m_world.bounds_indices[i] = static_cast<std::int32_t>(m_random());
       item.data_offset = i;

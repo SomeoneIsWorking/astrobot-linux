@@ -130,7 +130,8 @@ public:
     m_statistics.items = m_list.count;
     if (drawable) {
       for (std::int32_t index = 0; index < m_list.count; ++index) {
-        visit(m_list.items[index]);
+        const bool last = index + 1 == m_list.count;
+        visit(m_list.items[index], last ? nullptr : &m_list.items[index + 1]);
       }
       if (m_instances_pending > 0) {
         drawGroup(m_material, m_pass, m_mesh, nullptr);
@@ -154,7 +155,7 @@ private:
     return field<void *>(m_context, 0);
   }
 
-  void visit(DisplayListItem &item) noexcept {
+  void visit(const DisplayListItem &item, const DisplayListItem *next) noexcept {
     auto *const mesh = item.mesh;
     if (mesh == nullptr || item.material == nullptr) {
       return;
@@ -175,9 +176,11 @@ private:
     }
     const bool other_flag = m_hook_flag != item.hook_flag;
     const bool mesh_merges = callSlot<MeshSlot::merges, std::uint8_t>(mesh) != 0;
-    const bool merges = m_listener == nullptr && item.bones == nullptr && mesh_merges;
+    const bool merges = m_listener == nullptr && mesh_merges;
+    const bool other_pose = m_pose != nullptr ? !samePose(*m_pose, item) : item.bones != nullptr;
     if (m_instances_pending >= kMaxInstances ||
-        (m_instances_pending > 0 && (!merges || m_mesh != mesh || other_flag || rebind))) {
+        (m_instances_pending > 0 &&
+         (!merges || other_pose || m_mesh != mesh || other_flag || rebind))) {
       const bool bound = m_material != nullptr;
       drawGroup(bound ? m_material : material, bound ? m_pass : pass,
                 m_mesh != nullptr ? m_mesh : mesh, &item);
@@ -202,10 +205,14 @@ private:
         m_list.index_list[m_instance_count] = m_instance_count - m_first_instance;
       }
     }
+    if (m_instances_pending == 0 && item.bones != nullptr) {
+      m_pose = &item;
+    }
     m_instances_pending++;
     m_instance_count++;
     m_mesh = mesh;
-    if (!merges) {
+    const bool waits = item.bones == nullptr || (next != nullptr && samePose(item, *next));
+    if (!merges || !waits) {
       drawGroup(material, bound_pass, mesh, &item);
     }
   }
@@ -313,6 +320,9 @@ private:
     if constexpr (Culled) {
       placeArguments();
     }
+    if (m_pose != nullptr) {
+      item = m_pose;
+    }
     if (item != nullptr && item->bones != nullptr) {
       callSlot<kBoneBind>(item->bones, m_context, material, item->bone_values[0],
                           item->bone_values[1], std::uint32_t{item->bone_flag});
@@ -343,6 +353,7 @@ private:
       forgetMesh();
     }
     m_item_data = 0;
+    m_pose = nullptr;
     m_instances_pending = 0;
     m_first_instance = m_instance_count;
   }
@@ -379,6 +390,7 @@ private:
   std::uint8_t m_hook_flag = 0;
 
   // The group being gathered.
+  const DisplayListItem *m_pose = nullptr; // whose bones it is drawn with, null for none
   std::uint64_t m_item_data = 0;
   std::int32_t m_instances_pending = 0;
   std::int32_t m_first_instance = 0;

@@ -1,0 +1,114 @@
+#include "shared_poses.h"
+
+#include "guest_memory.h"
+
+#include <algorithm>
+#include <functional>
+
+namespace astrobot {
+namespace {
+
+using guest::callSlot;
+using guest::field;
+
+constexpr std::size_t kModelBones = 0x198;
+struct InstanceBones {
+  static constexpr std::size_t shared = 0x40, previous_shared = 0x48, own = 0x50,
+                               previous_own = 0x58;
+};
+
+bool sameDraw(const DisplayListItem &left, const DisplayListItem &right) noexcept {
+  return left.mesh == right.mesh && left.bones == right.bones &&
+         left.hook_flag == right.hook_flag && left.material->pass == right.material->pass &&
+         field<std::int32_t>(left.material->material, Material::key) ==
+             field<std::int32_t>(right.material->material, Material::key);
+}
+
+} // namespace
+
+Pose Pose::of(const DrawRequest &request) noexcept {
+  if (request.model == nullptr || request.instance == nullptr) {
+    return {};
+  }
+  const auto pick = [&request](std::size_t own, std::size_t shared) {
+    for (const auto offset : {own, shared}) {
+      if (const auto matrices = field<std::uint64_t>(request.instance, offset); matrices != 0) {
+        return matrices;
+      }
+    }
+    return field<std::uint64_t>(request.model, kModelBones);
+  };
+  return {.bones = pick(InstanceBones::own, InstanceBones::shared),
+          .previous_bones = pick(InstanceBones::previous_own, InstanceBones::previous_shared),
+          .own_bones = static_cast<std::uint8_t>(
+              field<std::uint64_t>(request.instance, InstanceBones::own) != 0)};
+}
+
+std::size_t SharedPoses::poseIndex(const DrawRequest &request) noexcept {
+  constexpr std::uint64_t kGolden = 0x9e3779b97f4a7c15;
+  constexpr unsigned kTopBits = 32;
+  return (reinterpret_cast<std::uintptr_t>(request.instance) * kGolden >> kTopBits) % kPoses;
+}
+
+const SharedPoses::Model &SharedPoses::leaders(const void *model) {
+  if (const auto known = std::ranges::find(m_models, model, &Model::model);
+      known != m_models.end()) {
+    return *known;
+  }
+  auto &result = m_models.emplace_back(Model{.model = model, .leaders = {}});
+  for (const auto *const request : m_requests) {
+    if (request->model != model || request->instance == nullptr) {
+      continue;
+    }
+    auto *&leader = result.leaders[poseIndex(*request)];
+    if (leader == nullptr || std::less<>()(request->instance, leader->instance)) {
+      leader = request;
+    }
+  }
+  return result;
+}
+
+void SharedPoses::apply(std::span<DisplayListItem> items,
+                        std::span<const DrawRequest *const> sources, bool reorders) {
+  for (std::size_t first = 0; first < items.size();) {
+    auto last = first + 1;
+    while (last < items.size() && sameDraw(items[first], items[last])) {
+      ++last;
+    }
+    if (last - first > 1 && items[first].bones != nullptr &&
+        callSlot<MaterialSlot::merges, std::uint8_t>(items[first].material->material) == 1 &&
+        callSlot<MeshSlot::merges, std::uint8_t>(items[first].mesh) != 0) {
+      applyToRun(items.subspan(first, last - first), sources, reorders);
+    }
+    first = last;
+  }
+}
+
+void SharedPoses::applyToRun(std::span<DisplayListItem> run,
+                             std::span<const DrawRequest *const> sources, bool reorders) {
+  for (auto &group : m_groups) {
+    group.clear();
+  }
+  for (auto &item : run) {
+    const auto *const request = sources[static_cast<std::size_t>(item.data_offset)];
+    auto group = kPoses;
+    if (request != nullptr) {
+      group = poseIndex(*request);
+      const auto pose = Pose::of(*leaders(request->model).leaders[group]);
+      item.bone_values[0] = pose.bones;
+      item.bone_values[1] = pose.previous_bones;
+      item.bone_flag = pose.own_bones;
+    }
+    m_groups[group].push_back(item);
+  }
+  if (!reorders) {
+    return;
+  }
+  // Those with a pose of their own are the nearest, so they stay first.
+  auto place = std::ranges::copy(m_groups[kPoses], run.begin()).out;
+  for (std::size_t i = 0; i < kPoses; ++i) {
+    place = std::ranges::copy(m_groups[i], place).out;
+  }
+}
+
+} // namespace astrobot

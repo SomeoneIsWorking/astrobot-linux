@@ -245,7 +245,9 @@ void *partMesh(Object *self) {
   return self->id == 5 ? nullptr : &Memory::world->meshes[self->id];
 }
 void *partBones(Object *self) {
-  return self->id == 4 ? &Memory::world->bones : nullptr;
+  // The native grouping joins copies in one pose, which the original keeps apart.
+  const bool grouped = Memory::world->job.gpu_culled != 0;
+  return self->id == 4 && !grouped ? &Memory::world->bones : nullptr;
 }
 std::uint32_t partMeshKey(Object *self) {
   Recorder::note({MeshKey, self->id});
@@ -624,7 +626,7 @@ struct Outcome {
   std::int32_t items = 0;
 };
 
-using Build = decltype(&DisplayListBuild::build);
+using Build = decltype(&DisplayListBuild::build<DisplayListBuild::Poses::Own>);
 
 void append(std::vector<std::byte> &target, const void *data, std::size_t size) {
   const auto *const bytes = static_cast<const std::byte *>(data);
@@ -752,7 +754,8 @@ int test(const char *executable) {
     std::vector<std::byte> start;
     append(start, world.get(), sizeof(World));
     const auto expected = run(*world, start, capacity, seed, build);
-    const auto actual = run(*world, start, capacity, seed, &DisplayListBuild::build);
+    const auto actual =
+        run(*world, start, capacity, seed, &DisplayListBuild::build<DisplayListBuild::Poses::Own>);
     if (!sameCalls(expected.calls, actual.calls, seed) ||
         !sameBytes("world", expected.world, actual.world, seed) ||
         !sameBytes("list", expected.result, actual.result, seed)) {

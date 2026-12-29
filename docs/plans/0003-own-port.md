@@ -126,8 +126,10 @@ Far animated models (the user's idea, 2026-12-29, Fedora): let the skeleton pose
 pose alone removes no draw, since every skinned item is a draw of its own (plan 0007, Flowers). It goes together with shared
 poses: far items of one mesh take one of a few poses, so the walk can merge them, and those poses may then update less often.
 This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command processor against 1.9 to 2.7 us for a shadow
-draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. Not built; whether
-the skinned vertex shaders place each instance by its number is being checked first.
+draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
+vertex shaders place each instance by its number and poses are in the model's own space (aerial-4 capture), so it can work.
+Built (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen) but not installed: the build
+runs with `Poses::Own` until the defect below is fixed.
 
 How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
 depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames
@@ -145,3 +147,16 @@ stopped the game in issue 0015.
 
 Pieces 1 to 3 in the game (2026-12-29, hidden run, Aerial Garden, performance preset): all four functions installed, no error,
 and two pictures at the start of the path show the whole scene as before. Speed was not compared.
+
+Shared poses, one hidden run a side against `ASTROBOT_NATIVE=0` (2026-12-29, Aerial Garden, performance preset, busy PC), per
+frame:
+
+| | all draws | G-buffer | depth prepass | sun shadow | CP instructions per present |
+|---|---|---|---|---|---|
+| the game's code | 4,011 | 2,088 | 391 | 910 | 124.8 M |
+| shared poses | 3,142 | 1,560 | 189 | 789 | 109.7 M |
+
+22% fewer draws and 12% fewer instructions, about 17 k for each draw saved and not the 35 k of plan 0017: those draws were the
+cheap ones that continue the one before. No frame rate gain shown (25 to 26 fps on both sides). Defect: a flat black disc at
+the crown of a tree right of the path in two of the pictures, absent in the game's own; its model and cause are not known.
+Next: the offline recording above, with each item's model and bones, to find it and to weigh further cuts.
