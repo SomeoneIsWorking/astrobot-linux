@@ -114,6 +114,13 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
 3. The display list build, where instances and parts are culled; it would take over the machine-code patches for grass
    density, flowers and view culling.
 
+Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
+change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The
+first place for it is the display list build, because the PC is bound by the number of draws (issue 0005, about 5 us each)
+and the build decides which exist. Candidates by draws in a captured Aerial Garden frame without the performance preset
+(plan 0017): sun shadows 1588 of 5009, solid objects 2394, depth first 410. Sun shadows come first: fewer casters, or a
+simple stand-in for small ones. What each saves is counted before it is kept.
+
 How a piece gets in: `native/` builds one library, preloaded into the game. Before the game starts it checks that a function's
 body is the one the native code was written from, then makes the entry jump to the native function. `serve --env
 ASTROBOT_NATIVE 0` runs the game's own code. `tools/native_build.py --test` runs both on the same input.

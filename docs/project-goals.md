@@ -59,3 +59,6 @@ their order are chosen by measured cost and by what the decomp can prove (plan 0
 Direction (the user, 2026-12-29, Fedora, passed on by the coordinating session): port more of the game rather than debug it
 as a black box. The game's own code is read in the decomp and whole parts of it are replaced by native code; the native pieces
 come before issue 0015 (plan 0003, "Native pieces").
+
+Direction (the user, 2026-12-29, given in the session, device not noted): heavy operations may be taken out of the game or replaced
+by lighter or fake ones, and the result need not look the same as the original.
