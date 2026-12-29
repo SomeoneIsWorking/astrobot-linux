@@ -134,7 +134,7 @@ leaves every model its own pose until the defect below is settled; `serve --nati
 What makes the draws (the recording of 2026-12-29, one frame at the start of the path, the game's lists): of 2,141 G-buffer
 draws the flock of `wildlife_flamingo_far_bg` in the background makes 309, the level's own ground `aerial_garden_area_4v` 234,
 `veg_hangingplant_a` 124, `veg_flower_e` and `veg_flower_a` 191, `wildlife_clown_fish` 80. 674 draws are their own only because
-of the pose. 718 are of skinned models below 2% of the view's height. In the depth prepass the two flowers make 191 of 381
+of the pose. 718 are of models below 2% of the view's height, 488 of them skinned. In the depth prepass the two flowers make 191 of 381
 draws, in the sun shadow `veg_hangingplant_a` 156 of 880. So the far animated models come first; `aerial_garden_area_4v` is one
 model of many meshes and materials, which sharing poses does not touch.
 
