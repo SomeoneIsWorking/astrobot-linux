@@ -55,3 +55,7 @@ way, sun shadows first); the port as a whole is plan 0003. Further parts get pla
 
 Direction (the user, 2026-12-29, Fedora): more work on Astro Bot, starting with porting parts of the game. The parts and
 their order are chosen by measured cost and by what the decomp can prove (plan 0003, "Native pieces").
+
+Direction (the user, 2026-12-29, Fedora, passed on by the coordinating session): port more of the game rather than debug it
+as a black box. The game's own code is read in the decomp and whole parts of it are replaced by native code; the native pieces
+come before issue 0015 (plan 0003, "Native pieces").

@@ -94,3 +94,7 @@ guest addresses in `eboot.elf`:
 Inferred from this and not yet seen running: a grass depth prepass list built without culling arguments is drawn with
 culling on. The renderer reports the case itself: the fatal names the SET_BASE history (fork 9e9d4e35), and
 `AgcDcbSetBaseIndirectArgs` logs the guest call chain that recorded a null draw base (fork 1fffc157).
+
+Investigation stopped 2026-12-29 by the user's decision to port the parts of the game that fail (plan 0003, "Native pieces").
+The check of the trace in the running game was never run, so the grass depth prepass remains the probable source, not a seen
+one. The native display list walk owns the null argument address; this issue closes when the casino level is played through.
