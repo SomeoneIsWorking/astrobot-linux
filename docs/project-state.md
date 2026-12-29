@@ -19,7 +19,7 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 | Renderer stats per window (`[kyty]`) | verified | fault cost, submit waits from the game's log |
 | GPU time and draws per pass and pipeline in a measured window | verified | `serve --gpu-time`, `tools/gpu_time.py`; batch `gpu-time`, plan 0001 step 2: busy 21.6 ms p50 of a 30 ms frame, G-buffer geometry-bound |
 | Parts of the game replaced by native code | partial | plan 0003: the display list walks make the same calls as the game's own on 20,000 random lists, and the filling of a list's arrays and culling records leaves the same bytes on 20,000, and the list build the same lists on 10,000 sets of draw requests (`tools/native_build.py --test`); `serve` and `play` preload them. One hidden run (2026-12-29) of three levels with the walks: `hero_ape_escape` seen with its whole picture right; another in Aerial Garden with all four pieces: two pictures right; not yet seen by the user |
-| Menu-ready signal | missing | the save-slot menu is driven by `press … until_log` |
+| Menu-ready signal | missing | the save-slot menu reports nothing when it takes input; a level is opened directly with `--level` |
 
 ## Current focus
 

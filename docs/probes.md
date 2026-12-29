@@ -167,7 +167,7 @@ Every step command replies with JSON: `frame` after it, `error` (a timeout, a ca
 | `wait_frames N`, `wait_log RE [--timeout-s]` | waits on presents or on a log line logged during the wait |
 | `memory LABEL [--zero-scan NAME]` | resident and swapped memory per mapping (`[mem]` lines, `<label>-smaps.tsv`); with our renderer also per guest range name (the game's own names from the renderer's `guest-memory.tsv`, `KYTY_GUEST_MEMORY_MAP`): resident and zero-filled pages read through the guest addresses, each direct-memory page once (`<label>-ranges.tsv`) |
 | `measure LABEL FRAMES` | a measured window (below) |
-| `step JSON` | any step of `astrobot_probe/scenario.py`, e.g. `press … until_log …` |
+| `step JSON` | any step of `astrobot_probe/scenario.py` |
 | `route FILE` | the steps of a route file in order, stopping at the first error; its log waits also match lines from boot on, so steps already passed go by at once |
 
 The session folder `scratch/runs/<time>-session/` holds `game.log`, `report.txt` (every report line
