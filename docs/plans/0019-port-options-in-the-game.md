@@ -34,3 +34,7 @@ what it decides can follow a value that changes from one frame to the next.
 3. The pages, then the remaining options.
 
 The renderer fork's F10 cheat menu (`src/hybrid/cheats/`) stays what it is; the options do not go there.
+
+First look (2026-12-29, static): the menu is made of 3D pieces under `prein/ui` (`nx_ui_option_header`, `nx_ui_option_item`,
+`nx_ui_option_item_toggle`, `nx_ui_option_item_screen`), and the executable names a `PauseMenuRoom`. No file or string found that
+lists the entries, so the layout is probably in the code, with names hashed; not confirmed.
