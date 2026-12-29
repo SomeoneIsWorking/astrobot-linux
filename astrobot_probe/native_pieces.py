@@ -18,7 +18,7 @@ LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 
 START = "start"  # names the library reads and writes in its control folder
 RECORDING = "lists.bin"
-SHARED_POSES = "shared-poses"
+LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows")
 
 
 def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
@@ -30,7 +30,7 @@ def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
 
 
 def controlled(config: GameConfig, folder: Path) -> GameConfig:
-    """`config` with a library that `record_lists` and `share_poses` reach through `folder`."""
+    """`config` with a library that `record_lists` and `choose_lighter` reach through `folder`."""
     folder.mkdir(parents=True)
     return replace(config, extra_env=config.extra_env | {"ASTROBOT_NATIVE_CONTROL": str(folder)})
 
@@ -40,13 +40,14 @@ def require_control(folder: Path) -> None:
         raise ValueError("this session's native pieces take no commands: start it with `serve --native-control`")
 
 
-def share_poses(folder: Path, on: bool) -> None:
-    """Small skinned models take poses in common from the next frame on, or their own again."""
+def choose_lighter(folder: Path, names: list[str]) -> None:
+    """The draw lists leave out these of LIGHTER from the next frame on; none: they are the game's."""
     require_control(folder)
-    if on:
-        (folder / SHARED_POSES).touch()
-    else:
-        (folder / SHARED_POSES).unlink(missing_ok=True)
+    if unknown := set(names) - set(LIGHTER):
+        raise ValueError(f"unknown: {', '.join(sorted(unknown))}; known: {', '.join(LIGHTER)}")
+    partial = folder / "lighter.part"
+    partial.write_text("\n".join(names) + "\n", encoding="utf-8")
+    partial.rename(folder / "lighter")
 
 
 def record_lists(folder: Path, target: Path, timeout_s: float = 60) -> Path:

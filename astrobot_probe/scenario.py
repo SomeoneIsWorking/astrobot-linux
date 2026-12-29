@@ -17,7 +17,8 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
                                                  (with `serve --gpu-time`, also GPU time per pass)
   {"record_lists": "garden"}                     two frames' display lists for weigh_lists
                                                  (with `serve --native-control`)
-  {"shared_poses": true}                         small skinned models share poses, or not (same option)
+  {"lighter": ["shared-poses"]}                  what the draw lists leave out, [] for nothing (same option;
+                                                 names: native_pieces.LIGHTER)
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
   {"profile": "level", "seconds": 5, "threads": 3}   where the busiest threads spend their samples
       "focus": "Engine::Commit"                        and where one function's samples go, by callee
@@ -90,8 +91,8 @@ class StepRunner:
             self.files.append(path)
         elif "record_lists" in step:
             self.files.append(native_pieces.record_lists(self.out / CONTROL, self.out / f"{step['record_lists']}.lists"))
-        elif "shared_poses" in step:
-            native_pieces.share_poses(self.out / CONTROL, bool(step["shared_poses"]))
+        elif "lighter" in step:
+            native_pieces.choose_lighter(self.out / CONTROL, step["lighter"])
         elif "profile" in step:
             lines, data = profile(self.game.pid, step["profile"], int(step.get("seconds", 5)),
                                   int(step.get("threads", 3)), self.out, step.get("focus"))

@@ -129,7 +129,7 @@ This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command p
 draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
 vertex shaders place each instance by its number and poses are in the model's own space (aerial-4 capture), so it can work.
 Built (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen) but not installed: the build
-leaves every model its own pose until the defect below is settled; `serve --native-control` can switch it.
+leaves every model its own pose until the defect below is settled; `ctl lighter shared-poses` switches it.
 
 What makes the draws (the recording of 2026-12-29, one frame at the start of the path, the game's lists): of 2,141 G-buffer
 draws the flock of `wildlife_flamingo_far_bg` in the background makes 309, the level's own ground `aerial_garden_area_4v` 234,
@@ -137,6 +137,27 @@ draws the flock of `wildlife_flamingo_far_bg` in the background makes 309, the l
 of the pose. 718 are of models below 2% of the view's height, 488 of them skinned. In the depth prepass the two flowers make 191 of 381
 draws, in the sun shadow `veg_hangingplant_a` 156 of 880. So the far animated models come first; `aerial_garden_area_4v` is one
 model of many meshes and materials, which sharing poses does not touch.
+
+The sponge bath (`sponge_dirty_bath`, the slowest level of the 2.5 hours played on 2026-12-29, issue 0005) is spread over
+hundreds of small models instead: 1,310 G-buffer draws with no model above 58, 447 depth prepass, 1,168 sun shadow. Lighter
+lists there, weighed on `sponge-bath.lists` at the start of the level:
+
+| left out | draws of 3,071 | command processor, of 23.0 ms |
+|---|---|---|
+| nothing, poses shared | 2,719 | -1.5 ms |
+| the solid objects' depth prepass (`ZPrepass`) | 2,692 | -1.1 ms |
+| sun shadows of models below 3% of the player's view | 2,657 | -1.1 ms |
+| all three | 2,114 | -3.6 ms |
+
+The depth prepass spares the graphics chip only; the G-buffer writes the same depth. `src/list_cuts.*` holds the last two.
+One hidden run at that spot (2026-12-29, busy PC), three windows a side switched in turn: 143.6, 147.1 and 153.7 M
+instructions a present with the game's lists, 129.5, 133.3 and 148.2 M with all three; the pictures alike but for what moves;
+no frame rate difference shown (17 to 24 fps on both sides, moved by the PC's load). The last two are installed since then
+(`kInstalledChoices`); shared poses wait for the black disc below. Not yet seen by the user.
+
+That run also corrected the prices: a solid object's draw costs 12.8 us, a depth prepass one 3.0, a sun shadow one 2.6. Of the
+23 ms the solid objects are 17, so shadows and prepass are nearly used up. Next: models hidden behind others, which are drawn
+in full; the game's own occlusion switch is off and its culling happens after the draw is recorded.
 
 How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
 depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames
@@ -168,5 +189,5 @@ frame:
 cheap ones that continue the one before. No frame rate gain shown (25 to 26 fps on both sides). Defect: a flat black disc at
 the crown of a tree right of the path in two of the pictures, absent in the game's own; its model and cause are not known.
 The disc moves and comes and goes, and small dark specks fly near that tree in the game's own pictures too, so it is not yet
-shown that shared poses cause it. Next: one run that switches them on and off at that spot (`ctl shared_poses`), with a picture
+shown that shared poses cause it. Next: one run that switches them on and off at that spot (`ctl lighter`), with a picture
 and a recording each time; then a new `aerial-garden.lists`, since the file format has gained the camera.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "display_list.h"
+#include "list_cuts.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -99,9 +100,9 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
-  // Small skinned models take poses in common (shared_poses.h) as long as the file exists. Called
-  // once, before the game runs; without it the lists are the game's.
-  static void sharePosesWhile(std::filesystem::path file);
+  // A file `lighter` in the folder names the choices to use instead of the installed ones. Called
+  // once, before the game runs.
+  static void controlledBy(std::filesystem::path folder);
 
   // The entry, with the calling convention of the function it replaces.
   static DisplayList *build(PassJob *job, const BuildServices *services,
@@ -110,9 +111,10 @@ public:
                             const GuestHook *sort_key) noexcept;
 
 private:
-  [[nodiscard]] static bool sharesPoses() noexcept;
+  [[nodiscard]] static ListChoices choices();
 
-  static inline std::filesystem::path s_shares_poses;
+  static inline std::filesystem::path s_control;
+  static inline MainView s_main_view;
 };
 
 } // namespace astrobot

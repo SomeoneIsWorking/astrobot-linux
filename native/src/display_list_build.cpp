@@ -5,10 +5,13 @@
 #include "guest_math.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "list_cuts.h"
 #include "list_recorder.h"
 #include "shared_poses.h"
 
 #include <algorithm>
+#include <fstream>
+#include <string>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -184,12 +187,17 @@ float largestSide(const Bounds &bounds) noexcept {
   return larger(larger(bounds.half_size[0], bounds.half_size[1]), bounds.half_size[2]);
 }
 
+bool isOrthographic(const Matrix &projection) noexcept {
+  constexpr double kOrthographic = 1e-10;
+  return std::fabs(double{projection.rows[3][2]}) < kOrthographic;
+}
+
 // What the pass's view leaves out.
 class ViewCulling {
 public:
   explicit ViewCulling(const PassJob &job) noexcept
       : m_job(job), m_view_projection(multiply(job.view, job.projection)),
-        m_orthographic(std::fabs(double{job.projection.rows[3][2]}) < kOrthographic) {
+        m_orthographic(isOrthographic(job.projection)) {
     pointer<void(void *, const Matrix *)>(guest_symbols::view_frustum_from_matrix)(
         m_frustum, &m_view_projection);
     if (!(job.smallest_on_screen > 0)) {
@@ -257,8 +265,6 @@ public:
   }
 
 private:
-  static constexpr double kOrthographic = 1e-10;
-
   const PassJob &m_job;
   const Matrix m_view_projection;
   const bool m_orthographic;
@@ -338,13 +344,14 @@ struct Storage {
 class Builder {
 public:
   Builder(PassJob &job, const BuildServices &services, BuildFilter &filter, std::int32_t capacity,
-          const Storage &storage) noexcept
+          const Storage &storage, const MainView *shadows_for, const ListCuts &cuts) noexcept
       : m_job(job), m_services(services), m_filter(filter), m_capacity(capacity),
         m_storage(storage), m_models(each<Matrix>()), m_records(each<MaterialReference>()),
         m_listener_values(each<std::uint64_t>()), m_places(wanted<Matrix>(Wants::matrices_2)),
         m_skins(wanted<Matrix>(Wants::matrices_3)), m_previous(wanted<Matrix>(Wants::matrices_1)),
         m_bounds(wanted<Bounds>(Wants::culling)),
-        m_bounds_indices(wanted<std::int32_t>(Wants::culling)), m_view(job) {
+        m_bounds_indices(wanted<std::int32_t>(Wants::culling)), m_view(job),
+        m_shadows_for(shadows_for), m_cuts(cuts) {
   }
 
   void add(const DrawRequest &request) noexcept {
@@ -463,6 +470,9 @@ private:
     }
     std::uint32_t crosses = 0;
     if (m_job.culls != 0 && !visible(request, place.bounds, crosses)) {
+      return;
+    }
+    if (m_shadows_for != nullptr && m_cuts.leavesOutShadow(*m_shadows_for, place.bounds)) {
       return;
     }
     const bool cull_parts = crosses != 0 && (request.options & Options::one_depth) == 0;
@@ -763,6 +773,8 @@ private:
   std::vector<PoseSource> m_sources;
 
   const ViewCulling m_view;
+  const MainView *const m_shadows_for; // null for a list that is not a shadow map's
+  const ListCuts &m_cuts;
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
 };
@@ -791,13 +803,25 @@ template <typename T> std::size_t bytes(std::size_t count) noexcept {
 
 } // namespace
 
-void DisplayListBuild::sharePosesWhile(std::filesystem::path file) {
-  s_shares_poses = std::move(file);
+void DisplayListBuild::controlledBy(std::filesystem::path folder) {
+  s_control = std::move(folder);
 }
 
-bool DisplayListBuild::sharesPoses() noexcept {
-  std::error_code error;
-  return !s_shares_poses.empty() && std::filesystem::exists(s_shares_poses, error);
+ListChoices DisplayListBuild::choices() {
+  if (s_control.empty()) {
+    return kInstalledChoices;
+  }
+  std::ifstream file(s_control / "lighter");
+  if (!file) {
+    return kInstalledChoices;
+  }
+  ListChoices result;
+  for (std::string name; file >> name;) {
+    result.shares_poses |= name == "shared-poses";
+    result.cuts.depth_prepass |= name == "no-depth-prepass";
+    result.cuts.small_shadows |= name == "no-small-shadows";
+  }
+  return result;
 }
 
 DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services,
@@ -820,14 +844,21 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
       .depths = static_cast<float *>(__builtin_alloca(bytes<float>(items))),
       .data = static_cast<const void **>(__builtin_alloca(bytes<void *>(items))),
       .parts = static_cast<std::int32_t *>(__builtin_alloca(bytes<std::int32_t>(most_parts + 1)))};
-  Builder builder(*job, *services, *filter, capacity, storage);
-  for (std::int32_t i = 0; i < request_count; ++i) {
-    builder.add(*list[i]);
+  const auto bucket = callersBucket(__builtin_frame_address(0));
+  const auto chosen = choices();
+  const bool orthographic = isOrthographic(job->projection);
+  if (!orthographic) {
+    s_main_view.see(bucket, job->projection, job->camera);
   }
-  const auto bucket =
-      ListRecorder::armed() != nullptr ? callersBucket(__builtin_frame_address(0)) : 0;
+  Builder builder(*job, *services, *filter, capacity, storage,
+                  orthographic ? &s_main_view : nullptr, chosen.cuts);
+  if (!chosen.cuts.leavesOut(bucket)) {
+    for (std::int32_t i = 0; i < request_count; ++i) {
+      builder.add(*list[i]);
+    }
+  }
   auto *const result = builder.finish(*sort_key, {list, static_cast<std::size_t>(request_count)},
-                                      sharesPoses(), bucket);
+                                      chosen.shares_poses, bucket);
   job->ended = microseconds();
   job->took = job->ended - job->started;
   return result;

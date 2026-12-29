@@ -74,7 +74,7 @@ def add_serve(sub) -> None:
                      "(our renderer only)")
     run.add_argument("--native-control", action="store_true",
                      help="let `ctl record_lists` save the game's display lists for build/native/weigh_lists and "
-                     "`ctl shared_poses` switch pose sharing")
+                     "`ctl lighter` switch what they leave out")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -209,8 +209,9 @@ def add_ctl(sub) -> None:
     prof.add_argument("--focus", help="part of a function name: split its samples over its callees")
     cmd.add_parser("record_lists", help="save two frames' display lists as <session>/NAME.lists "
                    "(with `serve --native-control`)").add_argument("name")
-    cmd.add_parser("shared_poses", help="small skinned models share poses, or not "
-                   "(with `serve --native-control`)").add_argument("state", choices=("on", "off"))
+    cmd.add_parser("lighter", help="what the draw lists leave out from now on, nothing without a name "
+                   "(with `serve --native-control`)").add_argument("names", nargs="*",
+                                                                    choices=[*native_pieces.LIGHTER, []])
     usage = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     usage.add_argument("label")
     usage.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -329,8 +330,8 @@ def ctl_step(args) -> dict:
         return {"screenshot": args.name}
     if name == "record_lists":
         return {"record_lists": args.name}
-    if name == "shared_poses":
-        return {"shared_poses": args.state == "on"}
+    if name == "lighter":
+        return {"lighter": args.names}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
     if name == "wait_reads":

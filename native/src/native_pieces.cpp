@@ -45,10 +45,10 @@ const Replacement kPieces[]{
       value != nullptr && std::string_view(value) == "0") {
     return;
   }
-  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists` and `ctl shared_poses` work through it.
+  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists` and `ctl lighter` work through it.
   if (const auto *const folder = std::getenv("ASTROBOT_NATIVE_CONTROL"); folder != nullptr) {
     ListRecorder::arm(folder);
-    DisplayListBuild::sharePosesWhile(std::filesystem::path(folder) / "shared-poses");
+    DisplayListBuild::controlledBy(folder);
   }
   try {
     for (const auto &piece : kPieces) {

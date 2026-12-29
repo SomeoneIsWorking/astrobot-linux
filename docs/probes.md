@@ -348,14 +348,19 @@ What a cut to the draw lists saves is counted on a recording, without the game (
 
 - `serve --native-control`, then `ctl record_lists NAME`: the native library saves the display lists of two whole frames as
   `<session>/NAME.lists` (about 10 MB, a tenth of a second): each list's bucket, camera, items, the instances a pose can come
-  from, the models' names and the bone matrices. `ctl shared_poses on|off` switches pose sharing in the running game.
-  Recordings kept for later live in gitignored `env-assets/display-lists/`; `aerial-garden.lists` is the start of the path.
-- `build/native/weigh_lists RECORDING` runs the recorded items through the shipping `SharedPoses` and `DisplayListArrays` and
-  prints, for each pass, lists, items, draws as they are and with shared poses, and the price in the renderer's instructions.
+  from, the models' names and the bone matrices. `ctl lighter NAME...` chooses what
+  the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`), nothing without a name. Before it is called the lists
+  are those of the player's game.
+  Recordings kept for later live in gitignored `env-assets/display-lists/`: `aerial-garden.lists` (the start of the path) and
+  `sponge-bath.lists` (the start of `sponge_dirty_bath`).
+- `build/native/weigh_lists RECORDING` runs the recorded items through the shipping `SharedPoses`, `ListCuts` and
+  `DisplayListArrays` and prints, for each pass, lists, items, the game's draws, those of the lighter lists, and the price in
+  command processor time. `--only poses|prepass|shadows` weighs one change, `--models` names the models that make the
+  draws, `--at X Y` the models at a point of the picture.
   `--buckets` splits the passes, `--poses` lists the models that take another's pose and how far it is from their own,
   `--screen-share` and `--map-share` try other limits.
-- Prices: the mean of a pass's draw (plan 0011's profile of draw commit), and 0.55 of it for a draw that joins the one before,
-  fitted to one pair of game runs. The counts are the shipping code's; the prices are good for ranking.
+- Prices: microseconds of the command processor for a pass's mean draw, from one run on the PC, and 0.6 of it for a draw that
+  joins the one before, from a pair of runs. The counts are the shipping code's; the prices are good for ranking.
 - Proof (2026-12-29, Aerial Garden, performance preset): draws per frame of the game's lists and with shared poses, weighed
   against counted by the renderer in the two runs of plan 0003: G-buffer 2,152 and 1,611 against 2,088 and 1,560, sun shadow
   910 and 786 against 910 and 789, depth prepass 384 and 183 against 391 and 189.

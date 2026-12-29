@@ -3,6 +3,7 @@
 
 #include "display_list_arrays.h"
 #include "guest_memory.h"
+#include "list_cuts.h"
 #include "list_recording.h"
 #include "shared_poses.h"
 
@@ -31,48 +32,41 @@ using namespace astrobot;            // NOLINT(google-build-using-namespace)
 using namespace astrobot::recording; // NOLINT(google-build-using-namespace)
 using guest::field;
 
-// Thousands of the renderer's instructions for a draw, per pass (astrobot-linux plan 0011, the
-// profile of draw commit).
+// Microseconds of the renderer's command processor for a draw, per pass (one hidden run of
+// 2026-12-29 on the PC, plan 0003).
 struct Price {
   const char *pass;
-  double instructions;
+  double microseconds;
 };
 enum class Pass : std::uint8_t { GBuffer, Prepass, Shadow, Forward };
 constexpr Price kPrices[]{
-    {"G-buffer", 40.1}, {"depth prepass", 22.2}, {"sun shadow", 15.2}, {"other", 50.9}};
-// A draw saved by joining it to the one before is a cheap one: 0.55 of the pass's mean, from the
-// pair of game runs of 2026-12-29 (plan 0003).
-constexpr double kJoinedShare = 0.55;
+    {"G-buffer", 12.8}, {"depth prepass", 3.0}, {"sun shadow", 2.6}, {"other", 12.5}};
+// A draw saved by joining it to the one before is a cheap one: its part of the pass's mean, from
+// the pair of game runs of 2026-12-29.
+constexpr double kJoinedShare = 0.6;
 
-constexpr std::uint32_t nameHash(std::string_view name) {
-  std::uint32_t hash = 0x811c9dc5;
-  for (const char letter : name) {
-    hash = (hash ^ static_cast<std::uint8_t>(letter)) * 0x01000193;
-  }
-  return hash;
-}
-constexpr std::string_view kBuckets[]{"Opaque",
-                                      "Opaque2",
-                                      "OpaqueGrass",
-                                      "Sky",
-                                      "ZPrepass",
-                                      "GrassZPrepass",
-                                      "Shadowmap",
-                                      "Shadowmap2",
-                                      "ShadowmapTransparent",
-                                      "OpaqueGrassShadow",
-                                      "TransparentGrassShadow",
-                                      "Transparent",
-                                      "TransparentGrass",
-                                      "AlphaToCoverageGrass",
-                                      "AlphaToCoverage",
-                                      "ExportGrassColor"};
-static_assert(nameHash("OpaqueGrass") == 0x9dc7dc4c);
+constexpr const char *kBuckets[]{"Opaque",
+                                 "Opaque2",
+                                 "OpaqueGrass",
+                                 "Sky",
+                                 "ZPrepass",
+                                 "GrassZPrepass",
+                                 "Shadowmap",
+                                 "Shadowmap2",
+                                 "ShadowmapTransparent",
+                                 "OpaqueGrassShadow",
+                                 "TransparentGrassShadow",
+                                 "Transparent",
+                                 "TransparentGrass",
+                                 "AlphaToCoverageGrass",
+                                 "AlphaToCoverage",
+                                 "ExportGrassColor"};
+static_assert(bucketHash("OpaqueGrass") == 0x9dc7dc4c);
 
 std::string bucketName(std::uint32_t hash) {
-  for (const auto name : kBuckets) {
-    if (nameHash(name) == hash) {
-      return std::string(name);
+  for (const auto *const name : kBuckets) {
+    if (bucketHash(name) == hash) {
+      return name;
     }
   }
   char text[16];
@@ -230,17 +224,21 @@ struct Weight {
   std::size_t items = 0;
   std::size_t skinned = 0;
   std::size_t draws = 0;
-  std::size_t shared_draws = 0;
+  std::size_t kept_draws = 0; // after the cuts
+  std::size_t lighter_draws = 0;
   void add(const Weight &other) {
     lists += other.lists;
     items += other.items;
     skinned += other.skinned;
     draws += other.draws;
-    shared_draws += other.shared_draws;
+    kept_draws += other.kept_draws;
+    lighter_draws += other.lighter_draws;
   }
 };
 
-struct Limits {
+struct Changes {
+  bool shared_poses = true;
+  ListCuts cuts{.depth_prepass = true, .small_shadows = true};
   float screen = SharedPoses::kScreenShare;
   float map = SharedPoses::kMapShare;
 };
@@ -252,7 +250,7 @@ struct Lent { // an item drawn in another's pose
 
 class Weigher {
 public:
-  explicit Weigher(Limits limits) : m_limits(limits) {
+  explicit Weigher(const Changes &changes) : m_changes(changes) {
     m_mesh_slots[MeshSlot::merges / 8] = slot(merges);
     m_mesh_slots[MeshSlot::index_count / 8] = slot(indices);
     m_mesh_slots[MeshSlot::base_vertex / 8] = slot(none);
@@ -268,9 +266,13 @@ public:
       return item.bones != nullptr;
     }));
     result.draws = groups();
-    const auto limit = recorded.header.orthographic != 0 ? m_limits.map : m_limits.screen;
-    SharedPoses(m_requests, limit).apply(m_items, m_sources, recorded.header.front_to_back != 0);
-    result.shared_draws = groups();
+    cut(recorded.header);
+    result.kept_draws = groups();
+    if (m_changes.shared_poses) {
+      const auto limit = recorded.header.orthographic != 0 ? m_changes.map : m_changes.screen;
+      SharedPoses(m_requests, limit).apply(m_items, m_sources, recorded.header.front_to_back != 0);
+    }
+    result.lighter_draws = groups();
     for (const auto &item : m_items) {
       const auto &from = recorded.items[static_cast<std::size_t>(item.data_offset)];
       if (item.bones != nullptr && item.bone_values[0] != from.bone_values[0]) {
@@ -280,7 +282,35 @@ public:
     return result;
   }
 
+  // The player's view is known before the first list is weighed, as it is in the game from the
+  // second frame on.
+  void see(const ListHeader &header) {
+    if (header.orthographic != 0) {
+      return;
+    }
+    float camera[4]{};
+    // The view matrix moves the world by minus the camera, then turns it.
+    for (std::size_t i = 0; i < 3; ++i) {
+      for (std::size_t j = 0; j < 3; ++j) {
+        camera[i] -= header.view.rows[3][j] * header.view.rows[i][j];
+      }
+    }
+    m_main_view.see(header.bucket, header.projection, camera);
+  }
+
 private:
+  void cut(const ListHeader &header) {
+    if (m_changes.cuts.leavesOut(header.bucket)) {
+      m_items.clear();
+    }
+    if (header.orthographic != 0) {
+      std::erase_if(m_items, [this](const DisplayListItem &item) {
+        return m_changes.cuts.leavesOutShadow(
+            m_main_view, m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
+      });
+    }
+  }
+
   void build(const RecordedList &recorded) {
     m_request_objects.clear();
     m_requests.clear();
@@ -319,9 +349,11 @@ private:
       item.data_offset = static_cast<std::int32_t>(m_items.size());
       m_items.push_back(item);
       const auto found = known.find({from.model, from.instance});
-      m_sources.push_back({.request = found != known.end() ? found->second : &m_no_request,
-                           .share = from.share,
-                           .bounds = {}});
+      m_sources.push_back(
+          {.request = found != known.end() ? found->second : &m_no_request,
+           .share = from.share,
+           .bounds = {.center = {from.center[0], from.center[1], from.center[2], 1},
+                      .half_size = {from.half_size[0], from.half_size[1], from.half_size[2], 0}}});
     }
   }
 
@@ -349,7 +381,8 @@ private:
 
   static constexpr std::size_t kObject = 0x240;
   static constexpr std::size_t kModelBones = 0x198;
-  const Limits m_limits;
+  const Changes m_changes;
+  MainView m_main_view;
   void *m_mesh_slots[0x40]{};
   void *m_material_slots[0x40]{};
   void *m_arena_slots[0x40]{};
@@ -549,30 +582,35 @@ struct Report {
   std::optional<ScreenPoint> at;
 };
 
-int run(const char *path, Limits limits, const Report &report) {
+int run(const char *path, const Changes &changes, const Report &report) {
   const Recording recording(path);
   std::set<std::uint32_t> frames;
   std::map<std::pair<Pass, std::string>, Weight> weights;
   std::map<std::uint32_t, std::vector<Lent>> lent;
-  Weigher weigher(limits);
+  Weigher weigher(changes);
+  for (const auto &list : recording.lists) {
+    weigher.see(list.header);
+  }
   for (const auto &list : recording.lists) {
     frames.insert(list.frame);
     weights[{list.pass(), bucketName(list.header.bucket)}].add(
         weigher.weigh(list, lent[list.frame]));
   }
   const auto count = static_cast<double>(frames.size());
-  std::printf("%zu frames, per frame; prices in thousands of renderer instructions\n%-32s %6s %7s "
-              "%8s %7s %8s %9s %9s\n",
-              frames.size(), "pass", "lists", "items", "skinned", "draws", "shared", "price",
-              "saved");
+  std::printf(
+      "%zu frames, per frame; prices in microseconds of the command processor\n%-32s %6s %7s "
+      "%8s %7s %8s %9s %9s\n",
+      frames.size(), "pass", "lists", "items", "skinned", "draws", "lighter", "price", "saved");
   const auto print = [count](const std::string &name, const Weight &weight, double price) {
-    const auto saved = static_cast<double>(weight.draws - weight.shared_draws);
+    const auto left_out = static_cast<double>(weight.draws - weight.kept_draws);
+    const auto joined = static_cast<double>(weight.kept_draws - weight.lighter_draws);
     std::printf(
         "%-32s %6.0f %7.0f %8.0f %7.0f %8.0f %9.0f %9.0f\n", name.c_str(),
         static_cast<double>(weight.lists) / count, static_cast<double>(weight.items) / count,
         static_cast<double>(weight.skinned) / count, static_cast<double>(weight.draws) / count,
-        static_cast<double>(weight.shared_draws) / count,
-        static_cast<double>(weight.draws) / count * price, saved / count * price * kJoinedShare);
+        static_cast<double>(weight.lighter_draws) / count,
+        static_cast<double>(weight.draws) / count * price,
+        (left_out + joined * kJoinedShare) / count * price);
   };
   for (const auto pass : {Pass::GBuffer, Pass::Prepass, Pass::Shadow, Pass::Forward}) {
     const auto &price = kPrices[static_cast<std::size_t>(pass)];
@@ -582,10 +620,10 @@ int run(const char *path, Limits limits, const Report &report) {
         total.add(weight);
       }
     }
-    print(price.pass, total, price.instructions);
+    print(price.pass, total, price.microseconds);
     for (const auto &[key, weight] : weights) {
       if (report.buckets && key.first == pass && weight.items != 0) {
-        print("  " + key.second, weight, price.instructions);
+        print("  " + key.second, weight, price.microseconds);
       }
     }
   }
@@ -608,7 +646,9 @@ int main(int argc, char **argv) {
       "usage: weigh_lists RECORDING [--buckets] [--models] [--poses] [--at X Y]\n"
       "                   [--screen-share S] [--map-share S]\n\n"
       "Counts and prices the draws of a display list recording (`ctl record_lists`) as the native\n"
-      "pieces make them, each item in its own pose and with shared poses.\n\n"
+      "pieces make them: the game's, and the lighter ones with shared poses, without the depth\n"
+      "prepass and without the shadows of small models.\n\n"
+      "  --only CHANGE     of these only `poses`, `prepass` or `shadows`; may be repeated\n"
       "  --buckets         a line for each bucket of a pass\n"
       "  --models          the models that make the most draws of each pass\n"
       "  --at X Y          the models at a point of the picture, 0 to 1 from its top left\n"
@@ -617,8 +657,9 @@ int main(int argc, char **argv) {
       "  --map-share S     the same in a shadow map\n";
   try {
     const char *path = nullptr;
-    Limits limits;
+    Changes changes;
     Report report;
+    bool only = false;
     for (int i = 1; i < argc; ++i) {
       const std::string_view argument = argv[i];
       if (argument == "--help") {
@@ -631,13 +672,29 @@ int main(int argc, char **argv) {
         report.buckets = true;
       } else if (argument == "--models") {
         report.models = true;
+      } else if (argument == "--only" && i + 1 < argc) {
+        const std::string_view name = argv[++i];
+        if (!only) {
+          changes.shared_poses = false;
+          changes.cuts = {};
+          only = true;
+        }
+        if (name == "poses") {
+          changes.shared_poses = true;
+        } else if (name == "prepass") {
+          changes.cuts.depth_prepass = true;
+        } else if (name == "shadows") {
+          changes.cuts.small_shadows = true;
+        } else {
+          throw std::runtime_error("no such change: " + std::string(name));
+        }
       } else if (argument == "--at" && i + 2 < argc) {
         const float x = std::stof(argv[++i]);
         report.at = ScreenPoint{.x = x, .y = std::stof(argv[++i])};
       } else if (argument == "--screen-share" && i + 1 < argc) {
-        limits.screen = std::stof(argv[++i]);
+        changes.screen = std::stof(argv[++i]);
       } else if (argument == "--map-share" && i + 1 < argc) {
-        limits.map = std::stof(argv[++i]);
+        changes.map = std::stof(argv[++i]);
       } else if (path == nullptr && !argument.starts_with('-')) {
         path = argv[i];
       } else {
@@ -649,7 +706,7 @@ int main(int argc, char **argv) {
       std::fputs(kUsage, stderr);
       return 2;
     }
-    return run(path, limits, report);
+    return run(path, changes, report);
   } catch (const std::exception &error) {
     std::fprintf(stderr, "weigh_lists: %s\n", error.what());
     return 1;
