@@ -68,7 +68,6 @@ The savings are estimates from the table until a run has shown them.
 | 3 | foliage and grass with a simple vertex shader | about 3 | 0 | Aerial Garden |
 | 4 | far sun shadows kept over several frames | 0.7 to 0.9 | about 2 | everywhere |
 | 5 | passes and barriers merged | 0.8, and about 13 in the worst frames | not known | everywhere |
-| 6 | grass prepass dropped | under 1.5 | 1.8 | Aerial Garden |
 
 These bring the chip near its target. They do not bring the command processor there: in Aerial Garden it would still need about
 22 ms, because the G-buffer keeps its draws. Fewer G-buffer draws are plan 0003's and come after the parts above.
@@ -83,9 +82,9 @@ Four dust and haze layers in `rocket_hourglass` took 1.8 of 11.7 ms at half size
   layer gets softer.
 - Test: `KYTY_COARSE_TRANSPARENTS=1 shader_recompiler_compute_tests --coarse-transparents-only`.
 - At the gate: 49.0 fps instead of 44.0, the two-target pass 5.6 ms instead of 7.3 and the half-size one 0.6 instead of 2.0. Installed since.
-- Open: the largest layer there, `vs:365ff0f4` with `ps:7ff67fdb`, is not cheaper with it: about 0.7 ms a draw, five to six draws a frame,
-  with and without. `vs:e577f659` with `ps:fc7f6d7c` fell to about a third. Whether the first pair writes depth, does not
-  blend or is refused the rate by the driver is not known yet. It is the largest single cost of that frame.
+- The largest layer there, `vs:365ff0f4` with `ps:7ff67fdb`, was not cheaper with it: about 0.7 ms a draw, five to six draws a frame.
+  The rule passed it over: it writes depth or does not blend. The shader neither discards nor exports depth and reads textures 296 times a pixel;
+  the fork now shades it coarsely by hash (`IsCostlySurface`). Not seen in the game.
 - Limit: blending still costs per pixel. If that is what holds, the layers go into a half-size target instead.
 
 ### 2. Coarser models
@@ -103,9 +102,13 @@ Ally 7 % more frames, and the ratio bias was never measured.
 `vs:a93d2973` and `vs:3f4ade30` run about 6,500 instructions a vertex and take 3 to 4 ms of Aerial Garden's G-buffer; the grass
 prepass (`vs:7c5921c7`) another 1.0.
 
-- Hook: the renderer replaces these shaders by hash with written ones: instance matrix, one bend by wind, position, normal and
-  texture coordinates. What the originals read is in the decomp's `docs/notes/foliage.md`.
-- Test: a small program feeds both shaders one plant's vertices and compares the positions without wind, then a picture.
+- Built: these two and `vs:3a12b9a5` compute the whole bend twice, for this frame and for the last one, which only the motion vectors
+  need. The fork's `FoliageMotion.*` recognises them by hash and takes this frame's bend for both: about 1,050 of 2,650
+  instructions of `vs:a93d2973` go. The first game start with it (2026-12-30) stopped at once: the shader journal held the descriptors
+  of the uncut shader. A stored entry that no longer fits is to be skipped. Motion vectors of plants then hold the camera's movement and not their sway.
+  `KYTY_SHARED_FOLIAGE_BEND=0` turns it off. Test: `foliage_motion_tests`. Not seen in the game.
+- Next: shaders written anew, with the instance matrix, one bend by wind, position, normal and texture coordinates. What the
+  originals read is in the decomp's `docs/notes/foliage.md`.
 
 ### 4. Far sun shadows kept over several frames
 
@@ -128,12 +131,15 @@ the chip. That is 0.5 ms a frame, and in 6 of 55 frames 280 to 967 draws of the 
 
 - Hook: `Converter::Record`. The first clamp of a pass records one indirect dispatch, and later draws of the pass add their records
   to its list until the pass writes a buffer. The barrier pairs between two dispatches (0.3 ms) come after.
-- Test: many clamped draws in one pass give the same pixels and one pass instead of many; an unclamped record is still cut.
+- Test: `shader_recompiler_compute_tests --index-clamp-only` draws 25 clamped draws in two passes with a record rewritten on the chip
+  between them: 2 dispatches, each pass stays whole, every pixel is drawn the right number of times although each record asks for
+  twice the bound indices. Not seen in the game, and what it saves there is not measured.
 
-### 6. The grass prepass dropped
+### 6. The grass prepass stays
 
-The prepass of solid models is gone already (`no-depth-prepass`). What is left is grass, whose G-buffer draws may rely on it: without it
-each hidden blade is shaded. It is decided after part 3, by one picture and one time.
+In the recorded Aerial Garden frames (`aerial-4`) most grass draws of the G-buffer test for depth equal to the prepass (`vs:3a12b9a5`,
+`vs:3f4ade30` and part of `vs:a93d2973`). Without the prepass they would draw nothing, and with a looser test every hidden blade
+would be shaded. So it is not dropped; making its vertex shader (`vs:7c5921c7`) cheaper is still open.
 
 ## The run at the gate
 

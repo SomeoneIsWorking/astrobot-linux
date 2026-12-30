@@ -25,6 +25,9 @@ capture compiles its pipelines; later ones start warm). --profile records each r
 (instructions:u, frame-pointer call chains) and writes profile.txt: the GPU thread's functions in
 instructions per draw, including callees and own code.
 
+--pictures N saves the first N presented frames, --gpu-time writes the graphics chip's times (astrobot_probe/gpu_time.py)
+and --set NAME=VALUE sets a renderer switch: two labels of one capture show what a change does to the same frames.
+
 compare: one table of per-frame command-processor cost, game against replays: draws per frame,
 commit and busy time per draw, user-space instructions per draw (GPU thread), DrawPrep head waits
 per frame (count and ms), each as the median over frames with its interquartile range; the
@@ -40,21 +43,24 @@ replays' op digests and whether each label's agree, and all of them.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import os
 import re
 import shlex
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
-from astrobot_probe import game_lock, profile  # noqa: E402
+from astrobot_probe import game_lock, gpu_time, profile  # noqa: E402
 
 # The main checkout: the probe runs from it, and its env-assets (saves, captures) and build/ outlive
 # a worktree.
@@ -198,7 +204,37 @@ def replay_on_ally(args, label: str) -> int:
     return status
 
 
+def replay_environment(args, out: Path) -> dict[str, str]:
+    """The renderer's variables for one replay: --set, --pictures and --gpu-time."""
+    environment = dict(entry.split("=", 1) for entry in args.set)
+    if args.pictures:
+        environment["KYTY_FRAME_CAPTURE_SOCKET"] = str(out / "frame.sock")
+    if args.gpu_time:
+        folder = out / "gpu-time"
+        folder.mkdir()
+        (folder / gpu_time.GATE).touch()
+        environment |= gpu_time.environment(folder, args.gpu_time)
+    return environment
+
+
+def take_pictures(process: subprocess.Popen, out: Path, count: int) -> None:
+    """Asks for the first `count` presented frames; answers go to pictures.txt."""
+    path = out / "frame.sock"
+    while count and process.poll() is None and not path.exists():
+        time.sleep(0.05)
+    if not count or not path.exists():
+        return
+    with socket.socket(socket.AF_UNIX) as link, (out / "pictures.txt").open("wb") as answers:
+        link.connect(str(path))
+        link.sendall("".join(f"{n} {out / f'frame-{n:02}.png'}\n" for n in range(count)).encode())
+        with contextlib.suppress(ConnectionResetError):
+            while answer := link.recv(4096):
+                answers.write(answer)
+
+
 def replay(args) -> int:
+    if args.on == "ally" and (args.pictures or args.gpu_time or args.set):
+        sys.exit("--pictures, --gpu-time and --set work on this PC only (--on pc)")
     if args.on == "ally":
         return replay_on_ally(args, args.label or args.feed)
     directory = CAPTURES / args.name
@@ -219,12 +255,17 @@ def replay(args) -> int:
         cache = directory / "replay-cache"
         cache.mkdir(exist_ok=True)
         with (out / "log.txt").open("w") as log, game_lock.held():
+            process = subprocess.Popen(command, cwd=cache, stdout=log, stderr=subprocess.STDOUT,
+                                       env=os.environ | replay_environment(args, out))
+            pictures = threading.Thread(target=take_pictures, args=(process, out, args.pictures))
+            pictures.start()
             try:
-                # subprocess.run kills the replay (its own child) when the timeout passes.
-                returncode = subprocess.run(command, cwd=cache, stdout=log, stderr=subprocess.STDOUT,
-                                            timeout=args.timeout_s).returncode
+                returncode = process.wait(timeout=args.timeout_s)
             except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
                 returncode = 124
+            pictures.join()
         summary = [line for line in (out / "log.txt").read_text(errors="replace").splitlines()
                    if line.startswith("kyty_cp_replay:")]
         if returncode == 124:
@@ -367,6 +408,9 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--profile-lines", type=int, default=40, help="profile lines printed (all are in profile.txt)")
     rep.add_argument("--on", choices=("pc", "ally"), default="pc",
                      help="where the replay runs (default: pc, here under the game lock; ally: the second machine)")
+    rep.add_argument("--pictures", type=int, default=0, metavar="N", help="save the first N presented frames as PNG")
+    rep.add_argument("--gpu-time", choices=gpu_time.MODES, help="write timed frames of the graphics chip to gpu-time/")
+    rep.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="a renderer switch for these runs")
     rep.add_argument("--feed", choices=("capture", "free"), default="capture",
                      help="capture (default): deltas paced by the game's progress; free: as fast as admitted")
     cmp = commands.add_parser("compare", help="game against replays, one table")
