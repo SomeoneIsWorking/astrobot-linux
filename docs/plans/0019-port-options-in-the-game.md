@@ -92,8 +92,21 @@ every page shows its title.
 - Graphics, Display and Audio had no title. A page's banner is shown by a row that links it, in the game the first; the port's rows
   come from one without the link.
 
+### For the shared game run
+
+Everything the tests cannot show, for one run with `--options-menu`:
+
+- The menu: one page on the screen at a time, a title on every page, the tab marks, no text that a change waits for the next
+  start on a row that acts at once.
+- Rows changed inside a level, each seen to act: Shadow Quality, Grass Shadows, Motion Controls, Fullscreen; F11 while the menu
+  is open moves the row.
+- Frame Generation switched on and off a few times, once it is live: the picture goes on through each change. The replays' window
+  is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
+- Render Resolution, once it is live: 720p, 900p and 1080p hold in play whatever the load, Dynamic still moves, and nothing smears
+  at a change. The size line of a measured window tells the level.
+
 Left:
-- One run that shows the menu again; then the pages come without the switch.
+- The run above; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
   Quality, Grass Shadows, Motion Controls act live. All but Render Resolution, FSR Upscaling and Frame Generation do since 12-31,
   not yet seen in the game.
