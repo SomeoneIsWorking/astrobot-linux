@@ -602,9 +602,16 @@ fault is nearly all waiting. The count holds read faults as well as write faults
 has written waits for a copy of it, reads and writes alike, and on this Radeon the copy waits for everything submitted before it
 (plan 0021, which has each case and the design).
 
-Not known: which memory and which of the game's functions fault, whether a wait on the main thread is what sets the frame rate,
-and why the 30th was slower (the newer build, or other programs on the graphics chip). One run in the level answers all three:
-`KYTY_FAULT_MAP=1`, hidden models switched on and off in the same session.
+The run with `KYTY_FAULT_MAP=1` (2026-12-30, landed at the first gate, about 39 fps, 85 faults a frame): 4.87 guest writes a frame
+made the command processor wait until the chip had finished everything recorded, about 2 ms each, so up to 10 ms of a 25 ms frame
+on the thread that sets the frame rate. Another 0.36 writes waited for a copy already on its way, and 1.2 reads a frame cost
+2 ms together. The pages are the game's per-frame memory, three buffers of about 4 MiB taking turns. In 98 % of the waits the
+chip had finished writing the page long before, and in 97 % the guest wrote bytes the chip had not.
+
+The command processor waited because the fault handler the game runs (`BridgeGuestAccessFault`) did not say that the write is
+repeated, so no guest write ever got a copy of its own. Fixed in the fork (9eb0ac14); not yet seen in the game. The run's frame
+rates and its comparison with hidden models drawn are no result: other programs used 40 to 65 % of the chip, and the two windows
+showed different scenes. Why the 30th was slower than the 29th is still unknown.
 
 `hourglass` and this wait come before joining draws into multi-draws (plan 0003), which can only help levels held by their draws, such as
 `sponge_dirty_bath`.
