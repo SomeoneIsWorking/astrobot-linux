@@ -32,6 +32,7 @@ void RendererOptions::start(const Choices &choices) noexcept {
 void RendererOptions::choose(const Choices &choices) noexcept {
   tell(KYTY_GPU_OPTION_MOTION_CONTROLS, s_chosen.motion_controls, choices.motion_controls);
   tell(KYTY_GPU_OPTION_FULLSCREEN, s_chosen.fullscreen, choices.fullscreen);
+  tell(KYTY_GPU_OPTION_FRAME_GENERATION, s_chosen.frame_generation, choices.frame_generation);
 }
 
 void RendererOptions::listen(FullscreenChanged changed) noexcept {

@@ -174,7 +174,7 @@ int menu(const std::filesystem::path &file) {
   int failed = 0;
   std::ofstream(file) << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3",
           "grass_shadows": "off", "vibration": "50",
-          "motion_controls": "off", "fullscreen": "on"})";
+          "motion_controls": "off", "fullscreen": "on", "frame_generation": "on"})";
   PortOptions options(file);
   options.start();
   OptionsMenu::show(options);
@@ -230,7 +230,8 @@ int menu(const std::filesystem::path &file) {
 
   Row fullscreen("fullscreen", {"off", "on"});
   Row motion("motion_controls", {"off", "on"});
-  Page display({&fullscreen});
+  Row generation("frame_generation", {"off", "on"});
+  Page display({&fullscreen, &generation});
   Page moving({&motion}, Page::List::Plain);
   Scroller scroller({&display, &moving});
   display.open();
@@ -240,6 +241,9 @@ int menu(const std::filesystem::path &file) {
   failed += check(g_renderer.told[KYTY_GPU_OPTION_MOTION_CONTROLS] == 1, "motion turns on at once");
   fullscreen.step(symbols::ui_toggle_row_previous);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0, "the window shrinks at once");
+  generation.step(symbols::ui_toggle_row_previous);
+  failed += check(g_renderer.told[KYTY_GPU_OPTION_FRAME_GENERATION] == 0,
+                  "generated frames stop at once");
   scroller.frame();
   g_renderer.listener(KYTY_GPU_OPTION_FULLSCREEN, 1); // F11
   scroller.frame();

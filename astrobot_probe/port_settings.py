@@ -52,8 +52,7 @@ PAGES = (
                 (("2/3", "720p"), ("5/6", "900p"), ("1", "1080p")), "1", next_start=True),
         Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off",
                 next_start=True),
-        Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on",
-                next_start=True))),
+        Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on"))),
     Page("audio", "AUDIO", (
         Setting("volume", "Volume", "Loudness of all sound.", LEVELS, "100"),
         Setting("music_volume", "Music", "Loudness of the music.", LEVELS, "100"),

@@ -11,6 +11,7 @@ public:
   struct Choices {
     bool motion_controls;
     bool fullscreen;
+    bool frame_generation;
   };
   static void start(const Choices &choices) noexcept;
   static void choose(const Choices &choices) noexcept;

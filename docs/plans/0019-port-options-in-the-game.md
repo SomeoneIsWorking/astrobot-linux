@@ -27,7 +27,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 | Page | Rows |
 |---|---|
 | Graphics | Small Shadows, Model Detail, Shadow Quality, Grass Shadows (at once) |
-| Display | Fullscreen (at once); Render Resolution, FSR Upscaling, Frame Generation (next start) |
+| Display | Fullscreen, Frame Generation (at once); Render Resolution, FSR Upscaling (next start) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
 | Controls | the game's two camera rows; Vibration (Off, 25 to 100 %), Motion Controls (at once) |
 | the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
@@ -61,6 +61,11 @@ patches it, as before.
   `options_menu_test` change each value while frames, or the pad's samples, go on.
 - Motion Controls: the relay of the pad's sensors starts and stops. The game's pad library keeps an orientation, so on switching
   off the relay turns it back to rest first.
+- Frame Generation: the present thread takes the change between two frames (the fork's `renderer/frameGenSwitch.h`). Before it, the
+  generated frames still queued are shown. The device is made ready for it at every start, which costs nothing while it is off
+  (149.6 M against 150.3 M instructions a frame in the replay). Switched every 8 frames in a replay under the validation layer:
+  presents went on after each change, no error beyond those of generation left on (issue 0020). A start with it off has no display
+  times in the `Present 10s` line after switching it on; the line says so.
 - Fullscreen: the window has one state (the fork's `window/fullscreen.*`), which F11, Alt+Enter, the desktop and the row change.
   With the menu, a change past it is saved and shows in the open menu (`OptionsMenu::update`, called through the menu's own
   frame); without the menu F11 is for that run only, as before.
@@ -100,7 +105,7 @@ Everything the tests cannot show, for one run with `--options-menu`:
   start on a row that acts at once.
 - Rows changed inside a level, each seen to act: Shadow Quality, Grass Shadows, Motion Controls, Fullscreen; F11 while the menu
   is open moves the row.
-- Frame Generation switched on and off a few times, once it is live: the picture goes on through each change. The replays' window
+- Frame Generation switched on and off a few times: the picture goes on through each change. The replays' window
   is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
 - Render Resolution, once it is live: 720p, 900p and 1080p hold in play whatever the load, Dynamic still moves, and nothing smears
   at a change. The size line of a measured window tells the level.
@@ -108,7 +113,7 @@ Everything the tests cannot show, for one run with `--options-menu`:
 Left:
 - The run above; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. All but Render Resolution, FSR Upscaling and Frame Generation do since 12-31,
+  Quality, Grass Shadows, Motion Controls act live. All but Render Resolution and FSR Upscaling do since 12-31,
   not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.

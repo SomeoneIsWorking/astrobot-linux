@@ -69,7 +69,8 @@ void PortOptions::save() const {
 
 RendererOptions::Choices PortOptions::renderer() const noexcept {
   return {.motion_controls = chosen("motion_controls") == "on",
-          .fullscreen = chosen("fullscreen") == "on"};
+          .fullscreen = chosen("fullscreen") == "on",
+          .frame_generation = chosen("frame_generation") == "on"};
 }
 
 void PortOptions::start() const noexcept {
