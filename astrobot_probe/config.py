@@ -24,6 +24,8 @@ RELEASE_LAUNCHER = {
     "KYTY_HANG_WATCHDOG": "0",
     # Unordered consecutive dispatches can stall a PC GPU until the driver resets it.
     "KYTY_DISPATCH_OVERLAP": "0",
+    # Dust, haze and other see-through layers are shaded once per 2x2 pixels (plan 0022).
+    "KYTY_COARSE_TRANSPARENTS": "1",
     "KYTY_CP_PRIORITY": "2",
     "KYTY_DRAW_PREP_PRIORITY": "2",
     "KYTY_DRAW_PREP_SPIN_US": "10",
