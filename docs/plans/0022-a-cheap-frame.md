@@ -192,7 +192,15 @@ recorded frames (`KYTY_DRAW_RUN_KEY_DIAG`, all 73,419 draws it counted), each dr
 ### 8. Draws that cannot take over the state before them
 
 A quarter of the draws, 1,328 a frame, cost 40 % of the instructions, at 69,000 to 90,000 each against 28,200. If they cost as much as the others, about
-a quarter of the total would go; that is the ceiling, not an expectation. Next: which of their steps repeat work whose inputs did not change.
+a quarter of the total would go; that is the ceiling, not an expectation.
+
+Texture sets kept for reuse, counted in one replay on 2026-12-31 (`KYTY_TEXTURE_SET_CENSUS`, table in the fork's `docs/DRAW-RESOLVE.md`):
+
+- Inside the running rendering instance: 98 of 897 draws a frame would pass the check (11 %), at most 0.9 % of the instructions. Not built.
+- Across instances and frames: 656 of 1,102 (60 %), at most 5.8 % or 1.5 of 26 ms, before the check and the misses. Not built for now.
+
+Recording the draws on two threads, split by pass, was studied from the logs on the same day (the fork's `docs/CP-PARALLEL-COMMIT.md`): the
+longer side keeps 62 to 68 % if every draw of the other side holds, about 80 % at the share that held in an earlier measurement.
 
 ## The run at the gate
 
