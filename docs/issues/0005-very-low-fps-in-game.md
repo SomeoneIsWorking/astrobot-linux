@@ -580,3 +580,30 @@ Most of the first day's time was spent at 620 draws a frame, the second day's at
 at those counts, above all in its first minute, which the first has not. The PC was busy: 7.0 GiB of graphics memory was free at
 the start instead of 10.3, and loading the stored shaders took 1.4 s instead of 0.7. The log does not say whether main memory,
 graphics memory or the processor ran short in those windows.
+
+## Hourglass waits for the graphics chip, not for draws (2026-12-30, from the play logs)
+
+The user (2026-12-30) doubts that the work of these days makes the game lighter to run. The logs of play agree for `hourglass`
+(`rocket_hourglass`): 23 minutes on 2026-12-30 (`20261230-113215`, native draw layer and hidden models) ran at a median of 27
+fps, against 58 in 57 minutes the day before (`20261229-184429`).
+
+| draws a frame in `hourglass` | 2026-12-29 | 2026-12-30, 11:32 |
+|---|---|---|
+| 750 to 1,000 | 53 fps | 38 fps |
+| 1,000 to 1,250 | 49 fps | 26 fps |
+| 1,250 to 1,500 | 53 fps | 23 fps |
+| 1,500 to 1,750 | 45 fps | 23 fps |
+
+`spin_drill_natural_cave` ran at 58 fps with 1,560 draws on the same build that day, so draws are not what holds `hourglass`.
+
+What differs is the write tracking (`Kyty fault cost`, medians at 1,200 to 1,700 draws): 94 faults a frame at 0.44 ms each on
+the 29th, 64 at 1.56 ms on the 30th, 42 and 96 ms a frame summed over the threads. A protection call costs about 0.02 to 0.04 ms, so a
+fault is nearly all waiting. The likely wait, from the code: a guest write to a page the graphics chip has written goes through
+`BufferCache::ReadMemory` to `ReadMemoryDrain`, which waits for the chip; reads have a cheaper side copy.
+
+Not known: which memory and which of the game's functions fault, whether a wait on the main thread is what sets the frame rate,
+and why the 30th was slower (the newer build, or other programs on the graphics chip). One run in the level answers all three:
+`KYTY_FAULT_MAP=1`, hidden models switched on and off in the same session.
+
+`hourglass` and this wait come before joining draws into multi-draws (plan 0003), which can only help levels held by their draws, such as
+`sponge_dirty_bath`.
