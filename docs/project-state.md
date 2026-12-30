@@ -23,6 +23,9 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 
 ## Current focus
 
+First since 2026-12-30: `rocket_hourglass`, whose page faults wait for the graphics chip (issue 0005, plan 0021): designed and
+reproduced in a test program, the level's own measurement is next.
+
 G002, a well optimized port (issue 0005). Aerial Garden runs about 29-31 fps on the PC with our PGO
 renderer (resolver thread the critical path, GPU close behind); the player's `play` runs our
 renderer at the screen's 4K with FSR 3.1 frame generation on. Landed since 2026-12-05: grass

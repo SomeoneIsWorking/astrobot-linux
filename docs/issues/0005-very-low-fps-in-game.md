@@ -598,8 +598,9 @@ fps, against 58 in 57 minutes the day before (`20261229-184429`).
 
 What differs is the write tracking (`Kyty fault cost`, medians at 1,200 to 1,700 draws): 94 faults a frame at 0.44 ms each on
 the 29th, 64 at 1.56 ms on the 30th, 42 and 96 ms a frame summed over the threads. A protection call costs about 0.02 to 0.04 ms, so a
-fault is nearly all waiting. The likely wait, from the code: a guest write to a page the graphics chip has written goes through
-`BufferCache::ReadMemory` to `ReadMemoryDrain`, which waits for the chip; reads have a cheaper side copy.
+fault is nearly all waiting. The count holds read faults as well as write faults. A guest that touches a page the graphics chip
+has written waits for a copy of it, reads and writes alike, and on this Radeon the copy waits for everything submitted before it
+(plan 0021, which has each case and the design).
 
 Not known: which memory and which of the game's functions fault, whether a wait on the main thread is what sets the frame rate,
 and why the 30th was slower (the newer build, or other programs on the graphics chip). One run in the level answers all three:
