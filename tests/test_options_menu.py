@@ -141,6 +141,9 @@ class SettingsTest(FolderCase):
         options = self.play_options()
         self.assertEqual((options.render_scale, options.shadow_map_size, options.no_grass_shadow),
                          (Fraction(2, 3), 1024, False))
+        with_menu = self.play_options("--options-menu")
+        self.assertEqual((with_menu.render_scale, with_menu.shadow_map_size, with_menu.no_grass_shadow),
+                         (Fraction(2, 3), None, False))
         self.assertEqual(self.play_options("--render-scale", "5/6").render_scale, Fraction(5, 6))
         self.assertEqual(json.loads(self.file.read_text())["small_shadows"], "on")
 

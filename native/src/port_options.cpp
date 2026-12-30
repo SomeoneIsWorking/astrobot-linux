@@ -7,6 +7,7 @@
 #include "lucent/text.h"
 #include "output_volumes.h"
 #include "sound_categories.h"
+#include "sun_shadow_size.h"
 
 #include <charconv>
 #include <fstream>
@@ -61,6 +62,8 @@ void PortOptions::apply() const noexcept {
   DisplayListBuild::choose(choices);
   OutputVolumes::choose({.sound = part("volume"), .vibration = part("vibration")});
   SoundCategories::choose({.music = part("music_volume"), .effects = part("effects_volume")});
+  SunShadowSize::atMost(chosen("shadow_quality") == "low" ? SunShadowSize::kLow
+                                                          : SunShadowSize::kGame);
 }
 
 float PortOptions::part(std::string_view name) const noexcept {

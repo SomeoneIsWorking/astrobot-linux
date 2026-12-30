@@ -44,7 +44,7 @@ PAGES = (
         Setting("model_detail", "Model Detail", "Detail of characters and objects away from the camera.",
                 (("reduced", "Reduced"), ("full", "Full")), "full"),
         Setting("shadow_quality", "Shadow Quality", "Sharpness of sun shadows.",
-                (("low", "Low"), ("high", "High")), "high", next_start=True),
+                (("low", "Low"), ("high", "High")), "high"),
         Setting("grass_shadows", "Grass Shadows", "Shadows cast by grass.", ON_OFF, "off"))),
     Page("display", "DISPLAY", (
         Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on", next_start=True),
@@ -112,7 +112,7 @@ def game_options(values: dict[str, str], options: GameOptions, *, menu: bool) ->
     changes = {}
     if options.render_scale is None and values["render_resolution"] != "1":
         changes["render_scale"] = Fraction(values["render_resolution"])
-    if options.shadow_map_size is None and values["shadow_quality"] == "low":
+    if options.shadow_map_size is None and values["shadow_quality"] == "low" and not menu:
         changes["shadow_map_size"] = 1024
     if values["grass_shadows"] == "on" or menu:
         changes["no_grass_shadow"] = False

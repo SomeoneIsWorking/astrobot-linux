@@ -12,6 +12,7 @@
 #include "register_writer.h"
 #include "sound_categories.h"
 #include "state_flush.h"
+#include "sun_shadow_size.h"
 
 #include <cstdlib>
 #include <exception>
@@ -142,7 +143,7 @@ void put(const Replacement &piece) {
       options.apply();
       OptionsMenu::show(options);
       for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
-                                SoundCategories::replacements()}) {
+                                SoundCategories::replacements(), SunShadowSize::replacements()}) {
         for (const auto &piece : pieces) {
           put(piece);
         }
