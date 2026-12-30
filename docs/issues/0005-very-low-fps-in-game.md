@@ -566,3 +566,17 @@ Performance preset, all four native pieces, poses not shared. `[fps]` lines, one
   measured; `KYTY_FAULT_MAP=1` splits it by part. `hourglass` runs at 58 fps, so it comes after `dirty_bath`.
 
 Next: the display lists of `dirty_bath` recorded and weighed (plan 0003).
+
+Session of 2026-12-30, 09:50 to 10:00 (`env-assets/play-logs/20261230-095029`, lighter draw lists, no crash): `hourglass` ran at
+a median of 40 fps against 58 the day before. By draws a frame, in windows of 10 seconds, the two are alike, so the newer
+build is not slower where the game ran undisturbed:
+
+| draws a frame | 2026-12-29 | 2026-12-30 |
+|---|---|---|
+| 1,500 to 1,750 | 45 fps | 42 fps |
+| 1,750 to 2,000 | 43 fps | 42 fps |
+
+Most of the first day's time was spent at 620 draws a frame, the second day's at 1,900. The second also has windows of 5 to 25 fps
+at those counts, above all in its first minute, which the first has not. The PC was busy: 7.0 GiB of graphics memory was free at
+the start instead of 10.3, and loading the stored shaders took 1.4 s instead of 0.7. The log does not say whether main memory,
+graphics memory or the processor ran short in those windows.
