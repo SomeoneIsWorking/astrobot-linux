@@ -342,6 +342,12 @@ uv run --frozen python tools/measure.py --on pc --batch gpu-time --arm "off: --p
 uv run --frozen python tools/gpu_time.py scratch/measure/gpu-time --scale-from ops=pass --vs pass half
 ```
 
+## Comparing the drawn scene of a replayed frame (`tools/scene_targets.py`)
+
+A replay's presented pictures are black: it starts in the middle of the game, without what the chip carries from frame to frame. The scene as
+drawn is right, so two versions are compared there: `tools/cp_replay.py replay aerial-4 --set KYTY_SCENE_TARGETS=scratch/targets/a,25` for each, then
+`tools/scene_targets.py scratch/targets/a scratch/targets/b`. The same version twice is bit-identical. The path has to be absolute.
+
 ## Weighing the draw lists (`record_lists`, `native/tools/weigh_lists.cpp`)
 
 What a cut to the draw lists saves is counted on a recording, without the game (plan 0003).

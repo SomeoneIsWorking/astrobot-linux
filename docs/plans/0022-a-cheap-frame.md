@@ -105,9 +105,11 @@ prepass (`vs:7c5921c7`) another 1.0.
 - Built: these two and `vs:3a12b9a5` compute the whole bend twice, for this frame and for the last one, which only the motion vectors
   need. The fork's `FoliageMotion.*` recognises them by hash and takes this frame's bend for both: about 1,050 of 2,650
   instructions of `vs:a93d2973` go. The first game start with it (2026-12-30) stopped at once: the shader journal held the descriptors
-  of the uncut shader. A stored entry that no longer fits is to be skipped. Motion vectors of plants then hold the camera's movement and not their sway.
-  `KYTY_SHARED_FOLIAGE_BEND=0` turns it off. Test: `foliage_motion_tests`. On the recorded frames (one run whole, two cut): G-buffer 7.9 ms
-  whole, 6.7 cut; the pictures of a replay are black either way, so the look is still open.
+  of the uncut shader. Motion vectors of plants then hold the camera's movement and not their sway.
+  `KYTY_SHARED_FOLIAGE_BEND=0` turns it off. Test: `foliage_motion_tests`. On the recorded frames, three runs
+  each, in turn: chip busy 30.8 ms whole (30.5 to 31.4), 29.7 cut (29.4 to 29.9); G-buffer 8.0 and 6.9. The drawn scene is
+  bit-identical, motion vectors aside, which differ by about a pixel at most (`tools/scene_targets.py`). A stored entry that no longer
+  fits is skipped since fork 4e9038cf.
 - Next: shaders written anew, with the instance matrix, one bend by wind, position, normal and texture coordinates. What the
   originals read is in the decomp's `docs/notes/foliage.md`.
 
