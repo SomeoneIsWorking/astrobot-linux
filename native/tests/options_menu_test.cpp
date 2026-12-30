@@ -1,0 +1,196 @@
+// The game's own options menu code on a page with port rows: what the player sees chosen when the
+// page opens, and what stepping a row changes, draws and saves.
+#include "display_list_build.h"
+#include "guest_memory.h"
+#include "guest_symbols.h"
+#include "options_menu.h"
+#include "original_code.h"
+
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using astrobot::DisplayListBuild;
+using astrobot::GuestEntry;
+using astrobot::ModelDetail;
+using astrobot::OptionsMenu;
+using astrobot::PortOptions;
+using astrobot::guest::field;
+using astrobot::guest::pointer;
+using astrobot::test::OriginalCode;
+namespace symbols = astrobot::guest_symbols;
+
+constexpr std::uint64_t kStackGuard = 0x8e51418;
+constexpr std::uint64_t kCompareStub = 0x74b6e00;
+constexpr std::uint64_t kCopyStub = 0x74bc230;
+constexpr std::uint64_t kFree = 0x8ff0030;
+constexpr std::uint64_t kAllocate = 0x8ff0028;
+
+template <typename F> void (*code(F *function))() {
+  return reinterpret_cast<void (*)()>(function);
+}
+
+int check(bool holds, const char *what) {
+  if (!holds) {
+    std::fprintf(stderr, "failed: %s\n", what);
+  }
+  return holds ? 0 : 1;
+}
+
+struct Handle {
+  std::uint16_t count = 1;
+  std::uint16_t dead = 0;
+  void *object = nullptr;
+};
+
+// An object of the game, zeroed but for what a test writes.
+using Object = std::array<std::byte, 0x900>;
+
+void write(Object &object, std::size_t offset, std::string_view text) {
+  std::memcpy(&object[offset + 0x8], text.data(), text.size()); // at most 15 characters
+  field<std::size_t>(object.data(), offset + 0x18) = text.size();
+  field<std::size_t>(object.data(), offset + 0x20) = 0xf;
+}
+
+template <typename T> void range(Object &object, std::size_t offset, std::vector<T> &items) {
+  field<T *>(object.data(), offset) = items.data();
+  field<T *>(object.data(), offset + 0x8) = items.data() + items.size();
+}
+
+class Row {
+public:
+  Row(std::string_view id, std::initializer_list<std::string_view> values) {
+    write(m_object, 0x700, id);
+    for (const auto value : values) {
+      m_selections.push_back(std::make_unique<Object>());
+      write(*m_selections.back(), 0x158, value);
+      m_pointers.push_back(m_selections.back().get());
+    }
+    range(m_object, 0x678, m_pointers);
+    m_handle.object = m_object.data();
+  }
+
+  [[nodiscard]] Handle *handle() {
+    return &m_handle;
+  }
+  [[nodiscard]] std::string_view shown() {
+    const auto &chosen = *m_pointers[field<std::uint32_t>(m_object.data(), 0x644)];
+    return reinterpret_cast<const char *>(&chosen[0x160]);
+  }
+  void step(std::uint64_t function) {
+    pointer<void(void *)>(function)(m_object.data());
+  }
+
+private:
+  alignas(16) Object m_object{};
+  std::vector<std::unique_ptr<Object>> m_selections;
+  std::vector<Object *> m_pointers;
+  Handle m_handle;
+};
+
+// A page whose list is filled, as after its first opening.
+class Page {
+public:
+  explicit Page(std::initializer_list<Row *> rows) {
+    for (auto *const row : rows) {
+      m_rows.push_back(row->handle());
+    }
+    range(m_list, 0x700, m_rows);
+    field<std::uint8_t>(m_list.data(), 0x718) = 1;
+    m_handle.object = m_list.data();
+    field<Handle *>(m_slot.data(), 0x110) = &m_handle;
+  }
+  // As the game does each time the menu opens.
+  void open() {
+    pointer<void(void *)>(symbols::ui_page_options_bind)(m_slot.data());
+  }
+
+private:
+  alignas(16) Object m_list{};
+  alignas(16) Object m_slot{};
+  std::vector<Handle *> m_rows;
+  Handle m_handle;
+};
+
+std::string saved(const std::filesystem::path &file) {
+  std::ifstream stream(file);
+  return {std::istreambuf_iterator<char>(stream), {}};
+}
+
+int menu(const std::filesystem::path &file) {
+  int failed = 0;
+  std::ofstream(file)
+      << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3"})";
+  PortOptions options(file);
+  options.apply();
+  OptionsMenu::show(options);
+  for (const auto &piece : OptionsMenu::replacements()) {
+    failed += check(GuestEntry::hash({pointer<std::byte>(piece.entry), piece.size}) == piece.hash,
+                    piece.name);
+    GuestEntry(piece).replace();
+  }
+
+  Row shadows("small_shadows", {"off", "on"});
+  Row detail("model_detail", {"reduced", "full"});
+  Row scale("render_scale", {"2/3", "5/6", "1"});
+  Row other("another_row", {"a", "b"});
+  Page page({&other, &shadows, &detail, &scale});
+  page.open();
+  failed += check(shadows.shown() == "on" && detail.shown() == "full" && scale.shown() == "2/3",
+                  "the rows show the saved values");
+  failed += check(!DisplayListBuild::choices().cuts.small_shadows, "small shadows are drawn");
+
+  shadows.step(symbols::ui_toggle_row_next);
+  failed += check(shadows.shown() == "off" && DisplayListBuild::choices().cuts.small_shadows,
+                  "small shadows go at once");
+  failed += check(PortOptions(file).values().at("small_shadows") == "off", "and stay off");
+  detail.step(symbols::ui_toggle_row_previous);
+  failed += check(DisplayListBuild::choices().detail == ModelDetail::Level::Coarser,
+                  "coarser models are chosen at once");
+  scale.step(symbols::ui_toggle_row_previous);
+  failed += check(PortOptions(file).values().at("render_scale") == "1",
+                  "a value for the next start is saved");
+  const auto before = saved(file);
+  other.step(symbols::ui_toggle_row_next);
+  failed += check(saved(file) == before, "a row of the game changes no port option");
+
+  page.open();
+  shadows.step(symbols::ui_toggle_row_next);
+  failed += check(shadows.shown() == "on" && !DisplayListBuild::choices().cuts.small_shadows,
+                  "the menu works when it is opened again");
+  failed += check(shadows.handle()->count == 1 && scale.handle()->count == 1,
+                  "the rows can go with the level");
+  return failed;
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    std::fprintf(stderr, "usage: options_menu_test <the installed game's executable>\n");
+    return 2;
+  }
+  const OriginalCode original(argv[1]);
+  std::uint64_t guard = 0x1234;
+  *pointer<std::uint64_t *>(kStackGuard) = &guard;
+  *pointer<void *(*)(std::size_t)>(kAllocate) = &std::malloc;
+  *pointer<void (*)(void *)>(kFree) = &std::free;
+  OriginalCode::redirect(kCompareStub, code(std::memcmp));
+  OriginalCode::redirect(kCopyStub, code(std::memcpy));
+  const auto file = std::filesystem::path(argv[0]).parent_path() / "options_menu_test.json";
+  const int failed = menu(file);
+  std::filesystem::remove(file);
+  std::printf("%s\n", failed == 0 ? "options menu: passed" : "options menu: FAILED");
+  return failed == 0 ? 0 : 1;
+}

@@ -4,6 +4,7 @@
 #include "list_cuts.h"
 #include "renderer_depth.h"
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -101,8 +102,7 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
-  // Other choices than the installed ones; {} builds the lists of the game. Called before any
-  // build.
+  // Other choices than the installed ones, from the next list on; {} builds the lists of the game.
   static void choose(const ListChoices &choices) noexcept;
 
   // A file `lighter` in the folder names the choices to use instead of these. Called
@@ -119,7 +119,13 @@ public:
                             const GuestHook *sort_key) noexcept;
 
 private:
-  static inline ListChoices s_choices = kInstalledChoices;
+  // Lets the game choose its models by this detail; its own settings stay untouched before one.
+  static void detail(ModelDetail::Level level) noexcept;
+
+  // Lists are built on several threads while the options menu chooses.
+  static inline std::atomic<ListChoices> s_choices{kInstalledChoices};
+  static_assert(std::atomic<ListChoices>::is_always_lock_free);
+  static inline std::atomic<bool> s_detailed{false};
   static inline std::filesystem::path s_control;
   static inline MainView s_main_view;
   static inline RendererDepth s_depth;

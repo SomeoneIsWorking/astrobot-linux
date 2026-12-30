@@ -1,0 +1,32 @@
+#pragma once
+
+#include "guest_entry.h"
+#include "port_options.h"
+
+#include <array>
+#include <span>
+
+namespace astrobot {
+
+// The port's rows in the game's options menu (decomp docs/notes/options-menu.md): a row whose id is
+// an option's name shows its value and changes it.
+class OptionsMenu {
+public:
+  // `options` outlives the game. Called once, before the game runs.
+  static void show(PortOptions &options) noexcept {
+    s_options = &options;
+  }
+
+  // The function that ties a page's rows to the player's save, called through.
+  static void bind(void *page) noexcept;
+
+  // What puts it in place.
+  [[nodiscard]] static std::span<const Replacement> replacements() noexcept;
+
+private:
+  static const std::array<Replacement, 1> s_replacements;
+  static inline void (*s_bind)() = nullptr;
+  static inline PortOptions *s_options = nullptr;
+};
+
+} // namespace astrobot

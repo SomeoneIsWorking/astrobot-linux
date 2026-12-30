@@ -42,6 +42,8 @@ add_custom_command(
           table_stencil_depth_fail_back table_stencil_depth_fail_front table_stencil_fail_back
           table_stencil_fail_front table_stencil_function_back table_stencil_function_front table_stencil_pass_back
           table_stencil_pass_front tables_blend_target_0 tables_blend_targets
+          handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_find_row
+          ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -51,7 +53,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/state_flush.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/options_menu.cpp src/port_options.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/state_flush.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -68,7 +70,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices scene_depth shared_poses)
+foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices options_menu scene_depth shared_poses)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

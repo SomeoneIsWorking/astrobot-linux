@@ -845,23 +845,29 @@ void DisplayListBuild::controlledBy(std::filesystem::path folder) {
 }
 
 void DisplayListBuild::choose(const ListChoices &choices) noexcept {
-  s_choices = choices;
+  s_choices.store(choices, std::memory_order_relaxed);
+}
+
+void DisplayListBuild::detail(ModelDetail::Level level) noexcept {
+  const bool other = level != ModelDetail::Level::Game;
+  if (other || s_detailed.load(std::memory_order_relaxed)) {
+    ModelDetail(level).apply();
+    s_detailed.store(other, std::memory_order_relaxed);
+  }
 }
 
 ListChoices DisplayListBuild::choices() {
+  const auto chosen = s_choices.load(std::memory_order_relaxed);
   if (s_control.empty()) {
-    return s_choices;
+    return chosen;
   }
   std::ifstream file(s_control / "lighter");
   if (!file) {
-    return s_choices;
+    return chosen;
   }
   const std::vector<std::string> names{std::istream_iterator<std::string>(file), {}};
   const std::vector<std::string_view> views(names.begin(), names.end());
-  const auto result = ListChoices::named(views);
-  // Once a file named choices: the game's own settings stay untouched without one.
-  ModelDetail(result.detail).apply();
-  return result;
+  return ListChoices::named(views);
 }
 
 DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services,
@@ -886,6 +892,7 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
       .parts = static_cast<std::int32_t *>(__builtin_alloca(bytes<std::int32_t>(most_parts + 1)))};
   const auto bucket = callersBucket(__builtin_frame_address(0));
   const auto chosen = choices();
+  detail(chosen.detail);
   const bool orthographic = isOrthographic(job->projection);
   if (!orthographic) {
     s_main_view.see(bucket, job->projection, job->camera);

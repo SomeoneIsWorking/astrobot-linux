@@ -34,6 +34,11 @@ def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
     return replace(config, extra_env=config.extra_env | {"LD_PRELOAD": ":".join(filter(None, (str(library), already)))})
 
 
+def with_options(config: GameConfig, file: Path) -> GameConfig:
+    """`config` with a library that takes the port's settings from `file` and lets the options menu change them."""
+    return replace(config, extra_env=config.extra_env | {"ASTROBOT_OPTIONS": str(file)})
+
+
 def controlled(config: GameConfig, folder: Path) -> GameConfig:
     """`config` with a library and a renderer that the functions below reach through `folder`."""
     folder.mkdir(parents=True)

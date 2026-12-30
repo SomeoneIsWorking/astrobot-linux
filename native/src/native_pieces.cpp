@@ -7,12 +7,14 @@
 #include "guest_symbols.h"
 #include "list_recorder.h"
 #include "lucent/log.h"
+#include "options_menu.h"
 #include "register_writer.h"
 #include "state_flush.h"
 
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <memory>
 #include <string_view>
 
 // The library the port preloads into the game: puts each native piece in place of the game's
@@ -131,6 +133,15 @@ void put(const Replacement &piece) {
     }
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);
+    }
+    // ASTROBOT_OPTIONS=<file>: the port's option values, shown and changed in the options menu.
+    if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {
+      auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
+      options.apply();
+      OptionsMenu::show(options);
+      for (const auto &piece : OptionsMenu::replacements()) {
+        put(piece);
+      }
     }
   } catch (const std::exception &error) {
     lucent::error("native", "{}", error.what());

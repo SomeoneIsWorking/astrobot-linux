@@ -12,11 +12,36 @@ menu, restructured the way a PC game's is. A separate overlay is not what is wan
 
 ## Where it stands
 
-Every option is a launch option today (`astrobot_probe/game_options.py`): most are patches made in the run's copy of the
-executable before it starts, so none can change while playing. The native display list build now decides what is drawn, and
-what it decides can follow a value that changes from one frame to the next.
+2026-12-30: built, not yet seen in the running game, so behind `--options-menu` (`play` and `serve`): the title screen loads the
+menu's level too, and a fault in it could keep the game from starting. How the menu works: decomp `docs/notes/options-menu.md`.
 
-## Design (not built)
+- `astrobot_probe/port_settings.py` owns the settings: pages, titles, values, defaults, what a value does at start, and the
+  player's file `~/.config/astrobot-linux/settings.json`. `play` starts with it, with or without the menu; a command-line switch
+  wins for its run. Fullscreen and frame generation take the launcher's choice the first time.
+- `astrobot_probe/options_menu.py` writes a run's copy of the menu's level and text files with the port's pages in front, made
+  from the game's Accessibility page. The install is only read.
+- `native/src/options_menu.*` ties the rows to the values when a page opens; `port_options.*` holds them while the game runs,
+  lets them act and saves them on each change.
+
+| Page | Rows |
+|---|---|
+| Graphics | Small Shadows, Model Detail (both at once); Shadow Quality, Grass Shadows (next start) |
+| Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (next start) |
+| the game's | Camera Controls (the Controls page), Accessibility, HDR Settings (only with HDR on) |
+
+Proven by `options_menu_test` (the game's own row code steps the port's rows: shown, drawn, saved, reopened) and
+`tests.test_options_menu` (links, rows, tab icons, texts in every language, values into the next start).
+
+Left:
+- One run that shows the menu; then the pages come without the switch.
+- Audio: the menu has no sound entry to extend, and the port has no volume of its own. To read first: what
+  the game passes to `sceAudioOut2PortSetAttributes`, where a master volume could sit.
+- Display has no icon of its own; both port pages carry the screen icon.
+- The port's texts are English in every language.
+- No entry was found that does nothing on a PC: the HDR page already stays away without HDR.
+- Flowers, small-object size and grass density, once their pieces are native.
+
+## Design
 
 - The game's options menu, in its own look, sound and controls, with the pages a PC game has: Graphics, Display, Audio,
   Controls, and the game's own remaining settings (language, accessibility and the like) kept, none lost.
@@ -34,7 +59,3 @@ what it decides can follow a value that changes from one frame to the next.
 3. The pages, then the remaining options.
 
 The renderer fork's F10 cheat menu (`src/hybrid/cheats/`) stays what it is; the options do not go there.
-
-First look (2026-12-29, static): the menu is made of 3D pieces under `prein/ui` (`nx_ui_option_header`, `nx_ui_option_item`,
-`nx_ui_option_item_toggle`, `nx_ui_option_item_screen`), and the executable names a `PauseMenuRoom`. No file or string found that
-lists the entries, so the layout is probably in the code, with names hashed; not confirmed.

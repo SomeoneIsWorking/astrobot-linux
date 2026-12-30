@@ -20,26 +20,29 @@ from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
 
 BUILD = LIBRARY.parent
 TESTS = ("display_list_arrays_test", "display_list_build_test", "display_list_walk_test", "draw_layer_test",
-         "draw_packets_test", "far_shadows_test", "list_choices_test", "scene_depth_test", "shared_poses_test")
+         "draw_packets_test", "far_shadows_test", "list_choices_test", "options_menu_test",
+         "scene_depth_test", "shared_poses_test")
 
 
-def build(jobs: int) -> None:
-    subprocess.run(["cmake", "-S", str(REPO / "native"), "-B", str(BUILD), "-G", "Ninja",
+def build(folder: Path, jobs: int) -> None:
+    subprocess.run(["cmake", "-S", str(REPO / "native"), "-B", str(folder), "-G", "Ninja",
                     "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_CXX_COMPILER=clang++"], check=True)
-    subprocess.run(["cmake", "--build", str(BUILD), "--parallel", str(jobs)], check=True)
+    subprocess.run(["cmake", "--build", str(folder), "--parallel", str(jobs)], check=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", os.cpu_count() or 1)),
                         help="parallel compile jobs (default: what build_turn.py grants, else all CPUs)")
+    parser.add_argument("--build", type=Path, default=BUILD, metavar="FOLDER",
+                        help="another build folder, for a library beside the one `play` uses (serve --native-file)")
     parser.add_argument("--test", action="store_true", help="compare the pieces with the game's own code afterwards")
     args = parser.parse_args()
-    build(args.jobs)
+    build(args.build, args.jobs)
     if args.test:
         config = game_config.load(None, None)
         for test in TESTS:
-            subprocess.run([str(BUILD / test), str(config.run_folder / config.variant)], check=True)
+            subprocess.run([str(args.build / test), str(config.run_folder / config.variant)], check=True)
 
 
 if __name__ == "__main__":

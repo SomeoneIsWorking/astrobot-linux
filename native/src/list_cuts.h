@@ -52,13 +52,13 @@ struct ListCuts {
            bucket == bucketHash("OpaqueGrass") || bucket == bucketHash("GrassZPrepass");
   }
 
-  bool depth_prepass = false; // the solid objects write the same depth when they are drawn
-  bool small_shadows = false;
-  bool hidden_models = false;
+  bool depth_prepass : 1 = false; // the solid objects write the same depth when they are drawn
+  bool small_shadows : 1 = false;
+  bool hidden_models : 1 = false;
   // Whole parts of the picture, left out only to see what they cost.
-  bool sun_shadows = false;
-  bool grass = false;
-  bool transparents = false;
+  bool sun_shadows : 1 = false;
+  bool grass : 1 = false;
+  bool transparents : 1 = false;
 
   // `orthographic`: the list is of a sun shadow's view.
   [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;

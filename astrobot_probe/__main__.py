@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from . import capture, game_options, gpu_time, grass_density, memory, render_scale
 from . import config as game_config
-from . import game_lock, gpu_health, native_pieces
+from . import game_lock, gpu_health, native_pieces, options_menu, port_settings
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root
@@ -70,6 +70,7 @@ def add_serve(sub) -> None:
     game_options.add_preset_argument(run)
     game_options.add_switch_arguments(run)
     game_options.add_upscale_argument(run)
+    add_options_menu_argument(run)
     run.add_argument("--gpu-time", choices=gpu_time.MODES,
                      help="time the GPU's work per render pass (passes) or per draw (ops), or both in turn "
                      "(alternate), in sampled frames of each `measure` window: <label>-gpu.json and [gpu] lines "
@@ -79,6 +80,12 @@ def add_serve(sub) -> None:
                      "`ctl lighter` switch what they leave out, and `ctl renderer` set the renderer's live switches")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
+
+
+def add_options_menu_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--options-menu", action="store_true",
+                        help="add the port's Graphics and Display pages to the game's own options menu (plan 0019); "
+                        "needs native pieces built from this tree")
 
 
 def add_play(sub) -> None:
@@ -97,12 +104,14 @@ def add_play(sub) -> None:
     play.add_argument("--level", help="with --save: start this level through the game's own boot argument, "
                       "e.g. underwater_aerial_garden")
     play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false", default=None,
-                      help="present only the rendered frames (default with our renderer: AMD FSR 3.1 frame "
-                      "generation, one generated frame between two rendered ones, unless the launcher "
-                      "settings say \"FrameGeneration\": false)")
+                      help="present only the rendered frames; default: the port's setting frame_generation "
+                      f"({port_settings.player_file()}), which starts as the launcher settings' FrameGeneration")
     # The user, 2026-12-06: "You can default it to performance preset".
     game_options.add_preset_argument(play, default="performance")
     game_options.add_upscale_argument(play)
+    add_options_menu_argument(play)
+    play.add_argument("--native-file", type=Path, default=native_pieces.LIBRARY, metavar="SO",
+                      help="another build of the native pieces (native/)")
     play.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
                       help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
                       "1280x720), in the run root's copy of the executable; the output stays 3840x2160")
@@ -133,12 +142,16 @@ def run_play(args) -> int:
     # why and fix". A device loss logs the GPU operations in flight and the fault's address (issue 0009).
     if renderer is not None:
         probes |= {"KYTY_GPU_BREADCRUMBS": "1", "KYTY_DEVICE_FAULT_DIAGNOSTICS": "1"}
-    # The launcher settings' FrameGeneration is read at every start, so a launcher that keeps its own
-    # copy of the shortcut's command (openSU) still follows it (the user, 2026-12-12: FSR off).
+    # Read at every start, so a launcher that keeps its own copy of the shortcut's command (openSU)
+    # still follows them; the command line's own switches win for the run.
+    settings_file = port_settings.player_file()
+    settings = port_settings.load(settings_file)
     frame_generation = args.frame_generation
     if frame_generation is None:
-        frame_generation = bool(game_config.launcher_settings().get("FrameGeneration", True))
-    config = game_config.load(None, None, width=None, height=None, fps_limit=None, fullscreen=None,
+        frame_generation = settings["frame_generation"] == "on"
+    args.upscale = args.upscale or (settings["fsr_upscaling"] == "on" and renderer is not None)
+    config = game_config.load(None, None, width=None, height=None, fps_limit=None,
+                              fullscreen=settings["fullscreen"] == "on",
                               frame_generation=frame_generation and renderer is not None,
                               upscale=args.upscale, extra_env=probes)
     if renderer is not None and not renderer.is_file():
@@ -151,10 +164,13 @@ def run_play(args) -> int:
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
+    if args.options_menu:
+        overlays |= options_menu.build(config.run_folder, out / "menu")
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
-    config = native_pieces.preload(config)
-    game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
+    config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file)
+    game_options.apply(config.run_folder / config.variant,
+                       port_settings.game_options(settings, game_options.from_args(args)))
     # No pad control: nothing but the player's own pad and keys plays this game.
     game = GameRun(config, None, out / "game.log")
     session = Session(game, StepRunner(game, None, out), out)
@@ -168,8 +184,9 @@ def run_play(args) -> int:
     finally:
         session.stop()
         watchdog.stop()
-        # The executable, renderer and save copies serve only the running game.
+        # The executable, renderer, menu and save copies serve only the running game.
         shutil.rmtree(out / "root")
+        shutil.rmtree(out / "menu", ignore_errors=True)
     return 0
 
 
@@ -288,9 +305,15 @@ def run_serve_locked(args) -> int:
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
+    if args.options_menu:
+        overlays |= options_menu.build(config.run_folder, out / "menu")
     overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
     config = native_pieces.preload(config, args.native_file.resolve())
+    if args.options_menu:
+        # The session's own: the switches above decide what a start applies.
+        port_settings.load(out / "settings.json")
+        config = native_pieces.with_options(config, out / "settings.json")
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
@@ -305,8 +328,9 @@ def run_serve_locked(args) -> int:
         serve(session, SESSION_FILE)
     finally:
         session.stop()
-        # The executable, renderer and save copies serve only the running game.
+        # The executable, renderer, menu and save copies serve only the running game.
         shutil.rmtree(out / "root")
+        shutil.rmtree(out / "menu", ignore_errors=True)
     print(f"session ended: {out} (game exit {session.exit_code})")
     return 0
 
