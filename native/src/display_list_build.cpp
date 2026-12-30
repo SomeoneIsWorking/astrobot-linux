@@ -10,6 +10,9 @@
 #include "shared_poses.h"
 
 #include <algorithm>
+#include <array>
+#include <memory>
+#include <optional>
 #include <fstream>
 #include <string>
 #include <cmath>
@@ -344,14 +347,15 @@ struct Storage {
 class Builder {
 public:
   Builder(PassJob &job, const BuildServices &services, BuildFilter &filter, std::int32_t capacity,
-          const Storage &storage, const MainView *shadows_for, const ListCuts &cuts) noexcept
+          const Storage &storage, const MainView *shadows_for, const Sight *sight,
+          const ListCuts &cuts) noexcept
       : m_job(job), m_services(services), m_filter(filter), m_capacity(capacity),
         m_storage(storage), m_models(each<Matrix>()), m_records(each<MaterialReference>()),
         m_listener_values(each<std::uint64_t>()), m_places(wanted<Matrix>(Wants::matrices_2)),
         m_skins(wanted<Matrix>(Wants::matrices_3)), m_previous(wanted<Matrix>(Wants::matrices_1)),
         m_bounds(wanted<Bounds>(Wants::culling)),
         m_bounds_indices(wanted<std::int32_t>(Wants::culling)), m_view(job),
-        m_shadows_for(shadows_for), m_cuts(cuts) {
+        m_shadows_for(shadows_for), m_sight(sight), m_cuts(cuts) {
   }
 
   void add(const DrawRequest &request) noexcept {
@@ -460,6 +464,31 @@ private:
     return visible;
   }
 
+  // The farthest any part of the copy can have come since the depth was drawn, along each axis.
+  [[nodiscard]] static std::array<float, 3> motion(const Subject &subject,
+                                                   std::uint32_t copy) noexcept {
+    const auto &request = subject.request;
+    std::array<float, 3> result{};
+    const auto moved = [&result](const Matrix &now, const Matrix &before) {
+      for (std::size_t axis = 0; axis < result.size(); ++axis) {
+        const float step = std::fabs(now.rows[3][axis] - before.rows[3][axis]);
+        result[axis] = std::max(result[axis], step * ListCuts::kFramesLate);
+      }
+    };
+    if (subject.copy_count != 0) {
+      if (request.previous_copies != nullptr) {
+        moved(request.copies[copy], request.previous_copies[copy]);
+      }
+    } else if (subject.nodes != nullptr && subject.previous_nodes != nullptr) {
+      for (const auto &part : std::span(request.parts, request.part_count)) {
+        if (part.node >= 0) {
+          moved(subject.nodes[part.node], subject.previous_nodes[part.node]);
+        }
+      }
+    }
+    return result;
+  }
+
   void addCopy(const Subject &subject, std::uint32_t copy) noexcept {
     using Culling = DrawRequest::Culling;
     using Options = DrawRequest::Options;
@@ -473,6 +502,10 @@ private:
       return;
     }
     if (m_shadows_for != nullptr && m_cuts.leavesOutShadow(*m_shadows_for, place.bounds)) {
+      return;
+    }
+    if (m_sight != nullptr && m_job.culls != 0 && (request.culling & Culling::view) != 0 &&
+        m_sight->hides(place.bounds) && m_sight->hides(place.bounds, motion(subject, copy))) {
       return;
     }
     const bool cull_parts = crosses != 0 && (request.options & Options::one_depth) == 0;
@@ -774,6 +807,7 @@ private:
 
   const ViewCulling m_view;
   const MainView *const m_shadows_for; // null for a list that is not a shadow map's
+  const Sight *const m_sight;          // null for a list that keeps hidden models
   const ListCuts &m_cuts;
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
@@ -824,6 +858,7 @@ ListChoices DisplayListBuild::choices() {
     result.shares_poses |= name == "shared-poses";
     result.cuts.depth_prepass |= name == "no-depth-prepass";
     result.cuts.small_shadows |= name == "no-small-shadows";
+    result.cuts.hidden_models |= name == "no-hidden-models";
   }
   return result;
 }
@@ -853,9 +888,20 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   const bool orthographic = isOrthographic(job->projection);
   if (!orthographic) {
     s_main_view.see(bucket, job->projection, job->camera);
+    if (bucket == bucketHash("Opaque")) {
+      s_depth.drawnWith(job->view);
+    }
+  }
+  std::shared_ptr<const SceneDepth> seen;
+  if (chosen.cuts.hidden_models && !orthographic && ListCuts::takesHidden(bucket)) {
+    seen = s_depth.newest();
+  }
+  std::optional<Sight> sight;
+  if (seen != nullptr) {
+    sight.emplace(*seen, job->view, job->projection);
   }
   Builder builder(*job, *services, *filter, capacity, storage,
-                  orthographic ? &s_main_view : nullptr, chosen.cuts);
+                  orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, chosen.cuts);
   if (!chosen.cuts.leavesOut(bucket)) {
     for (std::int32_t i = 0; i < request_count; ++i) {
       builder.add(*list[i]);

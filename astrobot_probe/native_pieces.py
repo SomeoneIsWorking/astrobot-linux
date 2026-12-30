@@ -19,7 +19,7 @@ LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 START = "start"  # names the library reads and writes in its control folder
 RECORDING = "lists.bin"
 DEPTH = "depth.bin"  # written by the renderer (its sceneDepth.h)
-LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows")
+LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models")
 
 
 def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:

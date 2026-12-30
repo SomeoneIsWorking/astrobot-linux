@@ -2,6 +2,7 @@
 
 #include "display_list.h"
 #include "list_cuts.h"
+#include "renderer_depth.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -120,6 +121,7 @@ private:
   static inline ListChoices s_choices = kInstalledChoices;
   static inline std::filesystem::path s_control;
   static inline MainView s_main_view;
+  static inline RendererDepth s_depth;
 };
 
 } // namespace astrobot

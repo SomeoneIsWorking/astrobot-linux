@@ -166,13 +166,25 @@ drawn (`KYTY_SCENE_DEPTH` in the renderer): Astro swims below the surface and is
 frame. The recorded depth fits the recorded models: of 1,117 small ones, 0.1% have the seen surface behind their box, 9.5%
 with the picture shifted by 60 pixels.
 
-The count uses the depth of the same view. In the game it is the depth of a frame before, so to build:
+How it works in the game:
 
-1. the renderer writes the solid objects' depth every frame, reduced to the farthest value of each cell, where the native
-   library can read it, with nothing waiting for it;
-2. the library moves that depth into the new view and treats what it does not cover as open, so a model that comes into
-   view is drawn; the recording is weighed again with an older view to see what is left of the saving;
-3. shadow lists keep the models that are hidden, since their shadows may be seen.
+1. When the solid objects of a frame are drawn, the renderer reduces their depth on the GPU to the nearest and farthest value
+   of each 8x8 pixels (the fork's `sceneDepthCells.h`), and hands it out with its camera once the GPU is done
+   (`KytyGpuSceneDepth`). Nothing waits for it, so it is a few frames old. It is only prepared while it is asked for.
+2. The native library (`renderer_depth.h`, `scene_depth.h`) tests each model's box in that older view. A box counts as seen
+   where the older view did not reach, where something may have uncovered it since (the camera's movement), and by the model's
+   own movement over four frames. Depth older than 200 ms is not used.
+3. Only the passes of solid objects lose hidden models. Shadow lists keep them, since their shadows may be seen.
+
+The view constants the game binds hold the camera's place, the inverse of the lists' view matrix; depth of a camera the
+game has not drawn with in the last eight frames is not used. `scene_depth_test` joins the two with the values of one frame.
+Two hidden runs in the sponge bath (2026-12-30) left nothing out because of that inverse. Off until its picture has been seen
+(`ctl lighter ... no-hidden-models`).
+
+What moves aside in front of a model, such as a door, shows it a few frames late.
+
+The saving holds while the camera moves: 706 draws with it still, 738 with it 0.1 away from where the depth is from, 791 with
+0.2 (`weigh_lists --moved`).
 
 How a cut is judged (the user, 2026-12-29, Fedora): not by game runs, but by a measure of how heavy the operations are that
 depends as little as possible on the game and the hardware. Design: the native library records the draw lists of a few frames

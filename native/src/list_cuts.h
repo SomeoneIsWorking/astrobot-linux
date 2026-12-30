@@ -39,8 +39,19 @@ struct ListCuts {
   // A model below this share of the player's view casts no sun shadow.
   static constexpr float kShadowShare = 0.03F;
 
+  // What was hidden is known this many frames late.
+  static constexpr float kFramesLate = 4;
+
+  // The passes of solid objects lose the models that are hidden (scene_depth.h). A shadow of one
+  // may be seen, and other passes show some through walls.
+  [[nodiscard]] static constexpr bool takesHidden(std::uint32_t bucket) noexcept {
+    return bucket == bucketHash("Opaque") || bucket == bucketHash("Opaque2") ||
+           bucket == bucketHash("OpaqueGrass") || bucket == bucketHash("GrassZPrepass");
+  }
+
   bool depth_prepass = false; // the solid objects write the same depth when they are drawn
   bool small_shadows = false;
+  bool hidden_models = false;
 
   [[nodiscard]] bool leavesOut(std::uint32_t bucket) const noexcept {
     return depth_prepass && bucket == kDepthPrepass;

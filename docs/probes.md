@@ -349,7 +349,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
 - `serve --native-control`, then `ctl record_lists NAME`: the native library saves the display lists of two whole frames as
   `<session>/NAME.lists` (about 10 MB, a tenth of a second): each list's bucket, camera, items, the instances a pose can come
   from, the models' names and the bone matrices. `ctl lighter NAME...` chooses what
-  the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`), nothing without a name. Before it is called the lists
+  the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`,
+  `no-hidden-models`), nothing without a name. Before it is called the lists
   are those of the player's game.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
   `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.
@@ -359,7 +360,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `DisplayListArrays` and prints, for each pass, lists, items, the game's draws, those of the lighter lists, and the price in
   command processor time. `--only poses|prepass|shadows` weighs one change, `--models` names the models that make the
   draws, `--at X Y` the models at a point of the picture.
-  `--hidden` also leaves out the models behind others (`native/src/scene_depth.h`) and lists them.
+  `--hidden` also leaves out the models behind others (`native/src/scene_depth.h`) and lists them; `--moved D` puts the
+  depth's camera D away from the lists'.
   `--buckets` splits the passes, `--poses` lists the models that take another's pose and how far it is from their own,
   `--screen-share` and `--map-share` try other limits.
 - Prices: microseconds of the command processor for a pass's mean draw, from one run on the PC, and 0.6 of it for a draw that

@@ -173,7 +173,7 @@ struct Recording {
 };
 
 // The scene's depth saved beside the recording, seen with the camera that drew the solid objects.
-SceneDepth readDepth(const Recording &recording, const std::filesystem::path &path) {
+SceneDepth readDepth(const Recording &recording, const std::filesystem::path &path, float moved) {
   const auto main = std::ranges::find_if(recording.lists, [](const RecordedList &list) {
     return list.header.bucket == bucketHash("Opaque") && list.header.orthographic == 0;
   });
@@ -189,7 +189,11 @@ SceneDepth readDepth(const Recording &recording, const std::filesystem::path &pa
   if (!file) {
     throw std::runtime_error(path.string() + " ends early");
   }
-  return {size[0], size[1], depths, main->header.view, main->header.projection};
+  // As if the camera had moved sideways since.
+  auto view = main->header.view;
+  view.rows[3][0] += moved;
+  const SceneDepth::Picture picture{.width = size[0], .height = size[1]};
+  return {picture, SceneDepth::reduce(picture, depths), view, main->header.projection};
 }
 
 // Memory at the addresses the game's objects had: the choice of a pose depends on them.
@@ -332,9 +336,10 @@ private:
         return m_changes.cuts.leavesOutShadow(
             m_main_view, m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
       });
-    } else if (m_depth != nullptr) {
-      std::erase_if(m_items, [this](const DisplayListItem &item) {
-        return m_depth->hides(m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
+    } else if (m_depth != nullptr && ListCuts::takesHidden(header.bucket)) {
+      const Sight sight(*m_depth, header.view, header.projection);
+      std::erase_if(m_items, [this, &sight](const DisplayListItem &item) {
+        return sight.hides(m_sources[static_cast<std::size_t>(item.data_offset)].bounds);
       });
     }
   }
@@ -612,6 +617,7 @@ void printAt(const Recording &recording, ScreenPoint point) {
 void printHidden(const Recording &recording, const SceneDepth &depth) {
   std::map<std::string, std::pair<std::size_t, std::size_t>> models; // hidden and all
   for (const auto &list : recording.lists) {
+    const Sight sight(depth, list.header.view, list.header.projection);
     if (list.frame != recording.lists.front().frame || list.pass() != Pass::GBuffer) {
       continue;
     }
@@ -620,7 +626,7 @@ void printHidden(const Recording &recording, const SceneDepth &depth) {
       auto &[hidden, all] = models[name != recording.names.end() ? name->second : "?"];
       ++all;
       hidden += static_cast<std::size_t>(
-          depth.hides({.center = {item.center[0], item.center[1], item.center[2], 1},
+          sight.hides({.center = {item.center[0], item.center[1], item.center[2], 1},
                        .half_size = {item.half_size[0], item.half_size[1], item.half_size[2], 0}}));
     }
   }
@@ -642,6 +648,7 @@ struct Report {
   bool buckets = false;
   bool models = false;
   bool hidden = false;
+  float moved = 0;
   std::optional<ScreenPoint> at;
 };
 
@@ -652,7 +659,8 @@ int run(const char *path, const Changes &changes, const Report &report) {
   std::map<std::uint32_t, std::vector<Lent>> lent;
   std::optional<SceneDepth> depth;
   if (report.hidden) {
-    depth = readDepth(recording, std::filesystem::path(path).replace_extension(".depth"));
+    depth =
+        readDepth(recording, std::filesystem::path(path).replace_extension(".depth"), report.moved);
   }
   Weigher weigher(changes, recording.names, depth ? &*depth : nullptr);
   for (const auto &list : recording.lists) {
@@ -724,6 +732,7 @@ int main(int argc, char **argv) {
       "  --hidden          also leaves out the models behind others, by the scene's depth beside "
       "the\n"
       "                    recording (<name>.depth), and lists them\n"
+      "  --moved D         with --hidden: the depth is from before the camera moved by D sideways\n"
       "  --at X Y          the models at a point of the picture, 0 to 1 from its top left\n"
       "  --poses           which models take another's pose, and how far it is from their own\n"
       "  --screen-share S  models below this share of the view's height share poses\n"
@@ -745,6 +754,8 @@ int main(int argc, char **argv) {
         report.buckets = true;
       } else if (argument == "--hidden") {
         report.hidden = true;
+      } else if (argument == "--moved" && i + 1 < argc) {
+        report.moved = std::stof(argv[++i]);
       } else if (argument == "--models") {
         report.models = true;
       } else if (argument == "--only" && i + 1 < argc) {
