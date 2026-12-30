@@ -236,3 +236,5 @@ for each choice; the first garden window fell on the flight in and is left out.
 - Suspend for two minutes with the memory moved out (9,263 to 90 MB resident, 7.8 GB in swap): moving pictures at 30 to 35 a second from the
   first second after it, sound at the level of before, scene complete, no lost device. Graphics memory stays taken (7.2 GB).
 - Renderer installed for the player on 12-31; the one before it is in `build/previous/`.
+- Not controlled in this run: the size the game renders at. Its own controller moves between 1920x1080 and 3840x2160 by load, never below
+  1080p, and the run did not log it. A comparison of frame rates has to state it for each window.
