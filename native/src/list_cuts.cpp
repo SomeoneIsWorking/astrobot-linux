@@ -40,6 +40,7 @@ bool ListCuts::leavesOut(std::uint32_t bucket, bool orthographic) const noexcept
   return (depth_prepass && bucket == kDepthPrepass) || (sun_shadows && orthographic) ||
          (grass && is({"OpaqueGrass", "GrassZPrepass", "OpaqueGrassShadow",
                        "TransparentGrassShadow", "TransparentGrass", "AlphaToCoverageGrass"})) ||
+         (grass_shadows && is({"OpaqueGrassShadow", "TransparentGrassShadow"})) ||
          (transparents && is({"Transparent"}));
 }
 
@@ -51,6 +52,7 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
   return {.shares_poses = chosen("shared-poses"),
           .cuts = {.depth_prepass = chosen("no-depth-prepass"),
                    .small_shadows = chosen("no-small-shadows"),
+                   .grass_shadows = chosen("no-grass-shadows"),
                    .hidden_models = chosen("no-hidden-models"),
                    .sun_shadows = chosen("no-sun-shadows"),
                    .grass = chosen("no-grass"),

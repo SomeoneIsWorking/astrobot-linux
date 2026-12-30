@@ -26,7 +26,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 
 | Page | Rows |
 |---|---|
-| Graphics | Small Shadows, Model Detail (both at once); Shadow Quality, Grass Shadows (next start) |
+| Graphics | Small Shadows, Model Detail, Grass Shadows (at once); Shadow Quality (next start) |
 | Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (next start) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
 | Controls | the game's two camera rows; Vibration (Off, 25 to 100 %, at once), Motion Controls (next start) |
@@ -42,6 +42,14 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 - The game has no category for speech, so speech has no volume of its own. Cutscene music is in the cutscenes' category and
   follows Effects.
 - Not offered: the controller speaker's switch and volume (`ASTROHYBRID_DS_SPEAKER`), which do nothing on Linux.
+
+### At once
+
+What a row changes in the running game stays out of the run's executable when the menu is on; without the menu a start still
+patches it, as before.
+
+- Grass Shadows: the lists of the two buckets of grass casters stay empty from the next frame on (`ListCuts::grass_shadows`).
+  `list_choices_test`, `options_menu_test`.
 
 ### Launcher
 
@@ -73,7 +81,7 @@ every page shows its title.
 Left:
 - One run that shows the menu again; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live.
+  Quality, Motion Controls act live. Grass Shadows does since 12-31, not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
 
@@ -84,7 +92,7 @@ Left:
 - Console-only entries that do nothing on a PC leave the menu.
 - One owner holds the port's values and saves them outside the install; `play` starts with the saved ones and the menu
   changes the same ones.
-- Changed at once: what the native build decides (small objects, small shadow casters, later grass and flowers).
+- Changed at once: what the native build decides (small objects, small shadow casters, grass shadows, later grass and flowers).
 - Changed at the next start, and marked so in the menu: what sizes the game's buffers (render scale, shadow map size, FSR to
   4K).
 

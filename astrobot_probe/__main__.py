@@ -171,7 +171,7 @@ def run_play(args) -> int:
                             player_save=not args.save)
     config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file)
     game_options.apply(config.run_folder / config.variant,
-                       port_settings.game_options(settings, game_options.from_args(args)))
+                       port_settings.game_options(settings, game_options.from_args(args), menu=args.options_menu))
     # No pad control: nothing but the player's own pad and keys plays this game.
     game = GameRun(config, None, out / "game.log")
     session = Session(game, StepRunner(game, None, out), out)

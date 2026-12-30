@@ -54,6 +54,7 @@ struct ListCuts {
 
   bool depth_prepass : 1 = false; // the solid objects write the same depth when they are drawn
   bool small_shadows : 1 = false;
+  bool grass_shadows : 1 = false; // from the sun
   bool hidden_models : 1 = false;
   // Whole parts of the picture, left out only to see what they cost.
   bool sun_shadows : 1 = false;

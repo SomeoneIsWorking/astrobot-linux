@@ -131,8 +131,8 @@ std::string saved(const std::filesystem::path &file) {
 
 int menu(const std::filesystem::path &file) {
   int failed = 0;
-  std::ofstream(file)
-      << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3", "vibration": "50"})";
+  std::ofstream(file) << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3",
+          "grass_shadows": "off", "vibration": "50"})";
   PortOptions options(file);
   options.apply();
   OptionsMenu::show(options);
@@ -145,12 +145,14 @@ int menu(const std::filesystem::path &file) {
   Row shadows("small_shadows", {"off", "on"});
   Row detail("model_detail", {"reduced", "full"});
   Row scale("render_scale", {"2/3", "5/6", "1"});
+  Row grass("grass_shadows", {"off", "on"});
   Row other("another_row", {"a", "b"});
-  Page page({&other, &shadows, &detail, &scale});
+  Page page({&other, &shadows, &detail, &scale, &grass});
   page.open();
   failed += check(shadows.shown() == "on" && detail.shown() == "full" && scale.shown() == "2/3",
                   "the rows show the saved values");
   failed += check(!DisplayListBuild::choices().cuts.small_shadows, "small shadows are drawn");
+  failed += check(DisplayListBuild::choices().cuts.grass_shadows, "grass shadows are not");
 
   shadows.step(symbols::ui_toggle_row_next);
   failed += check(shadows.shown() == "off" && DisplayListBuild::choices().cuts.small_shadows,
@@ -159,6 +161,8 @@ int menu(const std::filesystem::path &file) {
   detail.step(symbols::ui_toggle_row_previous);
   failed += check(DisplayListBuild::choices().detail == ModelDetail::Level::Coarser,
                   "coarser models are chosen at once");
+  grass.step(symbols::ui_toggle_row_next);
+  failed += check(!DisplayListBuild::choices().cuts.grass_shadows, "grass shadows come at once");
   scale.step(symbols::ui_toggle_row_previous);
   failed += check(PortOptions(file).values().at("render_scale") == "1",
                   "a value for the next start is saved");

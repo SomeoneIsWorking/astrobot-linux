@@ -356,7 +356,7 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `<session>/NAME.lists` (about 10 MB, a tenth of a second): each list's bucket, camera, items, the instances a pose can come
   from, the models' names and the bone matrices. `ctl lighter NAME...` chooses what
   the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`,
-  `no-hidden-models`), nothing without a name. Before it is called the lists
+  `no-grass-shadows`, `no-hidden-models`), nothing without a name. Before it is called the lists
   are those of the player's game. `coarser-models` and `coarsest-models` set the game's LOD biases, and `no-sun-shadows`,
   `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost; `no-transparents` knows the list `Transparent` only, not the dust layers of `rocket_hourglass`.
   `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.

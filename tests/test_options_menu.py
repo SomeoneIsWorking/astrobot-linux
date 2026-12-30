@@ -113,7 +113,8 @@ class SettingsTest(FolderCase):
 
     def play_options(self, *argv: str) -> game_options.GameOptions:
         args = probe.parser().parse_args(["play", *argv])
-        return port_settings.game_options(port_settings.load(self.file), game_options.from_args(args))
+        return port_settings.game_options(port_settings.load(self.file), game_options.from_args(args),
+                                          menu=args.options_menu)
 
     def test_the_first_start_plays_as_before_the_menu(self) -> None:
         self.assertEqual(self.play_options(), game_options.PRESETS["performance"])
@@ -142,6 +143,9 @@ class SettingsTest(FolderCase):
                          (Fraction(2, 3), 1024, False))
         self.assertEqual(self.play_options("--render-scale", "5/6").render_scale, Fraction(5, 6))
         self.assertEqual(json.loads(self.file.read_text())["small_shadows"], "on")
+
+    def test_grass_shadows_that_are_off_can_come_back_in_the_menu(self) -> None:
+        self.assertFalse(self.play_options("--options-menu").no_grass_shadow)
 
     def test_a_value_the_port_no_longer_has_becomes_the_default(self) -> None:
         self.file.parent.mkdir()

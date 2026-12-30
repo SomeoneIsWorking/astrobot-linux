@@ -48,6 +48,12 @@ int main() {
   failed += check(cuts("no-grass").leavesOut(bucketHash("OpaqueGrass"), false) &&
                       !cuts("no-grass").leavesOut(bucketHash("Opaque"), false),
                   "only grass goes without grass");
+  failed +=
+      check(cuts("no-grass-shadows").leavesOut(bucketHash("OpaqueGrassShadow"), true) &&
+                cuts("no-grass-shadows").leavesOut(bucketHash("TransparentGrassShadow"), true) &&
+                !cuts("no-grass-shadows").leavesOut(bucketHash("OpaqueGrass"), false) &&
+                !cuts("no-grass-shadows").leavesOut(bucketHash("Shadowmap"), true),
+            "the grass and other shadows stay without grass shadows");
   failed += check(!cuts("no-hidden-models").leavesOut(bucketHash("Transparent"), false),
                   "a choice leaves out only what it names");
   const auto game = lodAfter(ModelDetail::Level::Game);

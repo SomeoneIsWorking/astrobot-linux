@@ -45,7 +45,7 @@ PAGES = (
                 (("reduced", "Reduced"), ("full", "Full")), "full"),
         Setting("shadow_quality", "Shadow Quality", "Sharpness of sun shadows.",
                 (("low", "Low"), ("high", "High")), "high", next_start=True),
-        Setting("grass_shadows", "Grass Shadows", "Shadows cast by grass.", ON_OFF, "off", next_start=True))),
+        Setting("grass_shadows", "Grass Shadows", "Shadows cast by grass.", ON_OFF, "off"))),
     Page("display", "DISPLAY", (
         Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on", next_start=True),
         Setting("render_resolution", "Render Resolution", "Resolution the picture is drawn at before upscaling.",
@@ -106,13 +106,14 @@ def load(file: Path) -> dict[str, str]:
     return values
 
 
-def game_options(values: dict[str, str], options: GameOptions) -> GameOptions:
-    """`options` of the command line, with what they leave open taken from `values`."""
+def game_options(values: dict[str, str], options: GameOptions, *, menu: bool) -> GameOptions:
+    """`options` of the command line, with what they leave open taken from `values`. With the `menu`, what its rows change
+    in the running game stays out of the executable."""
     changes = {}
     if options.render_scale is None and values["render_resolution"] != "1":
         changes["render_scale"] = Fraction(values["render_resolution"])
     if options.shadow_map_size is None and values["shadow_quality"] == "low":
         changes["shadow_map_size"] = 1024
-    if values["grass_shadows"] == "on":
+    if values["grass_shadows"] == "on" or menu:
         changes["no_grass_shadow"] = False
     return replace(options, **changes)
