@@ -19,7 +19,7 @@ from astrobot_probe import config, game_options, options_menu, port_settings
 from astrobot_probe.port_settings import PAGES, SETTINGS
 
 REPO = Path(__file__).resolve().parent.parent
-LINKS = ("Items", "TitleText", "SectionTexts", "ShowItems", "SelectionBackground", "Bg", "SelectableList",
+LINKS = ("Items", "Header", "TitleText", "SectionTexts", "ShowItems", "SelectionBackground", "Bg", "SelectableList",
          "UiLocalizedText", "Backgrounds", "SelectUiObject", "UiButtonLeft", "UiButtonRight", "UiPageScroller", "UiTab",
          "UiTabHdr")
 

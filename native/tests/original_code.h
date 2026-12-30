@@ -10,6 +10,8 @@ class OriginalCode {
 public:
   explicit OriginalCode(const char *executable);
 
+  // Fills in the pointers the loader would, the vtables among them.
+  static void relocate();
   // Makes the guest function at this address jump to `target`.
   static void redirect(std::uint64_t guest_address, void (*target)());
 };

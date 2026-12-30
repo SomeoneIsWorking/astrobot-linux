@@ -8,6 +8,8 @@
 #include <elf.h>
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <span>
+#include <stdexcept>
 #include <system_error>
 #include <unistd.h>
 #include <vector>
@@ -16,6 +18,9 @@ namespace astrobot::test {
 namespace {
 
 constexpr std::uint64_t kPage = 0x1000;
+// The PS5 program's own relocation table, which the relink leaves in place.
+constexpr std::uint64_t kRelocations = 0xf500ff0;
+constexpr std::size_t kRelativeRelocations = 569024;
 constexpr int kAll = PROT_READ | PROT_WRITE | PROT_EXEC;
 
 void check(bool good, const char *what) {
@@ -72,6 +77,17 @@ OriginalCode::OriginalCode(const char *executable) {
     }
   }
   close(file);
+}
+
+void OriginalCode::relocate() {
+  const std::span table(guest::pointer<Elf64_Rela>(kRelocations), kRelativeRelocations);
+  for (const auto &entry : table) {
+    if (ELF64_R_TYPE(entry.r_info) != R_X86_64_RELATIVE) {
+      throw std::runtime_error("the executable's relocations are not where they were");
+    }
+    *guest::pointer<std::uint64_t>(entry.r_offset) =
+        static_cast<std::uint64_t>(entry.r_addend) + guest::kRelinkOffset;
+  }
 }
 
 void OriginalCode::redirect(std::uint64_t guest_address, void (*target)()) {

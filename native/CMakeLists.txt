@@ -43,8 +43,10 @@ add_custom_command(
           table_stencil_fail_front table_stencil_function_back table_stencil_function_front table_stencil_pass_back
           table_stencil_pass_front tables_blend_target_0 tables_blend_targets
           handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_find_row
-          ui_plain_list_find_row ui_plain_row_next ui_plain_row_select
-          ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select
+          ui_plain_list_find_row ui_plain_row_next ui_plain_row_select ui_plain_row_show
+          ui_scroller_hide ui_scroller_open_first ui_scroller_page_next ui_scroller_page_previous ui_scroller_show
+          ui_scroller_turn_end ui_scroller_turn_update
+          ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select ui_toggle_row_show
           g_sndz_engine sndz_category_param_fade sndz_category_pause sndz_category_state sndz_engine_init
           sndz_fader_update sndz_faders_init import_audio_out2_port_create import_audio_out2_port_set_attributes
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
@@ -73,7 +75,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices options_menu output_volumes scene_depth shared_poses sound_categories)
+foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices menu_pages options_menu output_volumes scene_depth shared_poses sound_categories)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

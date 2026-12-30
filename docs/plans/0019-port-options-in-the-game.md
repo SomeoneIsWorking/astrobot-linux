@@ -12,7 +12,7 @@ menu, restructured the way a PC game's is. A separate overlay is not what is wan
 
 ## Where it stands
 
-2026-12-31: seen in the running game with two faults (the Controls page over three others on the first opening, three pages without a title), so behind `--options-menu` (`play` and `serve`): the title screen loads the
+2026-12-31: seen in the running game with two faults, both fixed since and not yet seen again (below), so behind `--options-menu` (`play` and `serve`): the title screen loads the
 menu's level too, and a fault in it could keep the game from starting. How the menu works: decomp `docs/notes/options-menu.md`.
 
 - `astrobot_probe/port_settings.py` owns the settings: pages, titles, values, defaults, what a value does at start, and the
@@ -61,8 +61,19 @@ step beyond the tone's own; rumble apart from it), `sound_categories_test` (the 
 gains read) and `tests.test_options_menu` (links, rows, tab marks, texts in every language, values into the next start, the
 launcher's changes).
 
+The two faults were in the level the port writes, and `menu_pages_test` shows both through the game's own scroller and rows on
+the built level: after opening and after every turn of a page, both ways, with and without HDR, one page is on the screen, and
+every page shows its title.
+- The Controls page lay under the pages before it until it was first left. The game draws every page where the level puts it, and
+  only the scroller moves it; the port's pages came first, but the game's first page kept its place on the screen. The level now
+  places the pages in their order.
+- Graphics, Display and Audio had no title. A page's banner is shown by a row that links it, in the game the first; the port's rows
+  come from one without the link.
+
 Left:
-- One run that shows the menu; then the pages come without the switch.
+- One run that shows the menu again; then the pages come without the switch.
+- No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
+  Quality, Grass Shadows, Motion Controls act live.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
 

@@ -32,7 +32,7 @@ GRAY, BLUE = "pasted__ui_selectable_list_bg", "pasted__ui_selectable_list_bg1"
 OFF_TEXT, ON_TEXT = (f"pasted__ui_selectable_list_localized_text_{kind}_2" for kind in ("normal", "inverted"))
 
 ROW_HEIGHTS = (5.05, 1.75, -1.79, -5.09)
-PARKED = 120  # the scroller places a page when it turns to it
+PAGE_STEP = 40  # between the pages' places, as in the game; the menu opens on the page at 0
 # A toggle row's highlight, WIDTH wide for two values, starts at LEFT; its art's middle is CENTRE from its origin.
 WIDTH, LEFT, CENTRE = 5.33, -0.185, 2.48
 
@@ -197,15 +197,17 @@ def add_row(level: Level, page: Page, setting: Setting, height: float) -> str:
     return identity(row)
 
 
-def add_page(level: Level, page: Page, index: int) -> str:
+def add_page(level: Level, page: Page) -> str:
     head = [item for item in level.below(PAGE) if "|ui_text_box_single_line_header_2" in item.findtext("Name")]
     items = level.clone([level.named(PAGE), *head], PAGE, f"|port_options_{page.name}")
-    move(items[0], PARKED + 40 * index)
     attribute(by_ending(items)["ui_localized_text_2"], "DefinitionName").text = text_name(page.name)
     if len(page.settings) > len(ROW_HEIGHTS):
         raise ValueError(f"page {page.name}: only {len(ROW_HEIGHTS)} rows fit")
     rows = [add_row(level, page, *row) for row in zip(page.settings, ROW_HEIGHTS, strict=False)]
     attribute(items[0], "Items").text = ",".join(rows)
+    # A page's banner is shown by the first row.
+    first = next(item for item in level.objects if identity(item) == rows[0])
+    add_attribute(first, "TitleText", "Header", "Link", ",".join(identity(item) for item in items[1:]))
     return identity(items[0])
 
 
@@ -250,6 +252,13 @@ def add_slots(level: Level, lists: list[str]) -> None:
         slot = copy.deepcopy(template)
         slot.find("SelectableList").text, slot.find("IsHdr").text = identifier, "false"
         slots.insert(index, slot)
+
+
+def place_pages(level: Level) -> None:
+    """Every page is drawn at its place until the scroller first moves it, so only the first may be on the screen."""
+    pages = {identity(item): item for item in level.objects}
+    for index, slot in enumerate(attribute(level.named(SCROLLER), "Slots")):
+        move(pages[slot.findtext("SelectableList")], PAGE_STEP * index)
 
 
 def mark_tabs(level: Level, name: str, pages: int) -> None:
@@ -314,7 +323,8 @@ def add_resources(level: Level) -> None:
 def write_level(source: Path, target: Path) -> None:
     level = Level(source)
     own = [page for page in PAGES if not page.on_camera_page]
-    add_slots(level, [add_page(level, page, index) for index, page in enumerate(own)])
+    add_slots(level, [add_page(level, page) for page in own])
+    place_pages(level)
     for page in PAGES:
         if page.on_camera_page:
             extend_camera_page(level, page)
