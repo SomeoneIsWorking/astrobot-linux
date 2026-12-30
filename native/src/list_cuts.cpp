@@ -57,7 +57,8 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                    .transparents = chosen("no-transparents")},
           .detail = chosen("coarsest-models")  ? Level::Coarsest
                     : chosen("coarser-models") ? Level::Coarser
-                                               : Level::Game};
+                                               : Level::Game,
+          .keeps_far_shadows = chosen("kept-far-shadows")};
 }
 
 } // namespace astrobot

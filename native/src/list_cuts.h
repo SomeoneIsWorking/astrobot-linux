@@ -72,6 +72,7 @@ struct ListChoices {
   bool shares_poses = false; // shared_poses.h
   ListCuts cuts;
   ModelDetail::Level detail = ModelDetail::Level::Game;
+  bool keeps_far_shadows = false; // far_shadows.h
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

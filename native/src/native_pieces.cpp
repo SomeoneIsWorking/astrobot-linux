@@ -2,6 +2,7 @@
 #include "display_list_build.h"
 #include "display_list_walk.h"
 #include "draw_calls.h"
+#include "far_shadows.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
 #include "list_recorder.h"
@@ -97,6 +98,22 @@ const Replacement kPieces[]{
      .native = reinterpret_cast<void (*)()>(&RegisterWriter::putUserConfig)},
 };
 
+void put(const Replacement &piece) {
+  const GuestEntry entry(piece);
+  switch (entry.state()) {
+  case GuestEntry::State::Absent:
+    break;
+  case GuestEntry::State::Changed:
+    lucent::warn("native", "{} is not the code it was written for; the game's own runs",
+                 piece.name);
+    break;
+  case GuestEntry::State::Original:
+    entry.replace();
+    lucent::info("native", "{} runs natively", piece.name);
+    break;
+  }
+}
+
 [[gnu::constructor]] void install() {
   // ASTROBOT_NATIVE=0 leaves the game's own functions in place.
   if (const auto *value = std::getenv("ASTROBOT_NATIVE");
@@ -110,19 +127,10 @@ const Replacement kPieces[]{
   }
   try {
     for (const auto &piece : kPieces) {
-      const GuestEntry entry(piece);
-      switch (entry.state()) {
-      case GuestEntry::State::Absent:
-        return;
-      case GuestEntry::State::Changed:
-        lucent::warn("native", "{} is not the code it was written for; the game's own runs",
-                     piece.name);
-        break;
-      case GuestEntry::State::Original:
-        entry.replace();
-        lucent::info("native", "{} runs natively", piece.name);
-        break;
-      }
+      put(piece);
+    }
+    for (const auto &piece : FarShadowEntries::replacements()) {
+      put(piece);
     }
   } catch (const std::exception &error) {
     lucent::error("native", "{}", error.what());

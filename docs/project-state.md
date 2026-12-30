@@ -23,7 +23,8 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 
 ## Current focus
 
-First since 2026-12-30: a cheap frame (plan 0022), measured at the first gate of `rocket_hourglass` and in Aerial Garden. The waits
+First since 2026-12-30: a cheap frame (plan 0022), measured at the first gate of `rocket_hourglass` and in Aerial Garden. Coarse shading of
+transparent layers and far sun shadows kept over several frames are proven in tests only and off for the player. The waits
 for the graphics chip in `rocket_hourglass` (issue 0005, plan 0021) follow the chip's work: the fix for them (fork 9eb0ac14) won no
 frames in one run and is not installed; the copies ahead of time (fork 4655bb27) are proven in a test only.
 

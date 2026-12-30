@@ -13,6 +13,10 @@ struct Replacement {
   std::size_t size;
   std::uint64_t hash; // FNV-1a of the original body
   void (*native)();
+  // For a native function that calls the original: where its address goes, and the size of the
+  // first instructions, which move to a place of their own.
+  void (**original)() = nullptr;
+  std::size_t moved = 0;
 };
 
 class GuestEntry {
@@ -33,6 +37,7 @@ public:
 
 private:
   [[nodiscard]] std::span<std::byte> body() const noexcept;
+  void keepOriginal() const;
 
   const Replacement &m_replacement;
 };

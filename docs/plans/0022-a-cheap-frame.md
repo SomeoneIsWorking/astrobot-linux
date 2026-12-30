@@ -1,7 +1,7 @@
 ---
 id: 22
 title: A cheap frame
-status: coarse shading of the transparent layers built and tested off the game; the run at the gate that splits the frame is ready
+status: coarse shading of the transparent layers and kept far sun shadows built and tested off the game; the run at the gate that splits the frame waits for its turn
 created: 2026-12-30
 ---
 
@@ -102,9 +102,14 @@ prepass (`vs:7c5921c7`) another 1.0.
 
 Three maps of the sun's shadow are drawn every frame, 1,589 draws in Aerial Garden. The two far ones change little.
 
-- Hook: `shadow_cascade_jobs` (one round per map) and `dir_shadow_cascade_setup` in the decomp. A far map is drawn every fourth frame with
-  the view it had then, and the lighting gets that frame's matrix. Moving things in the distance step at a quarter of the rate.
-- Test: the native cascade setup against the game's own for a moving camera: a map that is kept must cover what the picture shows.
+- Hook: `native/src/far_shadows.*`, around the game's `dir_shadow_cascades_fit` (decomp `docs/notes/shadows.md`). The middle map is
+  drawn every second frame and the far one every fourth; in between both keep the matrices they were drawn with, their lists are
+  empty and their pass does not clear them. Such a map is drawn 15 % wider, so it still covers its part of the picture after the
+  camera has moved, and is drawn at once when it does not. Its shadows get 15 % coarser, and moving things in the distance step.
+- Test: `far_shadows_test` moves a camera through the game's own fit for 16 frames: each map covers its part of the picture, the
+  shaders look where the casters were drawn, and the maps are drawn 8 and 4 times. Not seen in the game.
+- In the running game: `ctl lighter ... kept-far-shadows`; the library logs how often each map was kept. Not among the installed
+  choices.
 
 ### 5. Passes and barriers merged
 

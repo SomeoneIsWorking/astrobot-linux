@@ -353,6 +353,7 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `no-hidden-models`), nothing without a name. Before it is called the lists
   are those of the player's game. `coarser-models` and `coarsest-models` set the game's LOD biases, and `no-sun-shadows`,
   `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost.
+  `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
   `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.

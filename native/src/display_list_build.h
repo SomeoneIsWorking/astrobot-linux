@@ -109,6 +109,9 @@ public:
   // once, before the game runs.
   static void controlledBy(std::filesystem::path folder);
 
+  // The choices of this moment.
+  [[nodiscard]] static ListChoices choices();
+
   // The entry, with the calling convention of the function it replaces.
   static DisplayList *build(PassJob *job, const BuildServices *services,
                             const DrawRequest *const *const *requests, BuildFilter *filter,
@@ -116,8 +119,6 @@ public:
                             const GuestHook *sort_key) noexcept;
 
 private:
-  [[nodiscard]] static ListChoices choices();
-
   static inline ListChoices s_choices = kInstalledChoices;
   static inline std::filesystem::path s_control;
   static inline MainView s_main_view;

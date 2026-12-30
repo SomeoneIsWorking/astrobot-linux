@@ -1,6 +1,7 @@
 #include "display_list_build.h"
 
 #include "display_list_arrays.h"
+#include "far_shadows.h"
 #include "guest_hook.h"
 #include "guest_math.h"
 #include "guest_memory.h"
@@ -902,7 +903,8 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   }
   Builder builder(*job, *services, *filter, capacity, storage,
                   orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, chosen.cuts);
-  if (!chosen.cuts.leavesOut(bucket, orthographic)) {
+  const bool kept = orthographic && FarShadowEntries::shadows().keeps(job->view, job->projection);
+  if (!kept && !chosen.cuts.leavesOut(bucket, orthographic)) {
     for (std::int32_t i = 0; i < request_count; ++i) {
       builder.add(*list[i]);
     }

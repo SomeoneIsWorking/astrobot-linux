@@ -17,6 +17,8 @@ struct MaterialReference {
 
 struct Matrix {
   float rows[4][4];
+
+  friend bool operator==(const Matrix &, const Matrix &) = default;
 };
 static_assert(sizeof(Matrix) == 0x40);
 

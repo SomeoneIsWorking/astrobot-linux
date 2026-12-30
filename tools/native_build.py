@@ -20,7 +20,7 @@ from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
 
 BUILD = LIBRARY.parent
 TESTS = ("display_list_arrays_test", "display_list_build_test", "display_list_walk_test", "draw_layer_test",
-         "draw_packets_test", "list_choices_test", "scene_depth_test", "shared_poses_test")
+         "draw_packets_test", "far_shadows_test", "list_choices_test", "scene_depth_test", "shared_poses_test")
 
 
 def build(jobs: int) -> None:

@@ -34,6 +34,15 @@ bool programHolds(std::uintptr_t begin, std::size_t size) noexcept {
   return range.found;
 }
 
+using Jump = std::array<std::byte, 14>;
+
+// jmp [rip+0], then the address.
+Jump jumpTo(const void *target) noexcept {
+  Jump jump{std::byte{0xff}, std::byte{0x25}};
+  std::memcpy(jump.data() + 6, static_cast<const void *>(&target), sizeof(target));
+  return jump;
+}
+
 } // namespace
 
 std::uint64_t GuestEntry::hash(std::span<const std::byte> bytes) noexcept {
@@ -56,12 +65,28 @@ GuestEntry::State GuestEntry::state() const noexcept {
   return hash(code) == m_replacement.hash ? State::Original : State::Changed;
 }
 
-void GuestEntry::replace() const {
-  // jmp [rip+0], then the address.
-  std::array<std::byte, 14> jump{std::byte{0xff}, std::byte{0x25}};
-  const auto target = reinterpret_cast<std::uintptr_t>(m_replacement.native);
-  std::memcpy(jump.data() + 6, &target, sizeof(target));
+void GuestEntry::keepOriginal() const {
+  const auto code = body();
+  const auto size = m_replacement.moved + sizeof(Jump);
+  auto *const memory = static_cast<std::byte *>(
+      mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
+  if (memory == MAP_FAILED) {
+    throw std::system_error(errno, std::generic_category(), m_replacement.name);
+  }
+  std::memcpy(memory, code.data(), m_replacement.moved);
+  const auto jump = jumpTo(code.data() + m_replacement.moved);
+  std::memcpy(memory + m_replacement.moved, jump.data(), jump.size());
+  if (mprotect(memory, size, PROT_READ | PROT_EXEC) != 0) {
+    throw std::system_error(errno, std::generic_category(), m_replacement.name);
+  }
+  *m_replacement.original = reinterpret_cast<void (*)()>(memory);
+}
 
+void GuestEntry::replace() const {
+  if (m_replacement.original != nullptr) {
+    keepOriginal();
+  }
+  const auto jump = jumpTo(reinterpret_cast<const void *>(m_replacement.native));
   const auto page = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE));
   auto *const code = body().data();
   const auto skew = reinterpret_cast<std::uintptr_t>(code) % page;
