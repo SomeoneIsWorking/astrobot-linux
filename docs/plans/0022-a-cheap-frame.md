@@ -158,13 +158,25 @@ order in which the game draws:
 Inside a stretch only the shader arguments (user data) and the mesh change. The first form (plan 0003, "Rows as one multi-draw") joins draws
 whose pixel stage has no changed word, 571 of 1,575; nearly every G-buffer draw changes one, the address of its material's table.
 
-- Design: each draw's user data goes into a table as it is, and the second version of both shaders reads it by the number of the draw. Buffers
-  are read by address already. Textures come from one large array; each distinct material table is looked up once and gives its places
-  in the array, and a later draw with the same unchanged table takes them over.
-- Expected, not measured: a G-buffer draw costs 5.6 microseconds and a shadow draw 2.1 (replay, 26.3 ms a frame). If a joined one
-  costs about 1 and 0.4, the G-buffer falls by about 9 ms and the shadows by about 2 of the 26.3. The lighter lists of the port have
-  fewer draws, so there it is about two thirds of that. The cost of a joined draw is the open number.
-- First test: that number, on the recorded user data of these frames, before the shader side is built.
+The renderer splits more than the game does, since it compiles descriptor details into its shaders. Its own count over the replay of the
+recorded frames (`KYTY_DRAW_RUN_KEY_DIAG`, all 73,419 draws it counted), each draw against the one before it:
+
+| a draw against the one before it | draws | share |
+|---|---|---|
+| same pipeline, same textures and samplers | 48,794 | 66.5 % |
+| only the pixel stage's textures differ, same pipeline | 4,335 | 5.9 % |
+| only the compiled vertex shader differs | 5,715 | 7.8 % |
+| other differences | 9,157 | 12.5 % |
+| the draw before it left nothing to compare with | 5,418 | 7.4 % |
+
+- Design: both shaders read each draw's user data, flattened tables and buffer ranges by the number of the draw. A draw joins the one before
+  it when pipeline and textures are the same: at most two thirds of the draws. Fewer will join where their buffers lie in different
+  host buffers.
+- No large texture array: it would add 5.9 % of the draws at most, and its lifetime rules are the largest and riskiest part.
+- Gain not known. The earlier 9 + 2 ms assumed 282 stretches and the average price of a draw. Fewer draws can join, and those are
+  already the cheaper ones, because the renderer takes over most of their state from the draw before.
+- First test: the vertex-stage form's replay gives the price of a joined draw against one that is taken over. The pixel stage follows if
+  that price holds.
 
 ## The run at the gate
 

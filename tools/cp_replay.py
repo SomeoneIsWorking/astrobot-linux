@@ -177,6 +177,7 @@ def replay_on_ally(args, label: str) -> int:
         sys.exit("--profile runs on this PC only (--on pc): the report reads the binaries recorded here")
     capture, binaries = sync_to_ally(args.name, (MAIN / args.build).resolve())
     environment = [f"{key}={value}" for key, value in sorted(os.environ.items()) if key.startswith("KYTY_")]
+    environment += args.set
     tsan = " ".join(part for part in os.environ.get("TSAN_OPTIONS", "").split()
                     if not part.startswith("log_path="))
     status = 0
@@ -233,8 +234,8 @@ def take_pictures(process: subprocess.Popen, out: Path, count: int) -> None:
 
 
 def replay(args) -> int:
-    if args.on == "ally" and (args.pictures or args.gpu_time or args.set):
-        sys.exit("--pictures, --gpu-time and --set work on this PC only (--on pc)")
+    if args.on == "ally" and (args.pictures or args.gpu_time):
+        sys.exit("--pictures and --gpu-time work on this PC only (--on pc)")
     if args.on == "ally":
         return replay_on_ally(args, args.label or args.feed)
     directory = CAPTURES / args.name
