@@ -88,3 +88,12 @@ many writes waited for the chip.
 On the PC (2026-12-30): the command processor was free in 12 of 12 rounds, and held in 12 of 12 with
 `KYTY_READBACK_SIDE_WRITES=0`, the way the game ran before. The writing threads still waited for the queued work in every round.
 With `KYTY_READBACK_SIDE_WRITES=0 KYTY_FALSE_SHARING_WRITES=1` guest bytes were lost, as expected of a switch that is not exact.
+
+Step 1 is in the fork since 4655bb27 (`KYTY_READBACK_EAGER_AREA_BUDGET`, 256 pages, 0 for off): a guest write that waits marks its
+1 MiB of memory, and pages the chip writes in part there are copied back at the end of the recording that writes them. The same
+command writes per-frame memory in turn with the chip: once the area is known 0 of 21 writes waited (the longest took 0.07 ms), and
+21 of 21 without it (38 ms). Not run in the game. A write whose writer on the chip is still queued waits as before.
+
+In the game (2026-12-30, one run each, issue 0005) the fix of 9eb0ac14 left the frame rate at the hourglass gate as it was: the waits
+moved from the command processor to the copies. They get shorter when the chip has less to do, so plan 0022 comes first and steps 2
+to 4 wait.

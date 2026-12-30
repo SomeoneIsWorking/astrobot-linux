@@ -348,7 +348,7 @@ public:
 
 private:
   void cut(const ListHeader &header) {
-    if (m_changes.cuts.leavesOut(header.bucket)) {
+    if (m_changes.cuts.leavesOut(header.bucket, header.orthographic != 0)) {
       m_items.clear();
     }
     if (header.orthographic != 0) {

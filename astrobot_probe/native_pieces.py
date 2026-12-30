@@ -19,7 +19,10 @@ LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 START = "start"  # names the library reads and writes in its control folder
 RECORDING = "lists.bin"
 DEPTH = "depth.bin"  # written by the renderer (its sceneDepth.h)
-LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models")
+SWITCHES = "renderer"  # read by the renderer (its liveSwitch.h)
+LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models",
+           "coarser-models", "coarsest-models",  # the game's LOD choice, one step and as far as it goes
+           "no-sun-shadows", "no-grass", "no-transparents")  # only to see what they cost
 
 
 def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
@@ -31,10 +34,11 @@ def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:
 
 
 def controlled(config: GameConfig, folder: Path) -> GameConfig:
-    """`config` with a library that `record_lists` and `choose_lighter` reach through `folder`."""
+    """`config` with a library and a renderer that the functions below reach through `folder`."""
     folder.mkdir(parents=True)
     return replace(config, extra_env=config.extra_env | {"ASTROBOT_NATIVE_CONTROL": str(folder),
-                                                        "KYTY_SCENE_DEPTH": str(folder / DEPTH)})
+                                                        "KYTY_SCENE_DEPTH": str(folder / DEPTH),
+                                                        "KYTY_LIVE_FILE": str(folder / SWITCHES)})
 
 
 def require_control(folder: Path) -> None:
@@ -47,9 +51,22 @@ def choose_lighter(folder: Path, names: list[str]) -> None:
     require_control(folder)
     if unknown := set(names) - set(LIGHTER):
         raise ValueError(f"unknown: {', '.join(sorted(unknown))}; known: {', '.join(LIGHTER)}")
-    partial = folder / "lighter.part"
-    partial.write_text("\n".join(names) + "\n", encoding="utf-8")
-    partial.rename(folder / "lighter")
+    _place(folder / "lighter", names)
+
+
+def set_switches(folder: Path, switches: dict[str, str]) -> None:
+    """The renderer's live switches (KYTY_*) from the next frame on; those not named keep their value."""
+    require_control(folder)
+    if wrong := [name for name in switches if not name.startswith("KYTY_")]:
+        raise ValueError(f"not switches of the renderer: {', '.join(wrong)}")
+    _place(folder / SWITCHES, [f"{name}={value}" for name, value in switches.items()])
+
+
+def _place(path: Path, lines: list[str]) -> None:
+    """The file appears whole: the game may read it at any time."""
+    partial = path.with_suffix(".part")
+    partial.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    partial.rename(path)
 
 
 def record_lists(folder: Path, target: Path, timeout_s: float = 60) -> Path:

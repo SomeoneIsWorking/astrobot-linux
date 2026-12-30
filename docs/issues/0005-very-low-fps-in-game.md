@@ -609,9 +609,22 @@ on the thread that sets the frame rate. Another 0.36 writes waited for a copy al
 chip had finished writing the page long before, and in 97 % the guest wrote bytes the chip had not.
 
 The command processor waited because the fault handler the game runs (`BridgeGuestAccessFault`) did not say that the write is
-repeated, so no guest write ever got a copy of its own. Fixed in the fork (9eb0ac14); not yet seen in the game. The run's frame
+repeated, so no guest write ever got a copy of its own. Fixed in the fork (9eb0ac14). The run's frame
 rates and its comparison with hidden models drawn are no result: other programs used 40 to 65 % of the chip, and the two windows
 showed different scenes. Why the 30th was slower than the 29th is still unknown.
+
+Three hidden runs on a quiet PC (2026-12-30, 19:44 to 19:50, one run each, the last 20 s standing at the red gate):
+
+| | fps | chip busy | game threads' faults, summed |
+|---|---|---|---|
+| fork 9eb0ac14, 1920x1080 | about 45 | 84 to 92 % | 38 ms a frame |
+| the installed renderer, 1920x1080 | about 45 | 84 to 92 % | 39 ms a frame |
+| the installed renderer, half size | 60, the limit | not taken there | 16 ms a frame |
+
+The fix does what its test says and wins no frames here. The command processor is held 0.01 times a frame, but the writes now wait
+for their own copy: 5.85 a frame, about 3.4 ms each. The length of the waits follows the chip's work, so the frame itself has to
+become cheaper (plan 0022). The fix stays in the fork and is not installed. The parts of these runs with hidden models drawn and
+left out showed different scenes and say nothing about hidden models.
 
 `hourglass` and this wait come before joining draws into multi-draws (plan 0003), which can only help levels held by their draws, such as
 `sponge_dirty_bath`.

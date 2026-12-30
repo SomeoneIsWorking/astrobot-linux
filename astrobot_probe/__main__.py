@@ -76,7 +76,7 @@ def add_serve(sub) -> None:
                      "(our renderer only)")
     run.add_argument("--native-control", action="store_true",
                      help="let `ctl record_lists` save the game's display lists for build/native/weigh_lists and "
-                     "`ctl lighter` switch what they leave out")
+                     "`ctl lighter` switch what they leave out, and `ctl renderer` set the renderer's live switches")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -213,6 +213,8 @@ def add_ctl(sub) -> None:
     cmd.add_parser("lighter", help="what the draw lists leave out from now on, nothing without a name "
                    "(with `serve --native-control`)").add_argument("names", nargs="*",
                                                                     choices=[*native_pieces.LIGHTER, []])
+    cmd.add_parser("renderer", help="set live switches of the renderer: KYTY_NAME=VALUE... "
+                   "(with `serve --native-control`)").add_argument("switches", nargs="+")
     usage = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     usage.add_argument("label")
     usage.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -333,6 +335,8 @@ def ctl_step(args) -> dict:
         return {"record_lists": args.name}
     if name == "lighter":
         return {"lighter": args.names}
+    if name == "renderer":
+        return {"renderer": dict(switch.split("=", 1) for switch in args.switches)}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
     if name == "wait_reads":

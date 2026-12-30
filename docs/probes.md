@@ -351,7 +351,9 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   from, the models' names and the bone matrices. `ctl lighter NAME...` chooses what
   the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`,
   `no-hidden-models`), nothing without a name. Before it is called the lists
-  are those of the player's game.
+  are those of the player's game. `coarser-models` and `coarsest-models` set the game's LOD biases, and `no-sun-shadows`,
+  `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost.
+  `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
   `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.
   Recordings kept for later live in gitignored `env-assets/display-lists/`: `aerial-garden.lists` (the start of the path) and

@@ -1,0 +1,130 @@
+---
+id: 22
+title: A cheap frame
+status: coarse shading of the transparent layers built and tested off the game; the run at the gate that splits the frame is ready
+created: 2026-12-30
+---
+
+# A cheap frame
+
+The game itself is to become cheap to run, as a good PC port is (the user, 2026-12-30, `docs/project-goals.md`, G002). Whole parts of
+the frame are replaced by cheaper ones, ordered by how much of the frame they take away. They need not look identical (the user,
+2026-12-29); a loss a player would clearly notice waits for the user's word.
+
+The goal is a steady 60 fps at 1920x1080 on the PC (Ryzen 7 5700X, RX 6700 XT): 16.7 ms a frame, of which the graphics chip and
+the command processor may each use 12, so that a busy moment still fits.
+
+## Budget
+
+Milliseconds a frame. "Today" is measured, each column in one scene; "target" is a target and nothing has reached it.
+
+- Aerial Garden: 1920x1080, performance preset, December 5 to 8, before the native draw lists (issue 0005, plan 0001).
+- Hourglass, half size: 960x536, one run, 23 frames of the flight and the title in `rocket_hourglass`, not of the gate.
+- Hourglass gate: 1920x1080, one run, standing. Only the whole is known; the run below splits it.
+
+| graphics chip | Aerial Garden | hourglass, half size | hourglass gate | target |
+|---|---|---|---|---|
+| G-buffer, foliage included | 6.5 to 7.8 | 2.8 | | 3.5 |
+| compute | 3.4 | 2.0 | | 2.5 |
+| renderer's own work (barriers, copies, tiling, index clamps) | 2.7 | 1.5 to 1.7 | | 1.0 |
+| forward and transparent layers | 1.6 | 2.2 to 2.6 | | 1.2 |
+| depth prepass | 1.5 | 0.4 | | 0.3 |
+| sun shadows | 1.5 | 0.9 | | 0.8 |
+| post at render size | 0.8 | 0.6 | | 0.8 |
+| output and the rest | 1.6 | 0.4 | | 1.2 |
+| all, busy | 19.5 to 21 | 11.7 | about 19 | 11.3 |
+
+| command processor thread | Aerial Garden (a replay) | hourglass gate | target |
+|---|---|---|---|
+| G-buffer | 13.4, 2,378 draws | | 6 |
+| sun shadows | 3.3, 1,589 draws | | 1 |
+| forward | 2.8 | | 1.5 |
+| depth prepass | 1.8 | | 0.2 |
+| the rest | 5.0 | | 3 |
+| all | 26.3 | | 11.7 |
+
+| game threads | hourglass, half size | hourglass gate | target |
+|---|---|---|---|
+| waiting in page faults, summed over all threads | 16 | 38 | 8 |
+| their own work | not measured | not measured | 12 for the slowest thread |
+
+At the gate the frame lasts about 22 ms (45 fps) with the chip 84 to 92 % busy; at half size it is held by the 60 fps limit. So the
+pixels, not the draws or the triangles, make the difference between 45 and 60 there. In Aerial Garden the G-buffer took as long at
+half size as at full size (6.3 and 6.6): there it is triangles.
+
+## Replacements, by the time they take away
+
+The savings are estimates from the table until a run has shown them.
+
+| | part | chip | command processor | where it counts |
+|---|---|---|---|---|
+| 1 | transparent layers shaded once per 2x2 pixels | up to 5 | 0 | hourglass |
+| 2 | coarser models | 2 to 3 | little | everywhere |
+| 3 | foliage and grass with a simple vertex shader | about 3 | 0 | Aerial Garden |
+| 4 | far sun shadows kept over several frames | 0.7 to 0.9 | about 2 | everywhere |
+| 5 | passes and barriers merged | 0.8, and about 13 in the worst frames | not known | everywhere |
+| 6 | grass prepass dropped | under 1.5 | 1.8 | Aerial Garden |
+
+These bring the chip near its target. They do not bring the command processor there: in Aerial Garden it would still need about
+22 ms, because the G-buffer keeps its draws. Fewer G-buffer draws are plan 0003's and come after the parts above.
+
+### 1. Transparent layers shaded once per 2x2 pixels
+
+Four dust and haze layers in `rocket_hourglass` took 1.8 of 11.7 ms at half size, 1.0 of it one shader pair with seven draws
+(`vs:365ff0f4`, `ps:7ff67fdb`). They cover the screen, so at full size they may take four times that.
+
+- Hook: the renderer's `coarseShading.*`. A blended draw with a depth target it does not write takes a shading rate of 2x2
+  (`KYTY_COARSE_TRANSPARENTS`). Depth is still tested per pixel, so edges against solid objects stay sharp; detail inside the
+  layer gets softer.
+- Test: `KYTY_COARSE_TRANSPARENTS=1 shader_recompiler_compute_tests --coarse-transparents-only`.
+- Limit: blending still costs per pixel. If that is what holds, the layers go into a half-size target instead.
+
+### 2. Coarser models
+
+One Aerial Garden frame draws 9.7 million vertices in one shadow pipeline, 4.4 in terrain, 4.1 in foliage and 3.3 in the prepass; the
+hourglass flight 9.4 million in the G-buffer and 10.1 in shadows, for a picture of 2 million pixels. `--lod-level-bias 1` gave the
+Ally 7 % more frames, and the ratio bias was never measured.
+
+- Hook: the game's own choice, `model_lod_job_a` and `model_lod_job_b`, through its settings (`native/src/model_detail.*`). Next: the
+  jobs in native code, a coarser level for shadows only, which nobody sees up close, and a limit by triangles per pixel.
+- Test: `list_choices_test`; `ctl lighter coarser-models` in the running game.
+
+### 3. Foliage and grass with a simple vertex shader
+
+`vs:a93d2973` and `vs:3f4ade30` run about 6,500 instructions a vertex and take 3 to 4 ms of Aerial Garden's G-buffer; the grass
+prepass (`vs:7c5921c7`) another 1.0.
+
+- Hook: the renderer replaces these shaders by hash with written ones: instance matrix, one bend by wind, position, normal and
+  texture coordinates. What the originals read is in the decomp's `docs/notes/foliage.md`.
+- Test: a small program feeds both shaders one plant's vertices and compares the positions without wind, then a picture.
+
+### 4. Far sun shadows kept over several frames
+
+Three maps of the sun's shadow are drawn every frame, 1,589 draws in Aerial Garden. The two far ones change little.
+
+- Hook: `shadow_cascade_jobs` (one round per map) and `dir_shadow_cascade_setup` in the decomp. A far map is drawn every fourth frame with
+  the view it had then, and the lighting gets that frame's matrix. Moving things in the distance step at a quarter of the rate.
+- Test: the native cascade setup against the game's own for a moving camera: a map that is kept must cover what the picture shows.
+
+### 5. Passes and barriers merged
+
+A frame has 163 passes, 804 barriers and 38 submits for 1,800 draws. About 100 passes hold one draw, because the index clamp
+(`indexClamp.*`, which keeps a wrong draw from hanging the chip, issue 0009) ends the pass for its own small dispatch before each draw the game counts on
+the chip. That is 0.5 ms a frame, and in 6 of 55 frames 280 to 967 draws of the G-buffer were split like this: the chip then needed 25 to 27 ms.
+
+- Hook: `Converter::Record`. The first clamp of a pass records one indirect dispatch, and later draws of the pass add their records
+  to its list until the pass writes a buffer. The barrier pairs between two dispatches (0.3 ms) come after.
+- Test: many clamped draws in one pass give the same pixels and one pass instead of many; an unclamped record is still cut.
+
+### 6. The grass prepass dropped
+
+The prepass of solid models is gone already (`no-depth-prepass`). What is left is grass, whose G-buffer draws may rely on it: without it
+each hidden blade is shaded. It is decided after part 3, by one picture and one time.
+
+## The run at the gate
+
+One start of `rocket_hourglass` at 1920x1080, then standing at the red gate with pass and op times, about 10 s for each: the installed
+choices, coarse transparents, coarser models, coarsest models, no hidden-model cut, no sun shadows, no grass, no transparents, no
+index clamp, the installed choices again. The parts left out whole give the most a replacement can win. The last window
+shows how far two equal ones differ. Turning the index clamp off is for this run only: every log of this level counts no
+clamped record.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 namespace astrobot {
 
@@ -28,6 +29,35 @@ float MainView::share(const Bounds &bounds) const noexcept {
   }
   const float side = std::max({bounds.half_size[0], bounds.half_size[1], bounds.half_size[2]});
   return side * focal / std::max(std::sqrt(squares), side);
+}
+
+bool ListCuts::leavesOut(std::uint32_t bucket, bool orthographic) const noexcept {
+  const auto is = [bucket](std::initializer_list<const char *> names) {
+    return std::ranges::any_of(names, [&](const char *name) {
+      return bucket == bucketHash(name);
+    });
+  };
+  return (depth_prepass && bucket == kDepthPrepass) || (sun_shadows && orthographic) ||
+         (grass && is({"OpaqueGrass", "GrassZPrepass", "OpaqueGrassShadow",
+                       "TransparentGrassShadow", "TransparentGrass", "AlphaToCoverageGrass"})) ||
+         (transparents && is({"Transparent"}));
+}
+
+ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept {
+  const auto chosen = [names](std::string_view name) {
+    return std::ranges::find(names, name) != names.end();
+  };
+  using Level = ModelDetail::Level;
+  return {.shares_poses = chosen("shared-poses"),
+          .cuts = {.depth_prepass = chosen("no-depth-prepass"),
+                   .small_shadows = chosen("no-small-shadows"),
+                   .hidden_models = chosen("no-hidden-models"),
+                   .sun_shadows = chosen("no-sun-shadows"),
+                   .grass = chosen("no-grass"),
+                   .transparents = chosen("no-transparents")},
+          .detail = chosen("coarsest-models")  ? Level::Coarsest
+                    : chosen("coarser-models") ? Level::Coarser
+                                               : Level::Game};
 }
 
 } // namespace astrobot

@@ -14,7 +14,9 @@
 #include <memory>
 #include <optional>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -853,13 +855,11 @@ ListChoices DisplayListBuild::choices() {
   if (!file) {
     return s_choices;
   }
-  ListChoices result;
-  for (std::string name; file >> name;) {
-    result.shares_poses |= name == "shared-poses";
-    result.cuts.depth_prepass |= name == "no-depth-prepass";
-    result.cuts.small_shadows |= name == "no-small-shadows";
-    result.cuts.hidden_models |= name == "no-hidden-models";
-  }
+  const std::vector<std::string> names{std::istream_iterator<std::string>(file), {}};
+  const std::vector<std::string_view> views(names.begin(), names.end());
+  const auto result = ListChoices::named(views);
+  // Once a file named choices: the game's own settings stay untouched without one.
+  ModelDetail(result.detail).apply();
   return result;
 }
 
@@ -902,7 +902,7 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   }
   Builder builder(*job, *services, *filter, capacity, storage,
                   orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, chosen.cuts);
-  if (!chosen.cuts.leavesOut(bucket)) {
+  if (!chosen.cuts.leavesOut(bucket, orthographic)) {
     for (std::int32_t i = 0; i < request_count; ++i) {
       builder.add(*list[i]);
     }

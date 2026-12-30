@@ -1,10 +1,13 @@
 #pragma once
 
 #include "display_list.h"
+#include "model_detail.h"
 
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string_view>
 
 namespace astrobot {
 
@@ -52,10 +55,13 @@ struct ListCuts {
   bool depth_prepass = false; // the solid objects write the same depth when they are drawn
   bool small_shadows = false;
   bool hidden_models = false;
+  // Whole parts of the picture, left out only to see what they cost.
+  bool sun_shadows = false;
+  bool grass = false;
+  bool transparents = false;
 
-  [[nodiscard]] bool leavesOut(std::uint32_t bucket) const noexcept {
-    return depth_prepass && bucket == kDepthPrepass;
-  }
+  // `orthographic`: the list is of a sun shadow's view.
+  [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;
   [[nodiscard]] bool leavesOutShadow(const MainView &view, const Bounds &bounds) const noexcept {
     return small_shadows && view.share(bounds) < kShadowShare;
   }
@@ -65,6 +71,10 @@ struct ListCuts {
 struct ListChoices {
   bool shares_poses = false; // shared_poses.h
   ListCuts cuts;
+  ModelDetail::Level detail = ModelDetail::Level::Game;
+
+  // The choices with these names; unknown ones are passed over.
+  [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;
 };
 
 // What the player gets.
