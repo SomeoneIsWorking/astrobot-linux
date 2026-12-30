@@ -106,7 +106,8 @@ prepass (`vs:7c5921c7`) another 1.0.
   need. The fork's `FoliageMotion.*` recognises them by hash and takes this frame's bend for both: about 1,050 of 2,650
   instructions of `vs:a93d2973` go. The first game start with it (2026-12-30) stopped at once: the shader journal held the descriptors
   of the uncut shader. A stored entry that no longer fits is to be skipped. Motion vectors of plants then hold the camera's movement and not their sway.
-  `KYTY_SHARED_FOLIAGE_BEND=0` turns it off. Test: `foliage_motion_tests`. Not seen in the game.
+  `KYTY_SHARED_FOLIAGE_BEND=0` turns it off. Test: `foliage_motion_tests`. On the recorded frames (one run whole, two cut): G-buffer 7.9 ms
+  whole, 6.7 cut; the pictures of a replay are black either way, so the look is still open.
 - Next: shaders written anew, with the instance matrix, one bend by wind, position, normal and texture coordinates. What the
   originals read is in the decomp's `docs/notes/foliage.md`.
 
@@ -140,6 +141,28 @@ the chip. That is 0.5 ms a frame, and in 6 of 55 frames 280 to 967 draws of the 
 In the recorded Aerial Garden frames (`aerial-4`) most grass draws of the G-buffer test for depth equal to the prepass (`vs:3a12b9a5`,
 `vs:3f4ade30` and part of `vs:a93d2973`). Without the prepass they would draw nothing, and with a looser test every hidden blade
 would be shaded. So it is not dropped; making its vertex shader (`vs:7c5921c7`) cheaper is still open.
+
+### 7. Draws of the same shaders sent as one
+
+The largest part of the command processor's time in Aerial Garden. Counted in the recorded frames (`aerial-4`, the game's own lists), in the
+order in which the game draws:
+
+| pass | draws | stretches with the same shaders and render state |
+|---|---|---|
+| G-buffer | 2,537 | 282 |
+| depth only (prepass, sun shadows) | 2,010 | 282 |
+| the rest | 510 | 173 |
+
+Inside a stretch only the shader arguments (user data) and the mesh change. The first form (plan 0003, "Rows as one multi-draw") joins draws
+whose pixel stage has no changed word, 571 of 1,575; nearly every G-buffer draw changes one, the address of its material's table.
+
+- Design: each draw's user data goes into a table as it is, and the second version of both shaders reads it by the number of the draw. Buffers
+  are read by address already. Textures come from one large array; each distinct material table is looked up once and gives its places
+  in the array, and a later draw with the same unchanged table takes them over.
+- Expected, not measured: a G-buffer draw costs 5.6 microseconds and a shadow draw 2.1 (replay, 26.3 ms a frame). If a joined one
+  costs about 1 and 0.4, the G-buffer falls by about 9 ms and the shadows by about 2 of the 26.3. The lighter lists of the port have
+  fewer draws, so there it is about two thirds of that. The cost of a joined draw is the open number.
+- First test: that number, on the recorded user data of these frames, before the shader side is built.
 
 ## The run at the gate
 
