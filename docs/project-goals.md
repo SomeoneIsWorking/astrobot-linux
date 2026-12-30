@@ -62,3 +62,7 @@ come before issue 0015 (plan 0003, "Native pieces").
 
 Direction (the user, 2026-12-29, given in the session, device not noted): heavy operations may be taken out of the game or replaced
 by lighter or fake ones, and the result need not look the same as the original.
+
+Direction (the user, 2026-12-30, given in the session, device not noted): the time spent weighing and trimming single costs is
+wasted; the game is to be ported. Work goes into native code that takes over whole parts of the game, in the order in which
+they connect, and a cut to the game's own work comes along with a ported part or not at all.
