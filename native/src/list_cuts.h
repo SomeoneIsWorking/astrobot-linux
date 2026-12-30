@@ -69,6 +69,7 @@ struct ListChoices {
 
 // What the player gets.
 inline constexpr ListChoices kInstalledChoices{
-    .shares_poses = true, .cuts = {.depth_prepass = true, .small_shadows = true}};
+    .shares_poses = true,
+    .cuts = {.depth_prepass = true, .small_shadows = true, .hidden_models = true}};
 
 } // namespace astrobot

@@ -120,7 +120,7 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
    blocks of the shader stages, `src/vertex_fetch.*` the vertex attributes, `src/register_writer.*` the register packets. Still
    the game's, called from the flush: render targets and viewports, which change per pass, vertex data in separate streams, and
    the records of dirty bit 51. `draw_layer_test` runs 30,000 random sequences through both: the same calls and the same
-   memory. Not yet run in the game.
+   memory. One hidden run (2026-12-30, start of the sponge bath, turning and walking): whole pictures right, no error.
 
 With these a mesh draw is native from the draw request to the command buffer. Next: a draw goes to the PC renderer as a draw,
 where today it is written as console commands that the renderer reads back. The functions between the build and the walk
@@ -189,8 +189,8 @@ How it works in the game:
 
 The view constants the game binds hold the camera's place, the inverse of the lists' view matrix; depth of a camera the
 game has not drawn with in the last eight frames is not used. `scene_depth_test` joins the two with the values of one frame.
-Two hidden runs in the sponge bath (2026-12-30) left nothing out because of that inverse. Off until its picture has been seen
-(`ctl lighter ... no-hidden-models`).
+Two hidden runs in the sponge bath (2026-12-30) left nothing out because of that inverse; the next one did, and nothing was
+missing from its pictures while turning and walking. Installed since then (`kInstalledChoices`), not yet seen by the user.
 
 What moves aside in front of a model, such as a door, shows it a few frames late.
 
