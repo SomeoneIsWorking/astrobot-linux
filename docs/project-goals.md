@@ -66,3 +66,8 @@ by lighter or fake ones, and the result need not look the same as the original.
 Direction (the user, 2026-12-30, given in the session, device not noted): the time spent weighing and trimming single costs is
 wasted; the game is to be ported. Work goes into native code that takes over whole parts of the game, in the order in which
 they connect, and a cut to the game's own work comes along with a ported part or not at all.
+
+Direction (the user, 2026-12-30, evening, given in the session, device not noted): what counts is that the game itself becomes
+cheap to run. The yardstick is what a good PC port does on this PC: the user expects Ratchet & Clank: Rift Apart to hold
+60 fps at 1440p here. Work is judged by how much of a whole frame it takes away, on both the processor and the graphics chip,
+in the levels that are played.
