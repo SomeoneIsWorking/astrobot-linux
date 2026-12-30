@@ -128,6 +128,15 @@ renderer". The functions between the build and the walk
 
 ### Draws straight to the PC renderer (design, 2026-12-30; not built)
 
+The user (2026-12-30) wants this built without pauses: a subagent works on it and is sent on each time it stops, until it is done.
+
+Correction from the renderer's records, the same day: it already skips the shared state of three draws in four, and at least one
+buffer of such a draw is always at a new address (plan 0011, "CP cut 3"). So a packet that only names the changed buffers saves
+little by itself. What can save more is that a list's instance arrays are one array each, bound at another offset for every draw:
+with the whole array bound once and the first instance given as a number, neighbouring draws of one material have the same
+buffers and can go out as one multi-draw. How many draws of the recorded lists join that way is counted first, and what still
+differs between the others (bones, mesh buffers, item data, constants) with it. That count decides between the two.
+
 Today the flush writes registers and the renderer works out from them, for every draw, which textures and buffers are meant and
 whether their memory changed: about 40,000 instructions for a solid object, 15,000 for a shadow (plan 0011, by pass). The native
 draw layer knows what changed since the last draw, because it is what changes it.
