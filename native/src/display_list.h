@@ -99,10 +99,13 @@ inline constexpr std::int32_t kMaxInstances = 64;
 
 // Slots of the game's vtables, in bytes.
 struct MaterialSlot {
-  static constexpr std::size_t bind = 0x10, item_data = 0x40, draw = 0x48, draw_indirect = 0x50,
-                               prepare = 0xa0, kind = 0xa8, set_name = 0xb8, merges = 0xc0,
-                               data_per_part = 0x110, override_pass = 0x128, pass = 0x130,
-                               write_item_data = 0x1c0, item_data_size = 0x1d0, stencil_key = 0x1e8;
+  static constexpr std::size_t bind = 0x10, matrices = 0x20, item_data = 0x40, draw = 0x48,
+                               draw_indirect = 0x50, bones = 0x58, last_bones = 0x60,
+                               matrices_0 = 0x68, matrices_0_again = 0x70, matrices_1 = 0x78,
+                               vectors = 0x80, matrices_3 = 0x88, matrices_2 = 0x90, prepare = 0xa0,
+                               kind = 0xa8, set_name = 0xb8, merges = 0xc0, data_per_part = 0x110,
+                               override_pass = 0x128, pass = 0x130, write_item_data = 0x1c0,
+                               item_data_size = 0x1d0, stencil_key = 0x1e8;
 };
 struct MeshSlot {
   static constexpr std::size_t merges = 0x10, buffers = 0x18, index_count = 0x30,
@@ -110,7 +113,7 @@ struct MeshSlot {
 };
 
 struct Material {
-  static constexpr std::size_t flags = 0x20, key = 0x4c, stencil = 0x5c;
+  static constexpr std::size_t flags = 0x20, key = 0x4c, vertex_layout = 0x5c;
 };
 
 } // namespace astrobot

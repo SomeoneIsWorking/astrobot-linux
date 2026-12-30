@@ -1,5 +1,6 @@
 #include "display_list_walk.h"
 
+#include "graphics_state.h"
 #include "guest_hook.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
@@ -15,7 +16,7 @@ using guest::callSlot;
 using guest::field;
 
 constexpr std::uint16_t kNoBuffer = 0xffff;
-constexpr std::uint16_t kNoStencil = 0xffff;
+constexpr std::uint16_t kNoLayout = 0xffff;
 constexpr std::uint32_t kArgumentStride = 32;
 constexpr std::uint32_t kRefusalReports = 16;
 
@@ -27,15 +28,6 @@ constexpr std::size_t kBoneBind = 0x00;
 constexpr std::size_t kInstancesBind = 0x10;
 constexpr std::size_t kConstantsWrite = 0x28;
 constexpr std::size_t kPassOverride = 0x00;
-
-// The graphics context's state object.
-struct State {
-  static constexpr std::size_t constants = 0x8, registers = 0x1208, dirty = 0x6070,
-                               stencil_dirty = 0x6072, stencil_cache = 0x6690,
-                               stencil_mode = 0x66a0, stencil = 0x70a8, culled_drawn = 0x8d00;
-  static constexpr std::uint64_t constants_dirty_bit = 0x800000000000000;
-  static constexpr std::uint8_t stencil_dirty_bit = 0x20;
-};
 
 struct ConstantBlock {
   std::uint32_t name; // FNV-1a
@@ -51,21 +43,6 @@ constexpr ConstantBlock kConstantBlocks[]{
     {.name = 0x5f99f312, .offset = 0x140, .size = 0xc},
     {.name = 0xdc4bddcd, .offset = 0x150, .size = 0x10},
 };
-
-// The program's thread-local word that caches the bound constants; every bind clears it.
-std::uint64_t &boundConstants() noexcept {
-  return field<std::uint64_t>(static_cast<std::byte *>(__builtin_thread_pointer()) - 0x28, 0);
-}
-
-// The game's GPU resource with this id, or null.
-void *gpuResource(std::uint16_t id) noexcept {
-  auto *const table =
-      field<void *>(*guest::pointer<void *>(guest_symbols::gpu_resource_registry), 0x8);
-  if (field<std::int32_t>(table, 0x2a8) <= id) {
-    return nullptr;
-  }
-  return field<void *>(field<void *>(table, 0x2c8), std::size_t{id} * 0x80);
-}
 
 bool meshBuffersReady(std::uint16_t vertices, std::uint16_t indices) noexcept {
   auto *const vertex_buffer = gpuResource(vertices);
@@ -126,7 +103,7 @@ public:
   }
 
   void run(bool drawable) noexcept {
-    boundConstants() = 0;
+    boundBones() = 0;
     m_statistics.items = m_list.count;
     if (drawable) {
       for (std::int32_t index = 0; index < m_list.count; ++index) {
@@ -137,9 +114,9 @@ public:
         drawGroup(m_material, m_pass, m_mesh, nullptr);
       }
     }
-    if (field<std::int32_t>(state(), State::stencil_mode) != 0 ||
-        field<std::uint16_t>(state(), State::stencil) != kNoStencil) {
-      writeStencil(kNoStencil);
+    if (field<std::int32_t>(state(), State::vertex_mode) != 0 ||
+        field<std::uint16_t>(state(), State::vertex_layout) != kNoLayout) {
+      writeLayout(kNoLayout);
     }
     if constexpr (Culled) {
       field<std::uint8_t>(state(), State::culled_drawn) = 1;
@@ -147,7 +124,7 @@ public:
     if (m_listener != nullptr) {
       callSlot<ListenerSlot::end>(m_listener, m_context);
     }
-    boundConstants() = 0;
+    boundBones() = 0;
   }
 
 private:
@@ -237,7 +214,7 @@ private:
     if (m_listener != nullptr) {
       callSlot<ListenerSlot::bound>(m_listener, m_context, material, pass, item.listener_value);
     }
-    boundConstants() = 0;
+    boundBones() = 0;
     if (m_binding_hook) {
       m_binding_hook.call(m_context, &m_list, &m_binding_value);
     } else {
@@ -245,7 +222,7 @@ private:
         auto *const target = state();
         callSlot<kConstantsWrite>(&field<std::byte>(target, State::constants), block.name,
                                   m_list.constants + block.offset, block.size);
-        field<std::uint64_t>(target, State::dirty) |= State::constants_dirty_bit;
+        dirtyBits(target) |= Dirty::constants;
       }
     }
     if (m_material_hook) {
@@ -272,9 +249,9 @@ private:
   // False when the mesh's buffers are missing: the item is left out.
   bool bindMesh(void *mesh) noexcept {
     if (m_mesh == mesh) {
-      if (const auto stencil = field<std::uint16_t>(m_material, Material::stencil);
-          m_stencil != stencil) {
-        applyStencil(stencil);
+      if (const auto layout = field<std::uint16_t>(m_material, Material::vertex_layout);
+          m_layout != layout) {
+        applyLayout(layout);
       }
       return true;
     }
@@ -283,28 +260,28 @@ private:
       forgetMesh();
       return false;
     }
-    applyStencil(field<std::uint16_t>(m_material, Material::stencil));
+    applyLayout(field<std::uint16_t>(m_material, Material::vertex_layout));
     return true;
   }
 
-  [[nodiscard]] static std::int32_t stencilMode(std::uint16_t stencil) noexcept {
-    return stencil != kNoStencil ? 2 : 0;
+  [[nodiscard]] static std::int32_t vertexMode(std::uint16_t layout) noexcept {
+    return layout != kNoLayout ? 2 : 0;
   }
 
-  void applyStencil(std::uint16_t stencil) noexcept {
-    if (field<std::int32_t>(state(), State::stencil_mode) != stencilMode(stencil) ||
-        field<std::uint16_t>(state(), State::stencil) != stencil) {
-      writeStencil(stencil);
+  void applyLayout(std::uint16_t layout) noexcept {
+    if (field<std::int32_t>(state(), State::vertex_mode) != vertexMode(layout) ||
+        field<std::uint16_t>(state(), State::vertex_layout) != layout) {
+      writeLayout(layout);
     }
-    m_stencil = stencil;
+    m_layout = layout;
   }
 
-  void writeStencil(std::uint16_t stencil) noexcept {
+  void writeLayout(std::uint16_t layout) noexcept {
     auto *const target = state();
-    field<std::uint16_t>(target, State::stencil) = stencil;
-    field<std::int32_t>(target, State::stencil_mode) = stencilMode(stencil);
-    field<std::uint8_t>(target, State::stencil_dirty) |= State::stencil_dirty_bit;
-    field<std::uint16_t>(target, State::stencil_cache) = 0xffff;
+    field<std::uint16_t>(target, State::vertex_layout) = layout;
+    field<std::int32_t>(target, State::vertex_mode) = vertexMode(layout);
+    dirtyBits(target) |= Dirty::vertices;
+    field<std::uint16_t>(target, State::vertex_buffer) = 0xffff;
   }
 
   void forgetMesh() noexcept {
@@ -361,9 +338,7 @@ private:
   // The list's argument address goes into its placeholder buffer, which the draw then names by id.
   void placeArguments() noexcept {
     if (auto *const buffer = gpuResource(m_list.arguments_buffer); buffer != nullptr) {
-      field<std::uint32_t>(buffer, 0x18) = static_cast<std::uint32_t>(m_list.draw_arguments);
-      field<std::uint16_t>(buffer, 0x1c) = static_cast<std::uint16_t>(m_list.draw_arguments >> 32u);
-      field<std::uint32_t>(buffer, 0x20) = kArgumentStride;
+      placeBuffer(buffer, m_list.draw_arguments, kArgumentStride);
     }
   }
 
@@ -384,7 +359,7 @@ private:
   std::int32_t m_key = 0;
   std::int32_t m_pass = 0;
   std::int32_t m_stencil_key = -1;
-  std::uint16_t m_stencil = kNoStencil;
+  std::uint16_t m_layout = kNoLayout;
   std::uint16_t m_vertices = kNoBuffer;
   std::uint16_t m_indices = kNoBuffer;
   std::uint8_t m_hook_flag = 0;

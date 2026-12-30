@@ -1,10 +1,13 @@
 #include "display_list_arrays.h"
 #include "display_list_build.h"
 #include "display_list_walk.h"
+#include "draw_calls.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
 #include "list_recorder.h"
 #include "lucent/log.h"
+#include "register_writer.h"
+#include "state_flush.h"
 
 #include <cstdlib>
 #include <exception>
@@ -37,6 +40,61 @@ const Replacement kPieces[]{
      .size = 0x257e,
      .hash = 0xef980d606ece901f,
      .native = reinterpret_cast<void (*)()>(&DisplayListBuild::build)},
+    {.name = "gfx_state_flush",
+     .entry = guest_symbols::gfx_state_flush,
+     .size = 0xe0e,
+     .hash = 0x4c4a2002d7c635b4,
+     .native = reinterpret_cast<void (*)()>(&StateFlush::flush)},
+    {.name = "gfx_draw_indexed_instanced",
+     .entry = guest_symbols::gfx_draw_indexed_instanced,
+     .size = 0x1cf,
+     .hash = 0x75ba4e55482e2a18,
+     .native = reinterpret_cast<void (*)()>(&DrawCalls::indexed)},
+    {.name = "gfx_draw_indexed_indirect",
+     .entry = guest_symbols::gfx_draw_indexed_indirect,
+     .size = 0x1f0,
+     .hash = 0x8ff7002fbaaaefe7,
+     .native = reinterpret_cast<void (*)()>(&DrawCalls::indexedIndirect)},
+    {.name = "mesh_draw_indexed",
+     .entry = guest_symbols::mesh_draw_indexed,
+     .size = 0x2f,
+     .hash = 0x16ef3038552fa7d8,
+     .native = reinterpret_cast<void (*)()>(&DrawCalls::mesh)},
+    {.name = "mesh_draw_indexed_indirect",
+     .entry = guest_symbols::mesh_draw_indexed_indirect,
+     .size = 0x26,
+     .hash = 0xe51e355ba752b5fc,
+     .native = reinterpret_cast<void (*)()>(&DrawCalls::meshIndirect)},
+    {.name = "mesh_bones_bind",
+     .entry = guest_symbols::mesh_bones_bind,
+     .size = 0x14b,
+     .hash = 0xe2d720eaabaaab43,
+     .native = reinterpret_cast<void (*)()>(&DrawBindings::bones)},
+    {.name = "instance_arrays_bind",
+     .entry = guest_symbols::instance_arrays_bind,
+     .size = 0x285,
+     .hash = 0x51f409e947ba431f,
+     .native = reinterpret_cast<void (*)()>(&DrawBindings::instances)},
+    {.name = "material_state_apply",
+     .entry = guest_symbols::material_state_apply,
+     .size = 0x223,
+     .hash = 0x88d3551b267a56c8,
+     .native = reinterpret_cast<void (*)()>(&DrawBindings::materialState)},
+    {.name = "register_writer_put",
+     .entry = guest_symbols::register_writer_put,
+     .size = 0x143,
+     .hash = 0x7583fa763ad61862,
+     .native = reinterpret_cast<void (*)()>(&RegisterWriter::putShader)},
+    {.name = "register_writer_put_context",
+     .entry = guest_symbols::register_writer_put_context,
+     .size = 0x143,
+     .hash = 0x9551bff5289631b9,
+     .native = reinterpret_cast<void (*)()>(&RegisterWriter::putContext)},
+    {.name = "register_writer_put_user_config",
+     .entry = guest_symbols::register_writer_put_user_config,
+     .size = 0x143,
+     .hash = 0x6196fd5f9cf69653,
+     .native = reinterpret_cast<void (*)()>(&RegisterWriter::putUserConfig)},
 };
 
 [[gnu::constructor]] void install() {

@@ -24,6 +24,27 @@ add_custom_command(
           view_frustum_test model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
           vtable_sort_key_function import_process_time_counter import_process_time_frequency
           display_list_build_named_call pass_job_list_build_call
+          gfx_draw_indexed_indirect gfx_draw_indexed_instanced gfx_instance_streams_flush gfx_primitive_type_set
+          gfx_render_targets_flush gfx_stage_counters_flush gfx_stage_set_a_flush_1 gfx_stage_set_a_flush_2
+          gfx_stage_set_a_flush_3 gfx_stage_set_a_flush_4 gfx_stage_set_a_flush_5 gfx_stage_set_b_flush_1
+          gfx_stage_set_b_flush_2 gfx_stage_set_b_flush_3 gfx_stage_set_b_flush_4 gfx_stage_set_b_flush_5
+          gfx_stage_set_c_flush_1 gfx_stage_set_c_flush_2 gfx_stage_set_c_flush_3 gfx_stage_set_c_flush_4
+          gfx_stage_set_c_flush_5 gfx_state_flush gfx_vertex_buffers_flush gfx_vertex_layout_flush
+          gfx_vertex_streams_flush gfx_viewports_flush import_cx_packet_add_registers import_cx_packet_set_address
+          import_draw_index_indirect import_draw_index_offset import_set_base_indirect_args
+          import_set_cx_registers_indirect import_set_index_buffer import_set_index_count import_set_index_size
+          import_set_num_instances import_set_sh_registers_indirect import_set_uc_registers_indirect
+          import_sh_packet_add_registers import_sh_packet_set_address import_stall_command_buffer_parser
+          import_uc_packet_add_registers import_uc_packet_set_address instance_arrays_bind
+          instance_index_buffer_default mesh_bones_bind mesh_draw_indexed mesh_draw_indexed_indirect
+          polygon_offset_scale_unit register_blend_control register_index_offset register_polygon_offset_clamp
+          register_polygon_offset_format register_polygon_offset_limit register_state_1448
+          register_stencil_reference_back register_stencil_reference_front register_writer_put_context
+          register_writer_put_user_config registers_blend_constant registers_depth_bounds
+          registers_polygon_offset_back registers_polygon_offset_front table_depth_function
+          table_stencil_depth_fail_back table_stencil_depth_fail_front table_stencil_fail_back
+          table_stencil_fail_front table_stencil_function_back table_stencil_function_front table_stencil_pass_back
+          table_stencil_pass_front tables_blend_target_0 tables_blend_targets
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -33,7 +54,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shared_poses.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shared_poses.cpp src/state_flush.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -50,7 +71,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk scene_depth shared_poses)
+foreach(piece display_list_arrays display_list_build display_list_walk draw_layer scene_depth shared_poses)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
