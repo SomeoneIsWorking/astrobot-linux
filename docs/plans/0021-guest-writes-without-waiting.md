@@ -77,9 +77,13 @@ Each step is exact: every byte a guest read or a shader finds is what it is toda
 with the writer done and only younger work queued. It compares all 4 KiB in guest memory and in the chip's buffer and fails
 while a write waits.
 
+On the PC (2026-12-30), with and without the player's switches: every write waited, 6 of 6 behind a queued writer and 6 of 6
+after a finished one, about 40 ms each behind about 40 ms of work, and all bytes were right. With
+`KYTY_READBACK_SIDE_WRITES=0 KYTY_FALSE_SHARING_WRITES=1` the same test fails on lost bytes, as the design expects.
+
 ## The run
 
-`rocket_hourglass` once with `KYTY_FAULT_MAP=1`: hidden models left out, then drawn, then a walk. The branch adds lines to the
-fault map for it: per kind of wait the count, the time until the command processor came and the time for the copy, how often the
+`rocket_hourglass` once with `KYTY_FAULT_MAP=1`: hidden models left out, then drawn, then a walk. The fault map
+has lines for it: per kind of wait the count, the time until the command processor came and the time for the copy, how often the
 writer was done already and how often the byte is one the chip wrote; and the same for each place in the game's code that waits.
 The measured windows also give the chip's load and clock, which say whether the chip itself is what holds the level.
