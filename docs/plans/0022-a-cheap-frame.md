@@ -1,7 +1,7 @@
 ---
 id: 22
 title: A cheap frame
-status: coarse shading of the transparent layers and kept far sun shadows built and tested off the game; the run at the gate that splits the frame waits for its turn
+status: coarse shading of the transparent layers and kept far sun shadows built and tested off the game, the first installed; the run at the gate has split its frame
 created: 2026-12-30
 ---
 
@@ -25,28 +25,28 @@ Milliseconds a frame. "Today" is measured, each column in one scene; "target" is
 
 - Aerial Garden: 1920x1080, performance preset, December 5 to 8, before the native draw lists (issue 0005, plan 0001).
 - Hourglass, half size: 960x536, one run, 23 frames of the flight and the title in `rocket_hourglass`, not of the gate.
-- Hourglass gate: 1920x1080, one run, standing. Only the whole is known; the run below splits it.
+- Hourglass gate: 1920x1080, one run (2026-12-30), standing in front of the red wall of sand; two equal windows, medians.
 
 | graphics chip | Aerial Garden | hourglass, half size | hourglass gate | target |
 |---|---|---|---|---|
-| G-buffer, foliage included | 6.5 to 7.8 | 2.8 | | 3.5 |
-| compute | 3.4 | 2.0 | | 2.5 |
-| renderer's own work (barriers, copies, tiling, index clamps) | 2.7 | 1.5 to 1.7 | | 1.0 |
-| forward and transparent layers | 1.6 | 2.2 to 2.6 | | 1.2 |
-| depth prepass | 1.5 | 0.4 | | 0.3 |
-| sun shadows | 1.5 | 0.9 | | 0.8 |
-| post at render size | 0.8 | 0.6 | | 0.8 |
+| G-buffer, foliage included | 6.5 to 7.8 | 2.8 | 1.7 to 2.3 | 3.5 |
+| compute | 3.4 | 2.0 | 2.2 to 2.7 | 2.5 |
+| renderer's own work (barriers, copies, tiling, index clamps) | 2.7 | 1.5 to 1.7 | 2.1 to 2.9 | 1.0 |
+| forward and transparent layers | 1.6 | 2.2 to 2.6 | 10.0, of it 7.3 in one pass | 1.2 |
+| depth prepass | 1.5 | 0.4 | under 0.7 | 0.3 |
+| sun shadows | 1.5 | 0.9 | 1.0 | 0.8 |
+| post at render size | 0.8 | 0.6 | 0.7 | 0.8 |
 | output and the rest | 1.6 | 0.4 | | 1.2 |
-| all, busy | 19.5 to 21 | 11.7 | about 19 | 11.3 |
+| all, busy | 19.5 to 21 | 11.7 | 18.8 to 23.5 | 11.3 |
 
 | command processor thread | Aerial Garden (a replay) | hourglass gate | target |
 |---|---|---|---|
-| G-buffer | 13.4, 2,378 draws | | 6 |
-| sun shadows | 3.3, 1,589 draws | | 1 |
-| forward | 2.8 | | 1.5 |
-| depth prepass | 1.8 | | 0.2 |
-| the rest | 5.0 | | 3 |
-| all | 26.3 | | 11.7 |
+| G-buffer | 13.4, 2,378 draws | 1.4, 127 draws | 6 |
+| sun shadows | 3.3, 1,589 draws | 1.2, 596 draws | 1 |
+| forward | 2.8 | 2.1 | 1.5 |
+| depth prepass | 1.8 | 0.3, 131 draws | 0.2 |
+| the rest | 5.0 | 5.9 | 3 |
+| all | 26.3 | 10.9 | 11.7 |
 
 | game threads | hourglass, half size | hourglass gate | target |
 |---|---|---|---|
@@ -82,6 +82,10 @@ Four dust and haze layers in `rocket_hourglass` took 1.8 of 11.7 ms at half size
   (`KYTY_COARSE_TRANSPARENTS`). Depth is still tested per pixel, so edges against solid objects stay sharp; detail inside the
   layer gets softer.
 - Test: `KYTY_COARSE_TRANSPARENTS=1 shader_recompiler_compute_tests --coarse-transparents-only`.
+- At the gate: 49.0 fps instead of 44.0, the two-target pass 5.6 ms instead of 7.3 and the half-size one 0.6 instead of 2.0. Installed since.
+- Open: the largest layer there, `vs:365ff0f4` with `ps:7ff67fdb`, is not cheaper with it: about 0.7 ms a draw, five to six draws a frame,
+  with and without. `vs:e577f659` with `ps:fc7f6d7c` fell to about a third. Whether the first pair writes depth, does not
+  blend or is refused the rate by the driver is not known yet. It is the largest single cost of that frame.
 - Limit: blending still costs per pixel. If that is what holds, the layers go into a half-size target instead.
 
 ### 2. Coarser models
@@ -133,8 +137,24 @@ each hidden blade is shaded. It is decided after part 3, by one picture and one 
 
 ## The run at the gate
 
-One start of `rocket_hourglass` at 1920x1080, then standing at the red gate with pass and op times, about 10 s for each: the installed
-choices, coarse transparents, coarser models, coarsest models, no hidden-model cut, no sun shadows, no grass, no transparents, no
-index clamp, the installed choices again. The parts left out whole give the most a replacement can win. The last window
-shows how far two equal ones differ. Turning the index clamp off is for this run only: every log of this level counts no
-clamped record.
+One start of `rocket_hourglass` at 1920x1080 on 2026-12-30, then standing in front of the red wall of sand, about 7 s for each choice. The two
+equal windows differ by 0.1 fps. The wall is moving sand and the camera drifted, so differences of about 1 fps say little.
+
+| choice | fps, median |
+|---|---|
+| installed | 44.0 |
+| installed, again at the end | 43.9 |
+| coarse transparents | 49.0 |
+| no sun shadows | 46.1 |
+| coarsest models | 45.2 |
+| no index clamp | 45.1 |
+| coarser models | 45.0 |
+| no transparents | 44.5 |
+| no grass | 44.4 |
+| hidden models drawn | 43.6 |
+
+- Coarse transparents are the only clear gain, so the gate is held by the pixels of its layers. Shadows left out whole give 2 fps, which is
+  the most part 4 can win there. Hidden models stay left out.
+- `no-transparents` leaves out the list `Transparent` only. The sand and its dust come from another list: they stay in its picture and
+  its two-target pass still takes 7.2 ms. So this window says nothing about what the layers cost.
+- The index clamp stays on.

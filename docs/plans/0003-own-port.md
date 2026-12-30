@@ -175,6 +175,10 @@ A draw that follows another of its material binding goes to the renderer as a dr
      It counts instances from the start of the draw, as the game's shaders expect.
    - Rows of culled lists have their arguments 32 bytes apart, so they become one indirect draw of several.
    - A row that does not join is drawn as in 3.
+   - What there is to join (`weigh_lists --neighbours`, Aerial Garden with the lighter lists, a frame): 571 of 1,575 G-buffer draws follow one of
+     their material (392 with another mesh, 146 with another pose, 10 with both, 23 alike), 424 of 672 sun shadow draws, 297 of 441
+     others and 56 of 119 in the prepass. That is the upper limit; the vertices of another mesh also have to lie a whole number of
+     vertices away in every stream. Sorting the lists by material would bring about 200 more in the G-buffer.
 5. The arrays of a list (`display_list_arrays`) are then written into memory the graphics chip reads directly, so they need
    neither a copy nor write tracking.
 

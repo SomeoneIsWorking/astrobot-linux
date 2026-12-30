@@ -352,7 +352,7 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   the lists leave out in the running game (`shared-poses`, `no-depth-prepass`, `no-small-shadows`,
   `no-hidden-models`), nothing without a name. Before it is called the lists
   are those of the player's game. `coarser-models` and `coarsest-models` set the game's LOD biases, and `no-sun-shadows`,
-  `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost.
+  `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost; `no-transparents` knows the list `Transparent` only, not the dust layers of `rocket_hourglass`.
   `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
