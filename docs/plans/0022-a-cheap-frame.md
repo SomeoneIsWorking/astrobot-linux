@@ -229,8 +229,12 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
   recording's 362 material changes within one mesh and list): at least 6 are safe to join, about 70 by the capture's shares, nearly all
   of them far flamingos and clown fish. With the grass's shade left aside it is at least 196. So B for equal materials alone is
   not worth building first; the grass belongs to B for different materials.
-- Chosen by the coordinator on 12-31, each a choice of its own in `ctl lighter`, off for the player: B for equal materials with the
-  sorting (put back by the count above, so A is first); B for different materials below 64 px; A; C at 12 px, back above 14. Not now: D, and leaving out single models.
+- Order since 12-31, each a choice of its own in `ctl lighter`, off for the player: A in all three passes; B for different materials
+  below 64 px, never for characters, enemies, coins or anything to pick up or hit; the grass at any height; C at 12 px, back above 14.
+  Not now: D, and leaving out single models.
+- Clumps of one grass mesh may look alike, whatever their size (the user, 2026-12-31). Their colours stay apart if the instance data or the
+  vertex shader can carry the two numbers simply; otherwise one clump gives its colours to all, and the same one as long as it is in
+  sight, so that nothing changes colour while walking. The grass depth prepass is joined the same way.
 
 ## The run at the gate
 
