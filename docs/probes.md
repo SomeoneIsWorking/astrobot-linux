@@ -375,8 +375,20 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   depth's camera D away from the lists'.
   `--buckets` splits the passes, `--poses` lists the models that take another's pose and how far it is from their own,
   `--screen-share` and `--map-share` try other limits.
-- Prices: microseconds of the command processor for a pass's mean draw, from one run on the PC, and 0.6 of it for a draw that
-  joins the one before, from a pair of runs. The counts are the shipping code's; the prices are good for ranking.
+- Views of what is left (heights in pixels at 1080 lines): `--sizes` counts the solid objects' draws by the height of their models,
+  `--draws FILE` writes every item with its draw, model, mesh, material, pose, height and distance as a table.
+- Trials on the solid objects' lists, not in the library: `--below PX` leaves out lower models, `--still PX` gives lower skinned
+  models their rest pose, `--one-material PX` gives all copies of a mesh one material, `--by-material` puts equal material, mesh
+  and pose together, `--without MODEL` leaves a model out.
+- Prices of the command processor, an estimate for ranking: a draw of a solid object that binds another material than the one before
+  it costs 11 us, one that follows with the same material 4; a sun shadow draw 2.9, a depth prepass draw 4.9. From the ledgers of
+  two Aerial Garden runs of 2026-12-29 (one a side, busy PC): with the recording's 1,004 material changes in both, they give
+  13.3 ms for the lighter lists (13.4 measured, 1,560 draws) and 15.2 for the game's (14.5 measured, 2,088 draws). The passes
+  in "other" were not measured one by one and take the solid objects' prices.
+- A price for the mean draw does not carry over: 12.8 us was measured in the sponge bath on a busy PC, where 68 % of the draws
+  change the material, 5.6 us in a quiet replay of `aerial-4`, commit time only.
+- "built without a bucket" is a list of static scenery around the world's origin (358 items) that no pass was found to draw: its
+  index counts match no pass but the G-buffer in `aerial-4`. What the game builds it for is not known.
 - `--neighbours` counts, by kind of list, how each draw differs from the one before it: another material binding, or under the
   same one another mesh, another pose or both. The table of plan 0003 comes from it.
 - Proof (2026-12-29, Aerial Garden, performance preset): draws per frame of the game's lists and with shared poses, weighed

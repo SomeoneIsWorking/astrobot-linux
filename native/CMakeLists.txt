@@ -72,7 +72,7 @@ target_link_options(astrobot_native PRIVATE -Wl,--no-undefined
 set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/exports.map")
 
 # Weighs a recording of display lists offline.
-add_executable(weigh_lists tools/weigh_lists.cpp)
+add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
 foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices menu_pages options_menu output_volumes scene_depth shared_poses sound_categories sun_shadow_size)

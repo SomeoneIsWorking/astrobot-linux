@@ -202,6 +202,31 @@ Texture sets kept for reuse, counted in one replay on 2026-12-31 (`KYTY_TEXTURE_
 Recording the draws on two threads, split by pass, was studied from the logs on the same day (the fork's `docs/CP-PARALLEL-COMMIT.md`): the
 longer side keeps 62 to 68 % if every draw of the other side holds, about 80 % at the share that held in an earlier measurement.
 
+### 9. Fewer draws in Aerial Garden
+
+Counted on 2026-12-31 with `weigh_lists` on the recording of the path's start, a frame, from the lists as installed: 1,575 draws of solid
+objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseconds are estimates by the price of `docs/probes.md`
+(11 us for a draw that changes the material, 4 for one that does not) until a game run shows them.
+
+| cut | draws saved | ms | what the player sees |
+|---|---|---|---|
+| A. pieces of a rigid model with one material and matrix drawn as one: solid objects, sun shadows, others | 335, 215, 125 | 1.3, 0.6, 0.5 | nothing |
+| B1. one material for all copies of a mesh | 430 | 4.7 | grass sways in step; other copies may change their look where the materials really differ |
+| B2. B1, sorted by material | 501 | 5.6 | as B1 |
+| C. models lower than 8, 12, 16, 24, 32 px left out | 65, 193, 281, 459, 580 | 0.6, 1.8, 2.6, 4.3, 5.4 | small things missing |
+| D. skinned models below 108 px stand still | 139 | 0.6 | far plants and animals frozen |
+| E. far shadow maps kept (part 4) | about 302 in the mean, 168 after A | 0.9, 0.5 | far shadows move every second or fourth frame |
+| A and B2 | 1,175 | 8.1 | |
+| A, B2 and C at 12 px, at 24 px | 1,298, 1,449 | 9.1, 10.4 | |
+
+- The command processor needs about 10 ms less for 16: A and B2 alone do not get there.
+- `aerial_garden_area_4v` is one instance of 234 meshes in 13 materials. In the capture `aerial-4` its pieces share a vertex and an index
+  buffer, but pieces of one material do not follow each other there, so a joined draw needs indices of its own.
+- Copies of a grass mesh each have a material of their own. In the capture the 41 draws of one such mesh have the same textures and
+  differ in two numbers that look like a wind phase, and in bytes that look like padding.
+- Chosen by the coordinator on 12-31, each a choice of its own in `ctl lighter`, off for the player: B for equal materials with the
+  sorting; B for different materials below 64 px; A; C at 12 px, back above 14. Not now: D, and leaving out single models.
+
 ## The run at the gate
 
 One start of `rocket_hourglass` at 1920x1080 on 2026-12-30, then standing in front of the red wall of sand, about 7 s for each choice. The two

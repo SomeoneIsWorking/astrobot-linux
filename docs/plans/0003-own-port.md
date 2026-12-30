@@ -198,7 +198,7 @@ Built in tests (2026-12-30), not yet run in the game:
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The
-first place for it is the display list build, because the PC is bound by the number of draws (issue 0005, about 5 us each)
+first place for it is the display list build, because the PC is bound by the number of draws (issue 0005; prices in `docs/probes.md`, Weighing the draw lists)
 and the build decides which exist. Candidates by draws in a captured Aerial Garden frame without the performance preset
 (plan 0017): sun shadows 1588 of 5009, solid objects 2394, depth first 410. Sun shadows come first: fewer casters, or a
 simple stand-in for small ones. What each saves is counted before it is kept.
@@ -206,8 +206,8 @@ simple stand-in for small ones. What each saves is counted before it is kept.
 Far animated models (the user's idea, 2026-12-29, Fedora): let the skeleton pose of far objects change less often. A slower
 pose alone removes no draw, since every skinned item is a draw of its own (plan 0007, Flowers). It goes together with shared
 poses: far items of one mesh take one of a few poses, so the walk can merge them, and those poses may then update less often.
-This comes before the sun shadows: a G-buffer draw costs 5.6 us of the command processor against 1.9 to 2.7 us for a shadow
-draw (census of plan 0007), and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
+This comes before the sun shadows: a G-buffer draw costs 4 or 11 us of the command processor (`docs/probes.md`) against 1.9 to
+2.9 us for a shadow draw, and skinned animals and flowers were about 900 of 2,112 G-buffer draws there. The skinned
 vertex shaders place each instance by its number and poses are in the model's own space (aerial-4 capture), so it can work.
 Installed (`native/src/shared_poses.*`, four poses a model, for what covers little of the screen); models named `enemy*` and
 `bot*` keep their own poses, since the player reads their moves.
@@ -236,7 +236,8 @@ instructions a present with the game's lists, 129.5, 133.3 and 148.2 M with all 
 no frame rate difference shown (17 to 24 fps on both sides, moved by the PC's load). The last two are installed since then
 (`kInstalledChoices`), and shared poses after them. Not yet seen by the user.
 
-That run also corrected the prices: a solid object's draw costs 12.8 us, a depth prepass one 3.0, a sun shadow one 2.6. Of the
+In that run a solid object's draw cost 12.8 us in the mean, a depth prepass one 3.0, a sun shadow one 2.6. The mean holds for this
+spot only, where 68 % of the draws change the material (`docs/probes.md`, Weighing the draw lists). Of the
 23 ms the solid objects are 17, so shadows and prepass are nearly used up. Next: models hidden behind others, which are drawn
 in full; the game's own occlusion switch is off and its culling happens after the draw is recorded.
 
