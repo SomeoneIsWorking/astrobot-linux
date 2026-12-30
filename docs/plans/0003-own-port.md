@@ -122,8 +122,9 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
    the records of dirty bit 51. `draw_layer_test` runs 30,000 random sequences through both: the same calls and the same
    memory. Not yet run in the game.
 
-With these a mesh draw is native from the draw request to the command buffer. Next: the execution of the lists above the walk,
-then a draw goes to the PC renderer as a draw, where today it is written as console commands that the renderer reads back.
+With these a mesh draw is native from the draw request to the command buffer. Next: a draw goes to the PC renderer as a draw,
+where today it is written as console commands that the renderer reads back. The functions between the build and the walk
+(`display_list_run`, `display_list_execute`) stay the game's: they only copy hooks and pass the list on.
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The
