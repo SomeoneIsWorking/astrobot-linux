@@ -169,7 +169,8 @@ def run_play(args) -> int:
         overlays |= options_menu.build(config.run_folder, out / "menu")
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
-    config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file)
+    config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file,
+                                        menu=args.options_menu)
     game_options.apply(config.run_folder / config.variant,
                        port_settings.game_options(settings, game_options.from_args(args), menu=args.options_menu))
     # No pad control: nothing but the player's own pad and keys plays this game.
@@ -314,7 +315,7 @@ def run_serve_locked(args) -> int:
     if args.options_menu:
         # The session's own: the switches above decide what a start applies.
         port_settings.load(out / "settings.json")
-        config = native_pieces.with_options(config, out / "settings.json")
+        config = native_pieces.with_options(config, out / "settings.json", menu=True)
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))

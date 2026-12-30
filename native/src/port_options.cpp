@@ -32,13 +32,29 @@ PortOptions::PortOptions(std::filesystem::path file) : m_file(std::move(file)) {
   }
 }
 
+std::string PortOptions::value(std::string_view name) const {
+  const std::scoped_lock lock(m_mutex);
+  return std::string(chosen(name));
+}
+
 void PortOptions::set(const std::string &name, std::string_view value) {
+  const std::scoped_lock lock(m_mutex);
   const auto entry = m_values.find(name);
   if (entry == m_values.end() || entry->second == value) {
     return;
   }
   entry->second = value;
   apply();
+  save();
+  lucent::info("options", "{} = {}", name, value);
+}
+
+void PortOptions::follow(const std::string &name, std::string_view value) {
+  set(name, value);
+  m_followed.fetch_add(1, std::memory_order_release);
+}
+
+void PortOptions::save() const {
   std::string text = "{";
   for (const auto &[key, chosen] : m_values) {
     text += text.size() == 1 ? "\n  " : ",\n  ";
@@ -47,17 +63,17 @@ void PortOptions::set(const std::string &name, std::string_view value) {
   text += "\n}\n";
   std::string error;
   if (!lucent::platform::write_file_atomically(m_file, text, error)) {
-    lucent::error("options", "{} is not saved: {}", name, error);
-    return;
+    lucent::error("options", "the options are not saved: {}", error);
   }
-  lucent::info("options", "{} = {}", name, value);
 }
 
 RendererOptions::Choices PortOptions::renderer() const noexcept {
-  return {.motion_controls = chosen("motion_controls") == "on"};
+  return {.motion_controls = chosen("motion_controls") == "on",
+          .fullscreen = chosen("fullscreen") == "on"};
 }
 
 void PortOptions::start() const noexcept {
+  const std::scoped_lock lock(m_mutex);
   RendererOptions::start(renderer());
   apply();
 }

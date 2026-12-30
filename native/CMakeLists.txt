@@ -45,7 +45,7 @@ add_custom_command(
           handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_find_row
           ui_plain_list_find_row ui_plain_row_next ui_plain_row_select ui_plain_row_show
           ui_scroller_hide ui_scroller_open_first ui_scroller_page_next ui_scroller_page_previous ui_scroller_show
-          ui_scroller_turn_end ui_scroller_turn_update renderer_begin_frame dir_shadow_texture_for_size
+          ui_scroller_turn_end ui_scroller_turn_update ui_scroller_update renderer_begin_frame dir_shadow_texture_for_size
           ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select ui_toggle_row_show
           g_sndz_engine sndz_category_param_fade sndz_category_pause sndz_category_state sndz_engine_init
           sndz_fader_update sndz_faders_init import_audio_out2_port_create import_audio_out2_port_set_attributes
@@ -81,7 +81,8 @@ foreach(piece display_list_arrays display_list_build display_list_walk draw_laye
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
 endforeach()
 target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
-# In place of the renderer's function.
-target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption)
+# In place of the renderer's functions.
+target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption
+                    -Wl,--export-dynamic-symbol=KytyGpuListenOptions)
 # In place of the pad library's function.
 target_link_options(output_volumes_test PRIVATE -Wl,--export-dynamic-symbol=HtGQaPsMZ4o)

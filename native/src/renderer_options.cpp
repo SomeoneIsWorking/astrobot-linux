@@ -31,6 +31,19 @@ void RendererOptions::start(const Choices &choices) noexcept {
 
 void RendererOptions::choose(const Choices &choices) noexcept {
   tell(KYTY_GPU_OPTION_MOTION_CONTROLS, s_chosen.motion_controls, choices.motion_controls);
+  tell(KYTY_GPU_OPTION_FULLSCREEN, s_chosen.fullscreen, choices.fullscreen);
+}
+
+void RendererOptions::listen(FullscreenChanged changed) noexcept {
+  s_fullscreen_changed = changed;
+  if (const auto listen = renderer<decltype(&KytyGpuListenOptions)>("KytyGpuListenOptions")) {
+    // The renderer's signature. NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    listen([](std::uint32_t option, std::uint32_t value) {
+      if (option == KYTY_GPU_OPTION_FULLSCREEN) {
+        s_fullscreen_changed.load()(value != 0);
+      }
+    });
+  }
 }
 
 } // namespace astrobot

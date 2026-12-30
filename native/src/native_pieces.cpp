@@ -18,6 +18,7 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string_view>
 
 // The library the port preloads into the game: puts each native piece in place of the game's
@@ -137,13 +138,20 @@ void put(const Replacement &piece) {
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);
     }
-    // ASTROBOT_OPTIONS=<file>: the port's option values, shown and changed in the options menu.
+    // ASTROBOT_OPTIONS=<file>: the port's option values. ASTROBOT_OPTIONS_MENU=1: the level's
+    // options menu has their rows.
     if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {
       auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
       options.start();
-      OptionsMenu::show(options);
-      for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
-                                SoundCategories::replacements(), SunShadowSize::replacements()}) {
+      const auto *const menu = std::getenv("ASTROBOT_OPTIONS_MENU");
+      const bool shown = menu != nullptr && std::string_view(menu) == "1";
+      if (shown) {
+        OptionsMenu::show(options);
+      }
+      for (const auto pieces :
+           {shown ? OptionsMenu::replacements() : std::span<const Replacement>(),
+            OutputVolumes::replacements(), SoundCategories::replacements(),
+            SunShadowSize::replacements()}) {
         for (const auto &piece : pieces) {
           put(piece);
         }

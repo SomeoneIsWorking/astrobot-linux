@@ -27,7 +27,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 | Page | Rows |
 |---|---|
 | Graphics | Small Shadows, Model Detail, Shadow Quality, Grass Shadows (at once) |
-| Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (next start) |
+| Display | Fullscreen (at once); Render Resolution, FSR Upscaling, Frame Generation (next start) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
 | Controls | the game's two camera rows; Vibration (Off, 25 to 100 %), Motion Controls (at once) |
 | the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
@@ -61,6 +61,9 @@ patches it, as before.
   `options_menu_test` change each value while frames, or the pad's samples, go on.
 - Motion Controls: the relay of the pad's sensors starts and stops. The game's pad library keeps an orientation, so on switching
   off the relay turns it back to rest first.
+- Fullscreen: the window has one state (the fork's `window/fullscreen.*`), which F11, Alt+Enter, the desktop and the row change.
+  With the menu, a change past it is saved and shows in the open menu (`OptionsMenu::update`, called through the menu's own
+  frame); without the menu F11 is for that run only, as before.
 
 ### Launcher
 
@@ -92,7 +95,8 @@ every page shows its title.
 Left:
 - One run that shows the menu again; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. The last three do since 12-31, not yet seen in the game.
+  Quality, Grass Shadows, Motion Controls act live. All but Render Resolution, FSR Upscaling and Frame Generation do since 12-31,
+  not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
 

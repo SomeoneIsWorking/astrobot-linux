@@ -4,6 +4,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "lucent/log.h"
+#include "renderer_options.h"
 
 #include <algorithm>
 #include <cstring>
@@ -165,9 +166,30 @@ void install(void *row, const ValueChanged &changed) {
   }
 }
 
+// Calls `each(row, its kind, option)` for the port's rows on a page.
+template <typename Each> void forRows(void *page, const PortOptions &options, const Each &each) {
+  for (const auto &kind : kLists) {
+    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
+    if (list == nullptr) {
+      continue;
+    }
+    for (const auto &[name, value] : options.values()) {
+      const Row row(kind, list, name);
+      if (void *const object = row.object()) {
+        each(object, kind, name);
+      }
+    }
+  }
+}
+
+void select(void *row, const ListKind &kind, const std::string &value) {
+  const GuestString id(value);
+  guest::pointer<void(void *, const GuestString *)>(kind.select)(row, &id);
+}
+
 } // namespace
 
-const std::array<Replacement, 1> OptionsMenu::s_replacements{{
+const std::array<Replacement, 2> OptionsMenu::s_replacements{{
     {.name = "ui_page_options_bind",
      .entry = symbols::ui_page_options_bind,
      .size = 0x108d,
@@ -175,10 +197,22 @@ const std::array<Replacement, 1> OptionsMenu::s_replacements{{
      .native = reinterpret_cast<void (*)()>(&OptionsMenu::bind),
      .original = &s_bind,
      .moved = 0x11},
+    {.name = "ui_scroller_update",
+     .entry = symbols::ui_scroller_update,
+     .size = 0x330,
+     .hash = 0x28709847444238e2,
+     .native = reinterpret_cast<void (*)()>(&OptionsMenu::update),
+     .original = &s_update,
+     .moved = 0x11},
 }};
 
 std::span<const Replacement> OptionsMenu::replacements() noexcept {
   return s_replacements;
+}
+
+void OptionsMenu::show(PortOptions &options) noexcept {
+  s_options = &options;
+  RendererOptions::listen(&OptionsMenu::fullscreenChanged);
 }
 
 void OptionsMenu::bind(void *page) noexcept {
@@ -186,19 +220,32 @@ void OptionsMenu::bind(void *page) noexcept {
   if (s_options == nullptr) {
     return;
   }
-  for (const auto &kind : kLists) {
-    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
-    if (list == nullptr) {
-      continue;
-    }
-    for (const auto &[name, value] : s_options->values()) {
-      const Row row(kind, list, name);
-      if (void *const object = row.object()) {
-        const GuestString id(value);
-        guest::pointer<void(void *, const GuestString *)>(kind.select)(object, &id);
-        install(object, ValueChanged(*s_options, name));
-      }
-    }
+  forRows(page, *s_options, [](void *row, const ListKind &kind, const std::string &name) {
+    select(row, kind, s_options->value(name));
+    install(row, ValueChanged(*s_options, name));
+  });
+}
+
+void OptionsMenu::fullscreenChanged(bool fullscreen) noexcept {
+  try {
+    s_options->follow("fullscreen", fullscreen ? "on" : "off");
+  } catch (const std::exception &error) {
+    lucent::error("options", "fullscreen: {}", error.what());
+  }
+}
+
+void OptionsMenu::update(void *scroller, float seconds) noexcept {
+  reinterpret_cast<decltype(&update)>(s_update)(scroller, seconds);
+  if (s_options == nullptr || s_shown == s_options->followed()) {
+    return;
+  }
+  s_shown = s_options->followed();
+  constexpr std::size_t kPages = 0x788;
+  void *const *const end = guest::field<void **>(scroller, kPages + sizeof(void *));
+  for (void *const *page = guest::field<void **>(scroller, kPages); page != end; ++page) {
+    forRows(*page, *s_options, [](void *row, const ListKind &kind, const std::string &name) {
+      select(row, kind, s_options->value(name));
+    });
   }
 }
 

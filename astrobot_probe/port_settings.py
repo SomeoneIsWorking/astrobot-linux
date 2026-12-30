@@ -47,7 +47,7 @@ PAGES = (
                 (("low", "Low"), ("high", "High")), "high"),
         Setting("grass_shadows", "Grass Shadows", "Shadows cast by grass.", ON_OFF, "off"))),
     Page("display", "DISPLAY", (
-        Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on", next_start=True),
+        Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on"),
         Setting("render_resolution", "Render Resolution", "Resolution the picture is drawn at before upscaling.",
                 (("2/3", "720p"), ("5/6", "900p"), ("1", "1080p")), "1", next_start=True),
         Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off",

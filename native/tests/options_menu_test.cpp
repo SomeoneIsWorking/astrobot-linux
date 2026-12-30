@@ -34,6 +34,7 @@ using astrobot::test::OriginalCode;
 namespace symbols = astrobot::guest_symbols;
 
 constexpr std::uint64_t kStackGuard = 0x8e51418;
+constexpr std::uint64_t kThreadIdStub = 0x74b6e10;
 constexpr std::uint64_t kCompareStub = 0x74b6e00;
 constexpr std::uint64_t kCopyStub = 0x74bc230;
 constexpr std::uint64_t kFree = 0x8ff0030;
@@ -41,6 +42,10 @@ constexpr std::uint64_t kAllocate = 0x8ff0028;
 
 template <typename F> void (*code(F *function))() {
   return reinterpret_cast<void (*)()>(function);
+}
+
+int threadId() {
+  return 1;
 }
 
 int check(bool holds, const char *what) {
@@ -114,6 +119,9 @@ public:
     m_handle.object = m_list.data();
     field<Handle *>(m_slot.data(), static_cast<std::size_t>(list)) = &m_handle;
   }
+  [[nodiscard]] void *slot() {
+    return m_slot.data();
+  }
   // As the game does each time the menu opens.
   void open() {
     pointer<void(void *)>(symbols::ui_page_options_bind)(m_slot.data());
@@ -126,9 +134,34 @@ private:
   Handle m_handle;
 };
 
+// The menu that turns the pages, between two turns.
+class Scroller {
+public:
+  explicit Scroller(std::initializer_list<Page *> pages) {
+    for (auto *const page : pages) {
+      m_slots.push_back(page->slot());
+    }
+    range(m_object, 0x788, m_slots);
+    field<float>(m_object.data(), 0x7a8) = 1;
+    field<Node *>(m_object.data(), 0x6a8) = &m_timers;
+  }
+  void frame() {
+    pointer<void(void *, float)>(symbols::ui_scroller_update)(m_object.data(), 1.0F / 60);
+  }
+
+private:
+  struct Node {
+    Node *next;
+  };
+  alignas(16) Object m_object{};
+  std::vector<void *> m_slots;
+  Node m_timers{&m_timers};
+};
+
 // The renderer, as far as the options reach it.
 struct Renderer {
   std::map<std::uint32_t, std::uint32_t> told;
+  KytyGpuOptionListener listener = nullptr;
 };
 Renderer g_renderer;
 
@@ -141,7 +174,7 @@ int menu(const std::filesystem::path &file) {
   int failed = 0;
   std::ofstream(file) << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3",
           "grass_shadows": "off", "vibration": "50",
-          "motion_controls": "off"})";
+          "motion_controls": "off", "fullscreen": "on"})";
   PortOptions options(file);
   options.start();
   OptionsMenu::show(options);
@@ -195,12 +228,27 @@ int menu(const std::filesystem::path &file) {
   failed += check(vibration.shown() == "75" && PortOptions(file).values().at("vibration") == "75",
                   "is stepped and saved");
 
+  Row fullscreen("fullscreen", {"off", "on"});
   Row motion("motion_controls", {"off", "on"});
+  Page display({&fullscreen});
   Page moving({&motion}, Page::List::Plain);
+  Scroller scroller({&display, &moving});
+  display.open();
   moving.open();
   failed += check(g_renderer.told.empty(), "a start leaves the renderer as its environment says");
   motion.step(symbols::ui_plain_row_next);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_MOTION_CONTROLS] == 1, "motion turns on at once");
+  fullscreen.step(symbols::ui_toggle_row_previous);
+  failed += check(g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0, "the window shrinks at once");
+  scroller.frame();
+  g_renderer.listener(KYTY_GPU_OPTION_FULLSCREEN, 1); // F11
+  scroller.frame();
+  failed += check(fullscreen.shown() == "on" && motion.shown() == "on",
+                  "F11 shows in the open menu, and changes nothing else");
+  failed += check(PortOptions(file).values().at("fullscreen") == "on", "F11 is saved");
+  fullscreen.step(symbols::ui_toggle_row_previous);
+  failed += check(fullscreen.shown() == "off" && g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0,
+                  "the row still works after F11");
   return failed;
 }
 
@@ -209,6 +257,9 @@ int menu(const std::filesystem::path &file) {
 extern "C" int KytyGpuSetOption(std::uint32_t option, std::uint32_t value) {
   g_renderer.told[option] = value;
   return 1;
+}
+extern "C" void KytyGpuListenOptions(KytyGpuOptionListener listener) {
+  g_renderer.listener = listener;
 }
 
 int main(int argc, char **argv) {
@@ -221,6 +272,7 @@ int main(int argc, char **argv) {
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
   *pointer<void *(*)(std::size_t)>(kAllocate) = &std::malloc;
   *pointer<void (*)(void *)>(kFree) = &std::free;
+  OriginalCode::redirect(kThreadIdStub, code(threadId));
   OriginalCode::redirect(kCompareStub, code(std::memcmp));
   OriginalCode::redirect(kCopyStub, code(std::memcpy));
   const auto file = std::filesystem::path(argv[0]).parent_path() / "options_menu_test.json";
