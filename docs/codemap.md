@@ -2,6 +2,7 @@
 
 - `astrobot_probe/__main__.py`: command line; `serve` composes a session, `ctl` is its client, `play` starts the game for the player.
 - `astrobot_probe/session.py`: one live game session behind a local HTTP control channel.
+- `astrobot_probe/render_level.py`: the size the running game renders at, read from its memory for a measured window.
 - `astrobot_probe/config.py`: where the dump and install are, the launcher's default game settings, and the renderer switches a run asks for (frame generation).
 - `astrobot_probe/run_root.py`: the launcher tree of a session or a `play` launch, its save memory (a private copy or the player's own), file overlays.
 - `astrobot_probe/game.py`: one game process: launch, log capture, frame counter, log waits, stop.

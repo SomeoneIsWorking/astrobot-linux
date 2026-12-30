@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .game import GameRun
+from .render_level import RenderLevel
 
 INTERVAL_MS = 1000
 ATTACH_TIMEOUT_S = 60
@@ -121,6 +122,7 @@ class WindowMeter:
         self.label = label
         self._raw = raw_path.open("w", encoding="utf-8")
         self._host = HostSamples()
+        self._level = RenderLevel(Path(f"/proc/{game.pid}/mem"))
         self._stop = threading.Event()
         self._intervals: list[Interval] = []
         self._condition = threading.Condition()
@@ -176,6 +178,7 @@ class WindowMeter:
         while not self._stop.wait(1.0):
             try:
                 status = read_status(self.game.pid)
+                self._level.sample()
             except OSError:
                 return
             self._host.rss_anon_kib.append(status.get("RssAnon", 0))
@@ -218,6 +221,7 @@ class WindowMeter:
         host = self._host
         lines.append(f"[host] {self.label}: fps p50 {percentile(fps, 0.5):.1f} min {min(fps):.1f} "
                      f"(wall clock, moves with load)")
+        lines.append(self._level.report(self.label))
         if host.rss_anon_kib:
             lines.append(f"[host] {self.label}: rss anon max {max(host.rss_anon_kib) / 2**20:.2f} GiB, "
                          f"shmem max {max(host.rss_shmem_kib) / 2**20:.2f} GiB")

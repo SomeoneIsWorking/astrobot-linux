@@ -134,7 +134,7 @@ It syncs the probe, routes, symbol map, renderer, fork pad library and saves int
 checkout on the Ally (`~/agents/astrobot/measure/<batch>`, so concurrent batches stay apart; an
 arm's `--renderer-file` goes up under its content hash into that checkout), runs the arms interleaved, each in its own session (window shown on the
 Ally's desktop, Steam closed, PowerStation at 30 W for the run and restored, the shared heavy-job
-lock held), and prints one table: fps p50 and CP-thread instructions per present per run, each
+lock held), and prints one table: fps p50, the render sizes and CP-thread instructions per present per run, each
 with its run-to-run spread, and GPU busy. Route outputs and each run's picture land in
 `scratch/measure/<batch>/` with `batch.txt` (the command); look at the pictures. Once they are
 copied, each run's session folder and, on the Ally, the batch checkout are removed. Before a batch
@@ -292,6 +292,8 @@ Game facts the routes rely on:
   by cost rank (`AstroBot-NonRT-#1` … `#6`, `#rest`); compare ranks run to run, not thread ids.
 - `[host]` lines move with host load: fps, RSS (anon and shmem), swap in/out during the window,
   GPU busy from `gpu_busy_percent`, amdgpu power (package on an APU) and shader clock from hwmon.
+- `[game] ...: rendered at` lists the sizes the game's dynamic resolution chose in the window, sampled once a second. Frame rates of
+  two windows compare only when these agree: 1920x1080 is its lowest, 3840x2160 its highest.
 - `[kyty]` lines are the renderer's own periodic stats logged during the window: fault cost
   (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap, and
   the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`,

@@ -60,6 +60,7 @@ SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock",
         *(str(path.relative_to(REPO)) for path in (RELEASE_PRESET, SYMBOLS, RENDERERS["ours"], FORK_PAD, SAVES))]
 CP_THREAD = "AstroBot-NonRT-#1"
 FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
+SIZES = re.compile(r"\[game\] \S+: rendered at (.+)")
 GPU_BUSY = re.compile(r"\[host\] \S+: gpu busy p50 ([\d.]+)")
 CP = re.compile(rf"\[perf\] cpu\.{re.escape(CP_THREAD)}: p50 (\d+)")
 GRASS = re.compile(r"\[grass\] \S+: (\w+) listed ([\d.]+) dropped ([\d.]+) exempt ([\d.]+) per present")
@@ -161,9 +162,10 @@ def summarize(text: str) -> dict:
     pictures = [path for step in steps for path in step.get("files", []) if path.endswith(".png")]
     gpu = [path for step in steps for path in step.get("files", []) if path.endswith("-gpu.json")]
     fps, busy, cp = FPS.search(report), GPU_BUSY.search(report), CP.search(report)
+    sizes = SIZES.search(report)
     grass = {name: float(listed) for name, listed, _, _ in GRASS.findall(report)}
     return {"fps": float(fps[1]) if fps else None, "fps_min": float(fps[2]) if fps else None,
-            "gpu_busy": float(busy[1]) if busy else None, "cp": int(cp[1]) if cp else None,
+            "sizes": sizes[1] if sizes else None, "gpu_busy": float(busy[1]) if busy else None, "cp": int(cp[1]) if cp else None,
             "grass_gbuffer": grass.get(GRASS_GBUFFER), "grass_all": sum(grass.values()) if grass else None,
             "error": errors[0] if errors else None, "pictures": pictures, "gpu": gpu[:1]}
 
@@ -278,7 +280,7 @@ def spread(values: list[float]) -> str:
 
 
 def table(arms: list[Arm]) -> str:
-    rows = ["arm | fps p50 per run | fps spread | CP instr/present per run (M) | CP spread | gpu busy | "
+    rows = ["arm | fps p50 per run | fps spread | render size per run | CP instr/present per run (M) | CP spread | gpu busy | "
             "grass items/present, G-buffer | all grass passes | errors"]
     for arm in arms:
         fps = [run["fps"] for run in arm.runs if run["fps"] is not None]
@@ -288,6 +290,7 @@ def table(arms: list[Arm]) -> str:
         grass = [run["grass_all"] for run in arm.runs if run.get("grass_all") is not None]
         errors = [run["error"] for run in arm.runs if run["error"]]
         rows.append(" | ".join([arm.label, ", ".join(f"{v:.1f}" for v in fps) or "-", spread(fps),
+                                "; ".join(run["sizes"] for run in arm.runs if run.get("sizes")) or "-",
                                 ", ".join(f"{v:.1f}" for v in cp) or "-", spread(cp),
                                 ", ".join(f"{v:.0f}" for v in busy) or "-",
                                 ", ".join(f"{v:.0f}" for v in gbuffer) or "-",
@@ -301,7 +304,7 @@ def run_batch(args, common: list[str], out: Path, run) -> None:
             label = f"{args.batch}-{arm.label}-{repeat + 1}"
             result = run(label, args, [*common, *arm.args], out)
             arm.runs.append(result)
-            print(f"{label}: fps {result['fps']} cp {result['cp']} gpu busy {result['gpu_busy']} "
+            print(f"{label}: fps {result['fps']} at {result['sizes']} cp {result['cp']} gpu busy {result['gpu_busy']} "
                   f"grass {result['grass_gbuffer']}"
                   f"{' error ' + result['error'] if result['error'] else ''}", flush=True)
 
