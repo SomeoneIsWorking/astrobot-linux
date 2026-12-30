@@ -3,6 +3,7 @@
 // <the installed game executable>
 
 #include "display_list_walk.h"
+#include "graphics_state.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "original_code.h"
@@ -46,9 +47,9 @@ constexpr int kMeshes = 6;
 constexpr int kItems = 400;
 constexpr int kBuffers = 24;
 
-// The words below the thread pointer: the walk clears one of the game's thread-local variables
-// there.
-alignas(64) thread_local std::uint64_t thread_words[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+// Keeps the words below the thread pointer free: the walk clears one of the game's thread-local
+// variables there.
+[[gnu::used]] alignas(64) thread_local std::uint64_t reserved_words[8] = {1};
 
 struct Buffer {
   std::byte bytes[0x260];
@@ -130,8 +131,8 @@ std::uint8_t materialMerges(Object *self) {
 }
 void materialBind(Object *self, void *context, void *binding, std::int32_t pass) {
   Recorder::note({MaterialBind, self->id, value(context), value(binding),
-                  static_cast<std::uint32_t>(pass), thread_words[3]});
-  thread_words[3] = 7;
+                  static_cast<std::uint32_t>(pass), astrobot::boundBones()});
+  astrobot::boundBones() = 7;
 }
 void materialData(Object *self, void *context, std::uint64_t data, std::int32_t count,
                   std::int32_t pass) {
@@ -226,13 +227,14 @@ Hook *hookClone(Hook *self, Hook *target) {
   return target;
 }
 void hookCall(Hook *self, void *context, void *subject, const std::uint64_t *argument) {
-  Recorder::note({HookCall, self->id, value(context), value(subject), *argument, thread_words[3]});
+  Recorder::note(
+      {HookCall, self->id, value(context), value(subject), *argument, astrobot::boundBones()});
 }
 void hookDestroy(Hook *self, std::uint32_t on_heap) {
   Recorder::note({HookDestroy, self->id, on_heap});
 }
 void writeConstants(void *self, std::uint32_t name, const void *data, std::uint32_t size) {
-  Recorder::note({Constants, value(self), name, value(data), size, thread_words[3]});
+  Recorder::note({Constants, value(self), name, value(data), size, astrobot::boundBones()});
 }
 void stateApply(Object *material, void *context) {
   Recorder::note({StateApply, material->id, value(context)});
@@ -418,7 +420,7 @@ using CulledWalk = decltype(&DisplayListWalk::drawCulled);
 Outcome run(World &world, const std::vector<std::byte> &start, const Case &walk_case,
             std::uint64_t seed, PlainWalk plain, CulledWalk culled) {
   std::memcpy(static_cast<void *>(&world), start.data(), start.size());
-  thread_words[3] = 9;
+  astrobot::boundBones() = 9;
   Recorder::begin(seed);
   WalkStatistics statistics{.items = -1};
   void *const listener = walk_case.with_listener ? &world.listener : nullptr;
@@ -433,7 +435,7 @@ Outcome run(World &world, const std::vector<std::byte> &start, const Case &walk_
                      &world.binding_hook, walk_case.values[2], listener,
                      walk_case.with_override ? &world.pass_override : nullptr);
   }
-  if (returned != &statistics || thread_words[3] != 0) {
+  if (returned != &statistics || astrobot::boundBones() != 0) {
     throw std::runtime_error("the walk returned something else or left the thread's word set");
   }
   statistics.microseconds = 0;

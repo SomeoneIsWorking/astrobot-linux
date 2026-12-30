@@ -366,6 +366,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `--screen-share` and `--map-share` try other limits.
 - Prices: microseconds of the command processor for a pass's mean draw, from one run on the PC, and 0.6 of it for a draw that
   joins the one before, from a pair of runs. The counts are the shipping code's; the prices are good for ranking.
+- `--neighbours` counts, by kind of list, how each draw differs from the one before it: another material binding, or under the
+  same one another mesh, another pose or both. The table of plan 0003 comes from it.
 - Proof (2026-12-29, Aerial Garden, performance preset): draws per frame of the game's lists and with shared poses, weighed
   against counted by the renderer in the two runs of plan 0003: G-buffer 2,152 and 1,611 against 2,088 and 1,560, sun shadow
   910 and 786 against 910 and 789, depth prepass 384 and 183 against 391 and 189.

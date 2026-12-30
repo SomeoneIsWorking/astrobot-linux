@@ -126,34 +126,71 @@ With these a mesh draw is native from the draw request to the command buffer. Th
 renderer". The functions between the build and the walk
 (`display_list_run`, `display_list_execute`) stay the game's: they only copy hooks and pass the list on.
 
-### Draws straight to the PC renderer (design, 2026-12-30; not built)
+### Draws straight to the PC renderer (2026-12-30)
 
 The user (2026-12-30) wants this built without pauses: a subagent works on it and is sent on each time it stops, until it is done.
 
-Correction from the renderer's records, the same day: it already skips the shared state of three draws in four, and at least one
-buffer of such a draw is always at a new address (plan 0011, "CP cut 3"). So a packet that only names the changed buffers saves
-little by itself. What can save more is that a list's instance arrays are one array each, bound at another offset for every draw:
-with the whole array bound once and the first instance given as a number, neighbouring draws of one material have the same
-buffers and can go out as one multi-draw. How many draws of the recorded lists join that way is counted first, and what still
-differs between the others (bones, mesh buffers, item data, constants) with it. That count decides between the two.
+Draws a frame of the recorded lists, as the native build leaves them, against the one before in their list
+(`weigh_lists --neighbours`, `docs/probes.md`):
 
-Today the flush writes registers and the renderer works out from them, for every draw, which textures and buffers are meant and
-whether their memory changed: about 40,000 instructions for a solid object, 15,000 for a shadow (plan 0011, by pass). The native
-draw layer knows what changed since the last draw, because it is what changes it.
+| list set | pass | draws | first of a material binding | another mesh | another pose |
+|---|---|---|---|---|---|
+| Aerial Garden | solid objects | 1575 | 1004 | 392 | 146 |
+| | depth first | 119 | 63 | 36 | 16 |
+| | sun shadows | 672 | 248 | 312 | 65 |
+| | others | 441 | 144 | 292 | 1 |
+| sponge bath | solid objects | 1166 | 888 | 143 | 117 |
+| | depth first | 58 | 27 | 25 | 5 |
+| | sun shadows | 746 | 489 | 159 | 72 |
+| | others | 146 | 66 | 78 | 0 |
 
-- Command buffers are filled on several threads and handed over later, so a draw stays in its command buffer to keep its
-  order: one packet of the port's own (a NOP the console would skip) in place of the register packets and the draw.
-- The first draw of a group is written as today and sets everything up. Each following one that keeps pipeline, targets and
-  textures becomes the packet: index range, instance count, first vertex, and only the buffers and constants that differ.
-- The renderer resolves those and draws; what the group shares is not looked at again. Its present continuation of a draw
-  (`DrawRun`) finds by comparing registers what the packet says, and still resolves every buffer.
-- Whatever else comes between two draws ends the group, and so does an image or buffer the renderer replaced meanwhile: then
-  the draw takes the full path. The packet therefore refers to its complete state, which the full path can read.
-- After that, the arrays of a list (`display_list_arrays`) are written into memory the graphics chip reads directly, so they
-  need neither a copy nor write tracking.
+The rest change both or neither. So 1,348 of 2,807 draws of the Aerial Garden and 646 of 2,116 of the sponge bath follow
+another of their binding.
 
-Order of work: the packet and its reader in the renderer; a test that sends the same random draws both ways and compares what
-the renderer records; then one look at the game. Not known yet: how many buffers differ from draw to draw, which sets the gain.
+A draw that follows another of its material binding goes to the renderer as a draw:
+
+1. The packet (`src/draw_packets.*`, layout in the fork's `src/hybrid/kytyGpuDrawPacket.h`). The first draw of a binding goes out
+   as the game writes it. For each following one the game's flush runs as before, so all its notes of what is set stay right;
+   then the words it wrote are replaced in the command buffer by one packet of the port's own, a NOP to the console. Draws that
+   directly follow one another share a packet, a row each: the draw, the shader arguments, and first vertex, instance count,
+   index buffer and argument address where these change. Culled lists, whose draws take their counts from memory, go the same
+   way. A draw that wrote anything else (another texture register, a render state) stays as the game wrote it, and so do all
+   draws under a renderer that does not export `KytyGpuDrawPacketVersion`.
+2. Full path at any time: a row sets the registers exactly as the game's packets would, whole user data included, and the tables
+   these point to are complete because the game's flush wrote them. So the renderer can take its full path for any row without
+   knowing what came before, and an image replaced or other work in between needs no special case.
+3. The reader (`DrawGroup` in the fork): a row sets its registers and goes through the handler of the draw packet it stands for.
+   What the draw shares with the one before is kept by the renderer's kept reads: each buffer found is held with the proof that
+   it is still right, only ranges that differ are looked up, and only changed descriptors and vertex or index buffers are bound
+   (the fork's `docs/DRAW-RESOLVE.md`). NOPs the reader does not know are skipped as before.
+4. Rows as one multi-draw (next). The packet needs no change for it: its head says per shader stage which words of the
+   registers and of the argument table differ between its draws, and whether the vertex descriptors do.
+   - Rows join while the pixel stage has no changed word, the vertex stage has changed words only in the addresses of plain
+     buffers, and those buffers lie in the same buffers of the PC. Another mesh joins when its vertices and indices lie in the
+     same PC buffers too: the row's first index and first vertex take up the distance.
+   - All rows are looked up and uploaded first, in order. That is safe because nothing stands between the rows of a packet.
+     The group binds each changed buffer once, from its lowest address to its highest end.
+   - Each row's distances from those lowest addresses go into a table, one line a draw. A second version of the vertex shader
+     reads its line by the number of the draw and adds the distances (plan 0017 has the rules for reads past a buffer's end).
+     It counts instances from the start of the draw, as the game's shaders expect.
+   - Rows of culled lists have their arguments 32 bytes apart, so they become one indirect draw of several.
+   - A row that does not join is drawn as in 3.
+5. The arrays of a list (`display_list_arrays`) are then written into memory the graphics chip reads directly, so they need
+   neither a copy nor write tracking.
+
+Built in tests (2026-12-30), not yet run in the game:
+
+- `draw_packets_test` plays 5,000 random lists through the game's own draws and the native ones and reads both command
+  buffers back: all 157,971 draws have the same registers, tables and arguments, 98,893 of them in 59,901 packets of up to 16.
+  Nine planted faults fail it (records left behind, a first vertex, changed word or vertex flag lost, packets joined wrongly,
+  the free space not checked, a packet that does not fit dropped). No list reaches the check for another user
+  configuration register than the first vertex, because the game's draws set no other.
+- The fork's `--draw-run-vertex-input-only` draws the same scene as register packets, as direct and as culled packets, over
+  buffers rewritten between the draws, with and without the game's switches: the same pictures.
+- The aerial-4 capture, which holds no draw packets and so tests the kept reads only: replayed from cold caches with every kept
+  read looked up again, 2,460,198 checks, no mismatch, 84 of them raced by a fault, and the op digest of the base.
+- An earlier replay of it from cold caches stalled at the fifth delta under the tool's 10 s limit; it did not happen again, and
+  its cause is unproven (a slow cold start is likely).
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The

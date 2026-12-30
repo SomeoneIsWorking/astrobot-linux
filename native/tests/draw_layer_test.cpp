@@ -59,8 +59,8 @@ constexpr int kSlots = 20; // some beyond what the shaders' layouts hold
 constexpr std::size_t kArguments = 0x20100;
 constexpr std::size_t kArenaWords = 0x1000;
 
-// The words below the thread pointer: the bones last bound are remembered there.
-alignas(64) thread_local std::uint64_t thread_words[8] = {1, 1, 1, 1, 1, 1, 1, 1};
+// Keeps the words below the thread pointer free: the bones last bound are remembered there.
+[[gnu::used]] alignas(64) thread_local std::uint64_t reserved_words[8] = {1};
 
 struct BufferSlot {
   void *buffer;
@@ -290,7 +290,7 @@ public:
 
   // Draws and what comes between them, the same for both layers.
   void play(const Layer &layer) {
-    thread_words[3] = 0;
+    astrobot::boundBones() = 0;
     for (int i = 0; i < 12; ++i) {
       disturb();
       step(layer);
@@ -592,8 +592,8 @@ private:
       field<std::uint16_t>(m_world.bones, 0xa) = static_cast<std::uint16_t>(m_random());
       layer.bones(m_world.bones, context, &material, below(3) * 0x1000, below(2) * 0x9000,
                   static_cast<std::uint32_t>(below(2)));
-      if (thread_words[3] % 0x30 != 0x10) {
-        Recorder::note({0, thread_words[3]});
+      if (astrobot::boundBones() % 0x30 != 0x10) {
+        Recorder::note({0, astrobot::boundBones()});
       }
       break;
     case 5:

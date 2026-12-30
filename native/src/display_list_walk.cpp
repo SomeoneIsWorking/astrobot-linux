@@ -1,5 +1,6 @@
 #include "display_list_walk.h"
 
+#include "draw_packets.h"
 #include "graphics_state.h"
 #include "guest_hook.h"
 #include "guest_memory.h"
@@ -210,6 +211,7 @@ private:
         m_stencil_key = key;
       }
     }
+    m_packets.materialBound();
     callSlot<MaterialSlot::bind>(material, m_context, item.material->binding, pass);
     if (m_listener != nullptr) {
       callSlot<ListenerSlot::bound>(m_listener, m_context, material, pass, item.listener_value);
@@ -352,6 +354,8 @@ private:
   const Hook m_binding_hook;
   const std::uint64_t m_hook_values[2];
   const std::uint64_t m_binding_value;
+
+  DrawPackets m_packets;
 
   // What is bound.
   void *m_material = nullptr;

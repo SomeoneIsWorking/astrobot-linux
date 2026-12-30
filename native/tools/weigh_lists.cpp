@@ -245,6 +245,24 @@ template <typename Function> void *slot(Function *function) {
   return reinterpret_cast<void *>(function);
 }
 
+// How a draw differs from the one before it in its list, by what the walk binds for it.
+struct Neighbours {
+  std::size_t draws = 0;
+  std::size_t first = 0;      // of its material binding, or of the list
+  std::size_t other_mesh = 0; // but the same pose, or none
+  std::size_t other_pose = 0; // of the same mesh
+  std::size_t other_both = 0;
+  std::size_t same = 0; // the draw before was full, or one of the two takes no instances
+  void add(const Neighbours &other) {
+    draws += other.draws;
+    first += other.first;
+    other_mesh += other.other_mesh;
+    other_pose += other.other_pose;
+    other_both += other.other_both;
+    same += other.same;
+  }
+};
+
 struct Weight {
   std::size_t lists = 0;
   std::size_t items = 0;
@@ -252,7 +270,9 @@ struct Weight {
   std::size_t draws = 0;
   std::size_t kept_draws = 0; // after the cuts
   std::size_t lighter_draws = 0;
+  Neighbours neighbours; // of the lighter draws
   void add(const Weight &other) {
+    neighbours.add(other.neighbours);
     lists += other.lists;
     items += other.items;
     skinned += other.skinned;
@@ -289,7 +309,7 @@ public:
 
   Weight weigh(const RecordedList &recorded, std::vector<Lent> &lent) {
     build(recorded);
-    Weight result{.lists = 1, .items = m_items.size()};
+    Weight result{.lists = 1, .items = m_items.size(), .neighbours = {}};
     result.skinned = static_cast<std::size_t>(std::ranges::count_if(m_items, [](const auto &item) {
       return item.bones != nullptr;
     }));
@@ -300,7 +320,7 @@ public:
       const auto limit = recorded.header.orthographic != 0 ? m_changes.map : m_changes.screen;
       SharedPoses(m_requests, limit).apply(m_items, m_sources, recorded.header.front_to_back != 0);
     }
-    result.lighter_draws = groups();
+    result.lighter_draws = groups(&result.neighbours);
     for (const auto &item : m_items) {
       const auto &from = recorded.items[static_cast<std::size_t>(item.data_offset)];
       if (item.bones != nullptr && item.bone_values[0] != from.bone_values[0]) {
@@ -403,8 +423,34 @@ private:
                 .first->second;
   }
 
+  [[nodiscard]] static Neighbours compare(const DisplayList &list) {
+    const auto *const groups =
+        reinterpret_cast<const DrawArguments *>( // NOLINT(performance-no-int-to-ptr)
+            list.draw_arguments);
+    Neighbours result{.draws = static_cast<std::size_t>(list.argument_groups)};
+    for (std::int32_t i = 0; i < list.argument_groups; ++i) {
+      const auto &item = list.items[groups[i].first_item];
+      const auto *const before = i > 0 ? &list.items[groups[i - 1].first_item] : nullptr;
+      const auto key = [](const DisplayListItem &of) {
+        return field<std::int32_t>(of.material->material, Material::key);
+      };
+      if (before == nullptr || key(*before) != key(item) ||
+          before->material->pass != item.material->pass || before->hook_flag != item.hook_flag ||
+          merges(static_cast<Stub *>(item.material->material)) != 1) {
+        ++result.first;
+        continue;
+      }
+      const bool pose =
+          (before->bones == nullptr && item.bones == nullptr) || samePose(*before, item);
+      const bool mesh = before->mesh == item.mesh;
+      ++(mesh ? (pose ? result.same : result.other_pose)
+              : (pose ? result.other_mesh : result.other_both));
+    }
+    return result;
+  }
+
   // The draws the shipping code makes of the items.
-  std::size_t groups() {
+  std::size_t groups(Neighbours *neighbours = nullptr) {
     Arena arena{.vtable = m_arena_slots, .blocks = {}};
     DisplayList list{};
     list.items = m_items.data();
@@ -412,6 +458,9 @@ private:
     DisplayListArrayBlock arrays;
     DisplayListArrays::fill(&arrays, &arena, &arena, &list, DisplayListArrays::Wants::culling, 0,
                             nullptr, &m_matrix, &m_matrix, 1);
+    if (neighbours != nullptr) {
+      *neighbours = compare(list);
+    }
     return static_cast<std::size_t>(list.argument_groups);
   }
 
@@ -648,6 +697,7 @@ struct Report {
   bool buckets = false;
   bool models = false;
   bool hidden = false;
+  bool neighbours = false;
   float moved = 0;
   std::optional<ScreenPoint> at;
 };
@@ -702,6 +752,26 @@ int run(const char *path, const Changes &changes, const Report &report) {
       }
     }
   }
+  if (report.neighbours) {
+    std::printf("\nlighter draws per frame against the one before in their list\n%-32s %7s %9s "
+                "%10s %10s %10s %7s\n",
+                "pass", "draws", "material", "mesh", "pose", "mesh, pose", "same");
+    for (const auto pass : {Pass::GBuffer, Pass::Prepass, Pass::Shadow, Pass::Forward}) {
+      Neighbours total;
+      for (const auto &[key, weight] : weights) {
+        if (key.first == pass) {
+          total.add(weight.neighbours);
+        }
+      }
+      const auto mean = [count](std::size_t number) {
+        return static_cast<double>(number) / count;
+      };
+      std::printf("%-32s %7.0f %9.0f %10.0f %10.0f %10.0f %7.0f\n",
+                  kPrices[static_cast<std::size_t>(pass)].pass, mean(total.draws),
+                  mean(total.first), mean(total.other_mesh), mean(total.other_pose),
+                  mean(total.other_both), mean(total.same));
+    }
+  }
   if (report.models) {
     printModels(recording, count);
   }
@@ -729,6 +799,7 @@ int main(int argc, char **argv) {
       "  --only CHANGE     of these only `poses`, `prepass` or `shadows`; may be repeated\n"
       "  --buckets         a line for each bucket of a pass\n"
       "  --models          the models that make the most draws of each pass\n"
+      "  --neighbours      what each draw changes against the one before it in its list\n"
       "  --hidden          also leaves out the models behind others, by the scene's depth beside "
       "the\n"
       "                    recording (<name>.depth), and lists them\n"
@@ -754,6 +825,8 @@ int main(int argc, char **argv) {
         report.buckets = true;
       } else if (argument == "--hidden") {
         report.hidden = true;
+      } else if (argument == "--neighbours") {
+        report.neighbours = true;
       } else if (argument == "--moved" && i + 1 < argc) {
         report.moved = std::stof(argv[++i]);
       } else if (argument == "--models") {

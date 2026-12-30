@@ -1,6 +1,7 @@
 #include "draw_calls.h"
 
 #include "display_list.h"
+#include "draw_packets.h"
 #include "graphics_state.h"
 #include "register_writer.h"
 #include "state_flush.h"
@@ -79,6 +80,7 @@ void endDraw(void *state) noexcept {
 void DrawCalls::indexed(void *state, std::uint32_t primitive_type, std::uint32_t indices,
                         std::uint32_t instances, std::uint32_t first_index,
                         std::uint32_t first_vertex) noexcept {
+  const DrawPackets::Draw draw(state);
   auto *const commands = &field<std::byte>(state, State::commands);
   setPrimitiveType(state, primitive_type);
   if (field<std::uint32_t>(state, State::instances) != instances ||
@@ -95,6 +97,7 @@ void DrawCalls::indexed(void *state, std::uint32_t primitive_type, std::uint32_t
         symbols::import_draw_index_offset)(commands, first_index, indices, modifier);
   }
   endDraw(state);
+  draw.written();
 }
 
 void DrawCalls::indexedIndirect(void *state, std::uint32_t primitive_type, std::uint32_t buffer,
@@ -108,6 +111,7 @@ void DrawCalls::indexedIndirect(void *state, std::uint32_t primitive_type, std::
   if (arguments == nullptr) {
     return;
   }
+  const DrawPackets::Draw draw(state);
   auto *const commands = &field<std::byte>(state, State::commands);
   setPrimitiveType(state, primitive_type);
   setFirstVertex(state, first_vertex);
@@ -122,6 +126,7 @@ void DrawCalls::indexedIndirect(void *state, std::uint32_t primitive_type, std::
         commands, argument_offset, modifier);
   }
   endDraw(state);
+  draw.written();
 }
 
 namespace {

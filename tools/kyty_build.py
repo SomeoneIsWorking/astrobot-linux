@@ -18,7 +18,8 @@ Worktrees of the fork (agents' branches): --source <worktree> builds it into its
 ThreadSanitizer into build/<worktree name>-tsan-build (CP bench and test programs). --diagnostics
 builds a worktree with the command processor's per-draw diagnostics compiled in
 (KYTY_CP_DIAGNOSTICS, e.g. KYTY_CP_COMMIT_STATS=steps-instr) into build/<worktree name>-diag-build;
-every other build leaves them out, as the product does. Every build holds
+every other build leaves them out, as the product does. --optimized with --build-dir builds with PGO and
+ThinLTO there, as build/kyty is built, to try a renderer without replacing the installed one. Every build holds
 build/.build.lock, so builds from several agents run one at a time instead of exhausting this
 machine's memory.
 
@@ -235,13 +236,13 @@ def build_jobs() -> int:
     return int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or os.cpu_count())
 
 
-def profile_copy() -> Path:
-    """The profile under a name that changes with its contents."""
+def profile_copy(directory: Path) -> Path:
+    """The profile in the build directory, under a name that changes with its contents."""
     data = PROFILE.read_bytes()
-    copy = BUILD / f"pgo-{hashlib.sha256(data).hexdigest()[:16]}.profdata"
+    copy = directory / f"pgo-{hashlib.sha256(data).hexdigest()[:16]}.profdata"
     if not copy.is_file():
-        BUILD.mkdir(parents=True, exist_ok=True)
-        for old in BUILD.glob("pgo-*.profdata"):
+        directory.mkdir(parents=True, exist_ok=True)
+        for old in directory.glob("pgo-*.profdata"):
             old.unlink()
         copy.write_bytes(data)
     return copy
@@ -269,6 +270,8 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--diagnostics", action="store_true",
                         help="worktree builds: compile in the CP per-draw diagnostics (KYTY_CP_DIAGNOSTICS) "
                         "into build/<worktree name>-diag-build")
+    parser.add_argument("--optimized", action="store_true",
+                        help="with --build-dir: PGO and ThinLTO, as build/kyty is built")
     parser.add_argument("--on", choices=("pc", "ally"), default="pc",
                         help="where to compile (default: this PC; ally: worktree and plain builds, see above)")
     args = parser.parse_args(argv)
@@ -279,6 +282,8 @@ def main(argv: list[str]) -> int:
     if not (source / "CMakeLists.txt").is_file():
         raise SystemExit(f"{source} is not a KytyPS5 checkout (git submodule update --init external/KytyPS5)")
     worktree = source != SOURCE.resolve()
+    if args.optimized and (args.build_dir is None or not PROFILE.is_file()):
+        raise SystemExit(f"--optimized needs --build-dir and the profile {PROFILE.relative_to(REPO)}")
     targets = args.target or ["kyty_gpu"]
     plain = ["-DKYTY_PGO_GENERATE=OFF", "-DKYTY_PGO_USE=", "-DKYTY_EMULATOR_IPO=OFF"]
     if args.instrumented:
@@ -300,13 +305,13 @@ def main(argv: list[str]) -> int:
             raise SystemExit("--diagnostics builds worktrees only (--source <worktree>)")
         directory = args.build_dir or REPO / "build" / f"{source.name}-diag-build"
         options = [*plain, "-DKYTY_CP_DIAGNOSTICS=ON"]
-    elif worktree or args.build_dir:
+    elif (worktree or args.build_dir) and not args.optimized:
         directory = args.build_dir or REPO / "build" / f"{source.name}-build"
         options = plain
     elif PROFILE.is_file():
         check_tools("ld.lld")
-        directory = BUILD
-        options = ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={profile_copy()}", "-DKYTY_EMULATOR_IPO=ON",
+        directory = (args.build_dir or BUILD).resolve()
+        options = ["-DKYTY_PGO_GENERATE=OFF", f"-DKYTY_PGO_USE={profile_copy(directory)}", "-DKYTY_EMULATOR_IPO=ON",
                    "-DCMAKE_LINKER_TYPE=LLD"]
     else:
         directory, options = BUILD, plain

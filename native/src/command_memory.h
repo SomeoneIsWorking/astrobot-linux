@@ -17,12 +17,11 @@ public:
   };
   // 0 when the buffer is full and cannot be refilled.
   static std::uint64_t allocate(void *commands, const Request &request) noexcept;
+  static std::uint32_t freeWords(void *commands) noexcept;
 
 private:
   static constexpr std::size_t kBottom = 0x10, kTop = 0x18, kRefill = 0x20, kRefillArgument = 0x28,
                                kKeptFree = 0x30;
-
-  static std::uint32_t freeWords(void *commands) noexcept;
 };
 
 } // namespace astrobot

@@ -12,6 +12,7 @@ namespace astrobot {
 class ShaderRecord {
 public:
   static constexpr std::uint32_t kNoArgument = 0x7fff;
+  static constexpr std::uint32_t kRegisters = 32; // arguments in registers
 
   ShaderRecord(void *commands, std::size_t index) noexcept
       : m_record(&guest::field<std::byte>(commands, kFirst + index * kSize)) {
@@ -26,9 +27,8 @@ public:
   [[nodiscard]] void *layout() const noexcept {
     return at<void *>(0x8);
   }
-  // Where the argument with this number goes: the first 32 words are registers, the others memory.
+  // Where the argument with this number goes: the first words are registers, the others memory.
   [[nodiscard]] std::byte *argument(std::uint32_t number) const noexcept {
-    constexpr std::uint32_t kRegisters = 32;
     return number < kRegisters ? at<std::byte *>(0x10) + std::size_t{number} * 4
                                : at<std::byte *>(0x18) + (std::size_t{number} - kRegisters) * 4;
   }

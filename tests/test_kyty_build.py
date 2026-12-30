@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent.parent / "tools"
@@ -58,10 +59,6 @@ class SdkCheckout(unittest.TestCase):
             self.assertEqual(git(clone, "submodule", "status").split()[0], pinned)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class Sanitize(unittest.TestCase):
     def test_thread_sanitizer_builds_a_worktree_into_its_own_directory(self):
         calls = []
@@ -83,3 +80,34 @@ class Sanitize(unittest.TestCase):
         self.assertIn("-DCMAKE_CXX_FLAGS=-fsanitize=thread -shared-libsan", options)
         self.assertTrue(any(option.startswith("-DCMAKE_SHARED_LINKER_FLAGS=-fsanitize=thread -shared-libsan "
                                               "-Wl,-rpath,") for option in options))
+
+
+class Optimized(unittest.TestCase):
+    def test_leaves_the_installed_build_alone(self):
+        calls = []
+        original = kyty_build.build
+        kyty_build.build = lambda source, directory, options, jobs, targets: calls.append((directory, options))
+        try:
+            SCRATCH.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=SCRATCH) as temp, \
+                    mock.patch.object(kyty_build, "SOURCE", Path(temp)), \
+                    mock.patch.object(kyty_build, "BUILD", Path(temp) / "installed"), \
+                    mock.patch.object(kyty_build, "PROFILE", Path(temp) / "gpu.profdata"), \
+                    mock.patch.object(kyty_build, "REPO", Path(temp)), \
+                    mock.patch.object(kyty_build, "check_tools"):
+                (Path(temp) / "CMakeLists.txt").write_text("")
+                (Path(temp) / "gpu.profdata").write_bytes(b"profile")
+                side = Path(temp) / "side"
+                kyty_build.main(["--optimized", "--build-dir", str(side)])
+                self.assertFalse((Path(temp) / "installed").exists())
+                self.assertEqual(calls[0][0], side.resolve())
+                self.assertIn("-DKYTY_EMULATOR_IPO=ON", calls[0][1])
+                self.assertEqual(len(list(side.glob("pgo-*.profdata"))), 1)
+                with self.assertRaises(SystemExit):
+                    kyty_build.main(["--optimized"])
+        finally:
+            kyty_build.build = original
+
+
+if __name__ == "__main__":
+    unittest.main()
