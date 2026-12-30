@@ -17,28 +17,53 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 
 - `astrobot_probe/port_settings.py` owns the settings: pages, titles, values, defaults, what a value does at start, and the
   player's file `~/.config/astrobot-linux/settings.json`. `play` starts with it, with or without the menu; a command-line switch
-  wins for its run. Fullscreen and frame generation take the launcher's choice the first time.
-- `astrobot_probe/options_menu.py` writes a run's copy of the menu's level and text files with the port's pages in front, made
-  from the game's Accessibility page. The install is only read.
+  wins for its run.
+- `astrobot_probe/options_menu.py` writes a run's copy of the menu's level and text files with the port's pages, made from the
+  game's Accessibility page, in front, and the port's rows on the game's Camera page. The install is only read.
 - `native/src/options_menu.*` ties the rows to the values when a page opens; `port_options.*` holds them while the game runs,
   lets them act and saves them on each change.
+- `native/src/output_volumes.*` and `sound_categories.*` own the volumes (below).
 
 | Page | Rows |
 |---|---|
 | Graphics | Small Shadows, Model Detail (both at once); Shadow Quality, Grass Shadows (next start) |
 | Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (next start) |
-| the game's | Camera Controls (the Controls page), Accessibility, HDR Settings (only with HDR on) |
+| Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
+| Controls | the game's two camera rows; Vibration (Off, 25 to 100 %, at once), Motion Controls (next start) |
+| the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
 
-Proven by `options_menu_test` (the game's own row code steps the port's rows: shown, drawn, saved, reopened) and
-`tests.test_options_menu` (links, rows, tab icons, texts in every language, values into the next start).
+### Sound
+
+- Volume and Vibration scale the gain per channel the game hands to `sceAudioOut2PortSetAttributes` with every grain, in the
+  native library, 0.005 a grain (a second from silent to full). Vibration is a port of its own (type 6), and the runtime turns
+  it into rumble for controllers without a DualSense's sound card, so the row covers every controller.
+- Music and Effects are parts of the gains of the game's own sound categories (decomp `docs/notes/sound.md`). The levels its
+  scripts set for a television or headphones stay and are multiplied.
+- The game has no category for speech, so speech has no volume of its own. Cutscene music is in the cutscenes' category and
+  follows Effects.
+- Not offered: the controller speaker's switch and volume (`ASTROHYBRID_DS_SPEAKER`), which do nothing on Linux.
+
+### Launcher
+
+Fullscreen, frame generation and motion controls have a switch in the launcher, too. The last change wins: the port's file also
+keeps what the launcher said at the last start, and a switch that has changed there since replaces the port's value; else the
+port's value stays. A file from before this takes the launcher's word once.
+
+### Tabs
+
+The game's tab bars have the camera, hand and sun painted in and round ends that fit two or three pages only, and neither the
+game nor `port-assets` has icons for graphics, display or sound. The menu takes the bar of the game's collection screen instead:
+five marks, one lit, for the five pages. Icons would need new textures in the game's format.
+
+Proven by `options_menu_test` (the game's own row code steps the port's rows in both kinds of lists: shown, drawn, saved,
+reopened), `output_volumes_test` (the installed runtime plays a tone into a file: 50 % is half of every sample, 0 is silent, no
+step beyond the tone's own; rumble apart from it), `sound_categories_test` (the game's own sound engine started and its category
+gains read) and `tests.test_options_menu` (links, rows, tab marks, texts in every language, values into the next start, the
+launcher's changes).
 
 Left:
 - One run that shows the menu; then the pages come without the switch.
-- Audio: the menu has no sound entry to extend, and the port has no volume of its own. To read first: what
-  the game passes to `sceAudioOut2PortSetAttributes`, where a master volume could sit.
-- Display has no icon of its own; both port pages carry the screen icon.
 - The port's texts are English in every language.
-- No entry was found that does nothing on a PC: the HDR page already stays away without HDR.
 - Flowers, small-object size and grass density, once their pieces are native.
 
 ## Design

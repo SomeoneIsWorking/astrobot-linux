@@ -14,7 +14,8 @@ struct Replacement {
   std::uint64_t hash; // FNV-1a of the original body
   void (*native)();
   // For a native function that calls the original: where its address goes, and the size of the
-  // first instructions, which move to a place of their own.
+  // first instructions, which move to a place of their own; 0 for an import stub, whose original is
+  // the imported function.
   void (**original)() = nullptr;
   std::size_t moved = 0;
 };

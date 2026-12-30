@@ -20,7 +20,7 @@ public:
   [[nodiscard]] const Values &values() const noexcept {
     return m_values;
   }
-  // Gives a known option another value, saves the file and lets the game draw by it.
+  // Gives a known option another value, saves the file and lets the game follow it.
   void set(const std::string &name, std::string_view value);
   // What of the values takes effect at once.
   void apply() const noexcept;
@@ -28,6 +28,8 @@ public:
 private:
   // Empty for an option the file does not have.
   [[nodiscard]] std::string_view chosen(std::string_view name) const noexcept;
+  // Of a strength in percent, 1 for all of it.
+  [[nodiscard]] float part(std::string_view name) const noexcept;
 
   std::filesystem::path m_file;
   Values m_values;

@@ -67,6 +67,13 @@ GuestEntry::State GuestEntry::state() const noexcept {
 
 void GuestEntry::keepOriginal() const {
   const auto code = body();
+  if (m_replacement.moved == 0) { // jmp [rip+offset]
+    std::int32_t offset = 0;
+    std::memcpy(&offset, code.data() + 2, sizeof(offset));
+    std::memcpy(static_cast<void *>(m_replacement.original), code.data() + 6 + offset,
+                sizeof(*m_replacement.original));
+    return;
+  }
   const auto size = m_replacement.moved + sizeof(Jump);
   auto *const memory = static_cast<std::byte *>(
       mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));

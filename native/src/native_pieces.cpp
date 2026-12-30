@@ -8,7 +8,9 @@
 #include "list_recorder.h"
 #include "lucent/log.h"
 #include "options_menu.h"
+#include "output_volumes.h"
 #include "register_writer.h"
+#include "sound_categories.h"
 #include "state_flush.h"
 
 #include <cstdlib>
@@ -139,8 +141,11 @@ void put(const Replacement &piece) {
       auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
       options.apply();
       OptionsMenu::show(options);
-      for (const auto &piece : OptionsMenu::replacements()) {
-        put(piece);
+      for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
+                                SoundCategories::replacements()}) {
+        for (const auto &piece : pieces) {
+          put(piece);
+        }
       }
     }
   } catch (const std::exception &error) {

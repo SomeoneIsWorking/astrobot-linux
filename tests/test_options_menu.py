@@ -66,8 +66,16 @@ class MenuTest(FolderCase):
         game = options_menu.Level(self.run_folder / options_menu.LEVEL)
         for item in game.objects:
             self.assertIn(item.findtext("Uuid"), self.objects)
-        shown = [page.findtext("Name") for page in self.lists()[len(PAGES):]]
+        shown = [page.findtext("Name") for page in self.lists()][-3:]
         self.assertEqual(shown, ["|ui_selectable_list1", "|ui_selectable_list2_toggle", "|ui_selectable_list3"])
+
+    def test_the_camera_rows_stay_above_the_ports(self) -> None:
+        page = next(page for page in self.lists() if page.findtext("Name") == options_menu.CAMERA_PAGE)
+        rows = {row.findtext("Attributes/Id"): float(row.findtext("Attributes/Position").split()[1])
+                for row in self.rows(page)}
+        self.assertEqual(list(rows), ["camera_horizontal_control", "camera_vertical_control", "vibration",
+                                      "motion_controls"])
+        self.assertEqual(list(rows.values()), sorted(rows.values(), reverse=True))
 
     def test_nothing_points_at_a_missing_object(self) -> None:
         names = [item.findtext("Name") for item in self.objects.values()]
@@ -76,7 +84,7 @@ class MenuTest(FolderCase):
         shipped = options_menu.Level(self.run_folder / options_menu.LEVEL)
         self.assertLessEqual(missing(self.level.find("LevelObjects")), missing(shipped.objects))
 
-    def test_the_tab_bars_have_an_icon_for_every_page(self) -> None:
+    def test_the_tab_bars_have_a_mark_for_every_page(self) -> None:
         pages = len(self.lists())
         for name, count in (("|ui_tab", pages - 1), ("|ui_tab_hdr", pages)):
             tab = next(item for item in self.objects.values() if item.findtext("Name") == name)
@@ -86,7 +94,7 @@ class MenuTest(FolderCase):
         defined = {item.findtext("Name"): item.findtext("LamsTextName") for item in self.definitions.iter("Definition")}
         loaded = {item.text for item in self.level.iter("TextDefinition")}
         added = {item.findtext("Attributes/DefinitionName") for item in self.objects.values()
-                 if item.findtext("Name").startswith("|port_options_") and item.findtext("Lox") == "ui_localized_text"}
+                 if (item.findtext("Attributes/DefinitionName") or "").startswith(("port_options_", "options_acc_common_"))}
         self.assertGreater(len(added), len(SETTINGS))
         self.assertLessEqual(added, loaded)
         for language in self.texts.find("armadillo/langs"):
@@ -98,8 +106,8 @@ class SettingsTest(FolderCase):
     def setUp(self) -> None:
         super().setUp()
         self.file = self.folder / "config" / "settings.json"
-        launcher = {"Fullscreen": True, "FrameGeneration": False}
-        patch = mock.patch.object(port_settings, "launcher_settings", return_value=launcher)
+        self.launcher = {"Fullscreen": True, "FrameGeneration": False, "PadMotion": True}
+        patch = mock.patch.object(port_settings, "launcher_settings", return_value=self.launcher)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -110,7 +118,19 @@ class SettingsTest(FolderCase):
     def test_the_first_start_plays_as_before_the_menu(self) -> None:
         self.assertEqual(self.play_options(), game_options.PRESETS["performance"])
         values = json.loads(self.file.read_text())
-        self.assertEqual((values["fullscreen"], values["frame_generation"]), ("on", "off"))
+        self.assertEqual((values["fullscreen"], values["frame_generation"], values["motion_controls"]),
+                         ("on", "off", "on"))
+
+    def test_the_last_change_wins_between_the_menu_and_the_launcher(self) -> None:
+        values = port_settings.load(self.file)
+        self.file.write_text(json.dumps(values | {"fullscreen": "off", "frame_generation": "on"}))
+        self.assertEqual(port_settings.load(self.file)["fullscreen"], "off")
+        self.launcher |= {"FrameGeneration": True, "PadMotion": False}
+        values = port_settings.load(self.file)
+        self.assertEqual((values["fullscreen"], values["frame_generation"], values["motion_controls"]),
+                         ("off", "on", "off"))
+        self.file.write_text(json.dumps(values | {"frame_generation": "off"}))
+        self.assertEqual(port_settings.load(self.file)["frame_generation"], "off")
 
     def test_values_from_the_menu_shape_the_next_start(self) -> None:
         port_settings.load(self.file)

@@ -55,13 +55,28 @@ void *live(const GuestHandle *handle) noexcept {
   return handle != nullptr && handle->dead == 0 ? handle->object : nullptr;
 }
 
+// The game has two kinds of lists, whose rows differ in how they show the values.
+struct ListKind {
+  std::size_t in_page;
+  std::uint64_t find_row;
+  std::uint64_t select;
+};
+constexpr ListKind kLists[]{
+    {.in_page = 0x110,
+     .find_row = symbols::ui_toggle_list_find_row,
+     .select = symbols::ui_toggle_row_select},
+    {.in_page = 0x118,
+     .find_row = symbols::ui_plain_list_find_row,
+     .select = symbols::ui_plain_row_select},
+};
+
 // A row of a page's list, kept while this lives.
 class Row {
 public:
-  Row(void *list, const std::string &name) noexcept {
+  Row(const ListKind &kind, void *list, const std::string &name) noexcept {
     const GuestString id(name);
-    guest::pointer<void(GuestHandle **, void *, const GuestString *)>(
-        symbols::ui_toggle_list_find_row)(&m_handle, list, &id);
+    guest::pointer<void(GuestHandle **, void *, const GuestString *)>(kind.find_row)(&m_handle,
+                                                                                     list, &id);
   }
   ~Row() {
     if (m_handle == nullptr) {
@@ -168,17 +183,21 @@ std::span<const Replacement> OptionsMenu::replacements() noexcept {
 
 void OptionsMenu::bind(void *page) noexcept {
   reinterpret_cast<decltype(&bind)>(s_bind)(page);
-  constexpr std::size_t kToggleList = 0x110;
-  void *const list = live(guest::field<GuestHandle *>(page, kToggleList));
-  if (s_options == nullptr || list == nullptr) {
+  if (s_options == nullptr) {
     return;
   }
-  for (const auto &[name, value] : s_options->values()) {
-    const Row row(list, name);
-    if (void *const object = row.object()) {
-      const GuestString id(value);
-      guest::pointer<void(void *, const GuestString *)>(symbols::ui_toggle_row_select)(object, &id);
-      install(object, ValueChanged(*s_options, name));
+  for (const auto &kind : kLists) {
+    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
+    if (list == nullptr) {
+      continue;
+    }
+    for (const auto &[name, value] : s_options->values()) {
+      const Row row(kind, list, name);
+      if (void *const object = row.object()) {
+        const GuestString id(value);
+        guest::pointer<void(void *, const GuestString *)>(kind.select)(object, &id);
+        install(object, ValueChanged(*s_options, name));
+      }
     }
   }
 }

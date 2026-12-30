@@ -102,14 +102,15 @@ private:
 // A page whose list is filled, as after its first opening.
 class Page {
 public:
-  explicit Page(std::initializer_list<Row *> rows) {
+  enum class List : std::uint16_t { Toggle = 0x110, Plain = 0x118 };
+  explicit Page(std::initializer_list<Row *> rows, List list = List::Toggle) {
     for (auto *const row : rows) {
       m_rows.push_back(row->handle());
     }
     range(m_list, 0x700, m_rows);
     field<std::uint8_t>(m_list.data(), 0x718) = 1;
     m_handle.object = m_list.data();
-    field<Handle *>(m_slot.data(), 0x110) = &m_handle;
+    field<Handle *>(m_slot.data(), static_cast<std::size_t>(list)) = &m_handle;
   }
   // As the game does each time the menu opens.
   void open() {
@@ -131,7 +132,7 @@ std::string saved(const std::filesystem::path &file) {
 int menu(const std::filesystem::path &file) {
   int failed = 0;
   std::ofstream(file)
-      << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3"})";
+      << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3", "vibration": "50"})";
   PortOptions options(file);
   options.apply();
   OptionsMenu::show(options);
@@ -171,6 +172,15 @@ int menu(const std::filesystem::path &file) {
                   "the menu works when it is opened again");
   failed += check(shadows.handle()->count == 1 && scale.handle()->count == 1,
                   "the rows can go with the level");
+
+  Row vibration("vibration", {"off", "25", "50", "75", "100"});
+  Row camera("camera_row", {"a", "b"});
+  Page controls({&camera, &vibration}, Page::List::Plain);
+  controls.open();
+  failed += check(vibration.shown() == "50", "a row in the game's other kind of list, too");
+  vibration.step(symbols::ui_plain_row_next);
+  failed += check(vibration.shown() == "75" && PortOptions(file).values().at("vibration") == "75",
+                  "is stepped and saved");
   return failed;
 }
 

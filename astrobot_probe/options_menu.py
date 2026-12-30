@@ -1,8 +1,8 @@
 """The port's pages in the game's own options menu.
 
 The menu is level data (decomp docs/notes/options-menu.md). `build` writes copies of the installed game's menu level and text
-files with the pages of `port_settings` added, made from the game's own Accessibility page; a run root overlays them. A row's
-id is the setting's name and a selection's id its value: the native pieces find the rows by them.
+files with the pages of `port_settings` added, made from the game's own Accessibility page, and more rows on its Camera page;
+a run root overlays them. A row's id is the setting's name and a selection's id its value: the native pieces find the rows by them.
 """
 
 from __future__ import annotations
@@ -25,7 +25,9 @@ SCROLLER = "|ui_page_scroller"
 PAGE = "|ui_selectable_list2_toggle"
 ROW = f"{PAGE}|ui_selectable_list_item_visual_support"
 TABS = ("|ui_tab", "|ui_tab_hdr")  # without and with the HDR page
-SCREEN_ICON = "nx_ui_guide_tub_item~~option_3"
+CAMERA_PAGE = "|ui_selectable_list1"
+CAMERA_ROWS = tuple(f"{CAMERA_PAGE}|ui_selectable_list_item_camera_{way}_control_1" for way in ("horizontal", "vertical"))
+CAMERA_HEADER = f"{CAMERA_PAGE}|ui_text_box_single_line_header_1|ui_localized_text_1"
 GRAY, BLUE = "pasted__ui_selectable_list_bg", "pasted__ui_selectable_list_bg1"
 OFF_TEXT, ON_TEXT = (f"pasted__ui_selectable_list_localized_text_{kind}_2" for kind in ("normal", "inverted"))
 
@@ -33,9 +35,13 @@ ROW_HEIGHTS = (5.05, 1.75, -1.79, -5.09)
 PARKED = 120  # the scroller places a page when it turns to it
 # A toggle row's highlight, WIDTH wide for two values, starts at LEFT; its art's middle is CENTRE from its origin.
 WIDTH, LEFT, CENTRE = 5.33, -0.185, 2.48
-TAB = 2.38  # one icon's share of the tab bar
-TAB_BASES = {2: "nx_ui_guide_tub_base~~option_2", 3: "nx_ui_guide_tub_base"}
-BUTTON_GAP = 0.99
+
+# The tab bars. The game's have an icon painted in for each of its pages; the bar of its collection screen has five marks
+# instead, one a step apart. A sixth, for the HDR page, is on a bar of its own.
+BAR, SHORT_BAR = "nx_ui_guide_tub_base~~collectible", "nx_ui_guide_tub_base~~counter"
+MARK = "nx_ui_guide_tub_item~~collectible_1"
+MARKS, BAR_HALF, SHORT_BAR_HALF, BAR_GAP, BUTTON_GAP = 5, 3.2, 2.4, 0.1, 0.9
+BAR_ANIMATIONS, MARK_ANIMATIONS = ("idle", "in_vertical", "out"), ("idle", "in", "out")
 
 NAMESPACE = uuid.UUID("5d0b7f0e-6d0c-4c43-9b51-3c1a3a0f8a55")
 RESTART = "Applied at the next start."
@@ -47,7 +53,7 @@ def text_name(*parts: str) -> str:
 
 def choice_text(value: str, label: str) -> str:
     """The game's own On and Off come in every language."""
-    return f"options_acc_common_{value}" if value in ("on", "off") else text_name("value", label.lower())
+    return f"options_acc_common_{value}" if value in ("on", "off") else text_name("value", re.sub(r"\W", "", label.lower()))
 
 
 def texts() -> dict[str, tuple[str, str]]:
@@ -125,6 +131,12 @@ def move(item: ElementTree.Element, x: float) -> None:
     position.text = " ".join([f"{x:.4g}", *position.text.split()[1:]])
 
 
+def set_height(item: ElementTree.Element, y: float) -> None:
+    position = attribute(item, "Position")
+    x, _, z = position.text.split()
+    position.text = f"{x} {y:g} {z}"
+
+
 def set_model(item: ElementTree.Element, model: str) -> None:
     """`Odx`, with the variation that is part of its name."""
     attribute(item, "Odx").text = model
@@ -139,22 +151,31 @@ def by_ending(items: list[ElementTree.Element]) -> dict[str, ElementTree.Element
     return {item.findtext("Name").rsplit("|", 1)[1]: item for item in items}
 
 
+def set_values(row: ElementTree.Element, values: list[tuple[str, str, str]]) -> None:
+    """The row's selections: the value, and the kind and identity of the object that shows it."""
+    selections = attribute(row, "Selections")
+    template, last_tail, between = selections[0], selections[-1].tail, selections[0].tail
+    selections[:] = []
+    for index, (value, link, shown) in enumerate(values):
+        selection = copy.deepcopy(template)
+        selection.find("Order").text, selection.find("Id").text = str(index), value
+        selection.find(link).text, selection.tail = shown, between
+        selections.append(selection)
+    selections[-1].tail = last_tail
+
+
 def add_row(level: Level, page: Page, setting: Setting, height: float) -> str:
     page_name = f"|port_options_{page.name}"
     row, *rest = level.clone([level.named(ROW), *level.below(ROW)], ROW, f"{page_name}|port_option_{setting.name}")
     parts = by_ending(rest)
     row.find("Parent").text = identity(level.named(page_name))
-    position = attribute(row, "Position")
-    position.text = f"{position.text.split()[0]} {height:g} 0"
+    set_height(row, height)
     attribute(row, "Id").text = setting.name
     attribute(parts["ui_localized_text_title1_2"], "DefinitionName").text = text_name(setting.name)
     attribute(parts["ui_localized_text_description1_2"], "DefinitionName").text = text_name(setting.name, "help")
 
-    selections = attribute(row, "Selections")
-    template, last_tail, between = selections[0], selections[-1].tail, selections[0].tail
-    selections[:] = []
     scale = 2 / len(setting.choices)
-    labels = []
+    labels, values = [], []
     for index, (value, label) in enumerate(setting.choices):
         middle = LEFT + (index + 0.5) * WIDTH * scale
         art = GRAY if value == "off" else BLUE
@@ -168,11 +189,8 @@ def add_row(level: Level, page: Page, setting: Setting, height: float) -> str:
         width = attribute(text, "WidthMax")
         width.text = f"{float(width.text) * scale:.0f}"
         labels.append(identity(text))
-        selection = copy.deepcopy(template)
-        selection.find("Order").text, selection.find("Id").text = str(index), value
-        selection.find("Bg").text, selection.tail = identity(highlight), between
-        selections.append(selection)
-    selections[-1].tail = last_tail
+        values.append((value, "Bg", identity(highlight)))
+    set_values(row, values)
     attribute(row, "SectionTexts").text = ",".join(labels)
     for name in (GRAY, BLUE, OFF_TEXT, ON_TEXT):
         level.objects.remove(parts[name])
@@ -191,6 +209,39 @@ def add_page(level: Level, page: Page, index: int) -> str:
     return identity(items[0])
 
 
+def add_camera_row(level: Level, setting: Setting, height: float) -> str:
+    """A row of the Camera page has one place for the value, through which the values slide."""
+    source = CAMERA_ROWS[0]
+    row, *rest = level.clone([level.named(source), *level.below(source)], source, f"{CAMERA_PAGE}|port_option_{setting.name}")
+    parts = by_ending(rest)
+    set_height(row, height)
+    attribute(row, "Id").text = setting.name
+    attribute(parts["ui_localized_text_title_1"], "DefinitionName").text = text_name(setting.name)
+    attribute(parts["ui_localized_text_description_1"], "DefinitionName").text = text_name(setting.name, "help")
+    shown = "ui_selectable_list_localized_text_normal_1"
+    values = []
+    for index, (value, label) in enumerate(setting.choices):
+        text, = level.clone([parts[shown]], shown, f"value_{index}")
+        attribute(text, "DefinitionName").text = choice_text(value, label)
+        values.append((value, "Text", identity(text)))
+    set_values(row, values)
+    for name in (shown, "ui_selectable_list_localized_text_inverted_1"):
+        level.objects.remove(parts[name])
+    return identity(row)
+
+
+def extend_camera_page(level: Level, page: Page) -> None:
+    attribute(level.named(CAMERA_HEADER), "DefinitionName").text = text_name(page.name)
+    game, port = ROW_HEIGHTS[:len(CAMERA_ROWS)], ROW_HEIGHTS[len(CAMERA_ROWS):]
+    if len(page.settings) > len(port):
+        raise ValueError(f"page {page.name}: only {len(port)} rows fit below the game's")
+    for name, height in zip(CAMERA_ROWS, game, strict=True):
+        set_height(level.named(name), height)
+    rows = [add_camera_row(level, *row) for row in zip(page.settings, port, strict=False)]
+    items = attribute(level.named(CAMERA_PAGE), "Items")
+    items.text = ",".join([items.text, *rows])
+
+
 def add_slots(level: Level, lists: list[str]) -> None:
     """The port's pages come first, as in a PC game."""
     slots = attribute(level.named(SCROLLER), "Slots")
@@ -201,57 +252,75 @@ def add_slots(level: Level, lists: list[str]) -> None:
         slots.insert(index, slot)
 
 
-def widen_tabs(level: Level, name: str) -> None:
-    """One more icon for each page of the port, on a bar put together from the game's bars for two and three."""
-    tab, base = level.named(name), level.named(f"{name}|ui_bg")
+def mark_tabs(level: Level, name: str, pages: int) -> None:
+    """A mark for each page in place of the icons."""
+    tab, bar = level.named(name), level.named(f"{name}|ui_bg")
     slots = attribute(tab, "Slots")
-    old = [level.named(f"{name}|ui_bg|ui_select_tab_{index + 1}") for index in range(len(slots))]
-    new = [level.clone([old[0]], "ui_select_tab_1", f"port_tab_{page.name}")[0] for page in PAGES]
-    for icon in new:
-        set_model(icon, SCREEN_ICON)
-    icons = new + old
-    sizes = [2] * (len(icons) // 2)
-    sizes[-1] += len(icons) % 2
-    bases = [base, *(level.clone([base], f"{name}|ui_bg", f"{name}|port_bar_{index}")[0]
-                     for index in range(1, len(sizes)))]
-    start = 0
-    for piece, size in zip(bases, sizes, strict=True):
-        set_model(piece, TAB_BASES[size])
-        move(piece, TAB * (start + (size - len(icons)) / 2))
-        for index, icon in enumerate(icons[start:start + size]):
-            icon.find("Parent").text = identity(piece)
-            icon.find("Name").text = f"{piece.findtext('Name')}|{icon.findtext('Name').rsplit('|', 1)[1]}"
-            move(icon, TAB * (index + (1 - size) / 2))
-        start += size
-    edge = TAB * len(icons) / 2 + BUTTON_GAP
-    move(level.named(f"{name}|ui_bg_left"), -edge)
-    move(level.named(f"{name}|ui_bg_right"), edge)
-    backgrounds = attribute(tab, "Backgrounds")
-    backgrounds.text = ",".join([*map(identity, bases[1:]), backgrounds.text])
-    for index, icon in enumerate(new):
-        slot = copy.deepcopy(slots[0])
-        slot.find("SelectUiObject").text = identity(icon)
-        slots.insert(index, slot)
+    marks = [level.named(f"{name}|ui_bg|ui_select_tab_{index + 1}") for index in range(len(slots))]
+    marks += [level.clone([marks[0]], "ui_select_tab_1", f"port_tab_{index}")[0] for index in range(len(marks), pages)]
+    set_model(bar, BAR)
+    for mark in marks:
+        set_model(mark, MARK)
+    for index, item in enumerate(marks[:MARKS]):
+        move(item, index - (MARKS - 1) / 2)
+    left = right = BAR_HALF
+    if pages == MARKS + 1:
+        middle = SHORT_BAR_HALF + BAR_GAP / 2
+        left = right = middle + BAR_HALF
+        move(bar, -middle)
+        short, = level.clone([bar], f"{name}|ui_bg", f"{name}|port_bar")
+        set_model(short, SHORT_BAR)
+        move(short, BAR_HALF + BAR_GAP / 2)
+        right = BAR_HALF + BAR_GAP / 2 + SHORT_BAR_HALF
+        marks[-1].find("Parent").text = identity(short)
+        marks[-1].find("Name").text = f"{name}|port_bar|port_tab_{MARKS}"
+        move(marks[-1], 0)
+        level.objects.remove(marks[-1])
+        level.objects.append(marks[-1])  # after its parent, as everywhere in the level
+        backgrounds = attribute(tab, "Backgrounds")
+        backgrounds.text = f"{identity(short)},{backgrounds.text}"
+    elif pages != MARKS:
+        raise ValueError(f"no tab bar for {pages} pages")
+    move(level.named(f"{name}|ui_bg_left"), -left - BUTTON_GAP)
+    move(level.named(f"{name}|ui_bg_right"), right + BUTTON_GAP)
+    template = copy.deepcopy(slots[0])
+    slots[:] = []
+    for item in marks:
+        slot = copy.deepcopy(template)
+        slot.find("SelectUiObject").text = identity(item)
+        slots.append(slot)
 
 
-def add_resources(level: Level) -> None:
-    """A level loads the texts it names in a sorted list."""
-    resources = level.root.find("Resources")
-    known = [item for item in resources if item.tag == "TextDefinition"]
-    first = list(resources).index(known[0])
+def add_sorted(parent: ElementTree.Element, tag: str, names: list[str]) -> None:
+    """Into the sorted run of `tag` in a level's list of what it loads."""
+    known = parent.findall(tag)
+    first = list(parent).index(known[0])
     added = []
-    for name in texts():
+    for name in names:
         item = copy.deepcopy(known[0])
         item.text = name
         added.append(item)
-    resources[first:first + len(known)] = sorted([*known, *added], key=lambda item: item.text)
+    parent[first:first + len(known)] = sorted([*known, *added], key=lambda item: item.text)
+
+
+def add_resources(level: Level) -> None:
+    resources, references = level.root.find("Resources"), level.root.find("References")
+    add_sorted(resources, "TextDefinition", list(texts()))
+    add_sorted(resources, "Odx", [f"prein/ui/odx/{model}" for model in (BAR, SHORT_BAR, MARK)])
+    add_sorted(references, "OdxAnim", [f"{model}:{name}" for model, names in (
+        (BAR, BAR_ANIMATIONS), (SHORT_BAR, BAR_ANIMATIONS), (MARK, MARK_ANIMATIONS)) for name in names])
 
 
 def write_level(source: Path, target: Path) -> None:
     level = Level(source)
-    add_slots(level, [add_page(level, page, index) for index, page in enumerate(PAGES)])
-    for name in TABS:
-        widen_tabs(level, name)
+    own = [page for page in PAGES if not page.on_camera_page]
+    add_slots(level, [add_page(level, page, index) for index, page in enumerate(own)])
+    for page in PAGES:
+        if page.on_camera_page:
+            extend_camera_page(level, page)
+    pages = len(attribute(level.named(SCROLLER), "Slots"))
+    for name, count in zip(TABS, (pages - 1, pages), strict=True):
+        mark_tabs(level, name, count)
     add_resources(level)
     level.write(target)
 

@@ -17,6 +17,7 @@ from .config import launcher_settings
 from .game_options import GameOptions
 
 ON_OFF = (("off", "Off"), ("on", "On"))
+LEVELS = (("off", "Off"), ("25", "25%"), ("50", "50%"), ("75", "75%"), ("100", "100%"))
 
 
 @dataclass(frozen=True)
@@ -33,7 +34,8 @@ class Setting:
 class Page:
     name: str
     header: str
-    settings: tuple[Setting, ...]  # at most four fit
+    settings: tuple[Setting, ...]  # at most four rows fit
+    on_camera_page: bool = False  # below the rows of the game's Camera Controls
 
 
 PAGES = (
@@ -52,8 +54,19 @@ PAGES = (
                 next_start=True),
         Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on",
                 next_start=True))),
+    Page("audio", "AUDIO", (
+        Setting("volume", "Volume", "Loudness of all sound.", LEVELS, "100"),
+        Setting("music_volume", "Music", "Loudness of the music.", LEVELS, "100"),
+        Setting("effects_volume", "Effects", "Loudness of effects, voices and cutscenes.", LEVELS, "100"))),
+    Page("controls", "CONTROLS", (
+        Setting("vibration", "Vibration", "Strength of the controller's vibration.", LEVELS, "100"),
+        Setting("motion_controls", "Motion Controls", "Uses the controller's motion sensors.", ON_OFF, "off",
+                next_start=True)), on_camera_page=True),
 )
 SETTINGS = {setting.name: setting for page in PAGES for setting in page.settings}
+# What the launcher has a switch for, too: its name there, and what it is without the launcher's word.
+LAUNCHER = {"fullscreen": ("Fullscreen", False), "frame_generation": ("FrameGeneration", True),
+            "motion_controls": ("PadMotion", False)}
 
 
 def player_file() -> Path:
@@ -61,27 +74,30 @@ def player_file() -> Path:
     return (Path(config) if config else Path.home() / ".config") / "astrobot-linux" / "settings.json"
 
 
-def defaults() -> dict[str, str]:
-    """What the port starts with: the launcher's own choices where it has some."""
+def launcher_choices() -> dict[str, str]:
     launcher = launcher_settings()
-    chosen = {name: setting.default for name, setting in SETTINGS.items()}
-    chosen["fullscreen"] = "on" if launcher.get("Fullscreen", False) else "off"
-    chosen["frame_generation"] = "on" if launcher.get("FrameGeneration", True) else "off"
-    return chosen
+    return {name: "on" if launcher.get(key, default) else "off" for name, (key, default) in LAUNCHER.items()}
 
 
 def load(file: Path) -> dict[str, str]:
-    """The values in `file`, with a default for each that is missing or no longer a choice; `file` then holds them all."""
+    """The values in `file`, with a default for each that is missing or no longer a choice; `file` then holds them all.
+
+    The last change wins between the menu and the launcher: `file` also keeps what the launcher said at the last start
+    (`launcher_<name>`), and a switch that has changed there since replaces the value.
+    """
     try:
         saved = json.loads(file.read_text(encoding="utf-8"))
     except FileNotFoundError:
         saved = {}
     except json.JSONDecodeError as error:
         raise SystemExit(f"{file} is not readable ({error}): repair or remove it") from error
-    values = defaults()
-    for name, setting in SETTINGS.items():
-        if saved.get(name) in dict(setting.choices):
-            values[name] = saved[name]
+    values = {name: saved[name] if saved.get(name) in dict(setting.choices) else setting.default
+              for name, setting in SETTINGS.items()}
+    for name, choice in launcher_choices().items():
+        if saved.get(f"launcher_{name}") != choice:
+            values[name] = values[f"launcher_{name}"] = choice
+        else:
+            values[f"launcher_{name}"] = choice
     if values != saved:
         file.parent.mkdir(parents=True, exist_ok=True)
         partial = file.with_suffix(".part")

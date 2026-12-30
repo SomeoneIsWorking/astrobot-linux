@@ -18,7 +18,8 @@ Facts for agents; rules live in the global instructions.
   `uv run --frozen python -m unittest tests.test_executable_mods` (copies the installed executable under `scratch/tests/`).
 - Native pieces (`native/`, plan 0003): `uv run --frozen python tools/native_build.py --test` builds the preloaded library and
   compares it with the installed game's own code, read in place. `serve --env ASTROBOT_NATIVE 0` runs without them.
-- Focused tests of the options menu (plan 0019): `uv run --frozen python -m unittest tests.test_options_menu` and `options_menu_test`.
+- Focused tests of the options menu (plan 0019): `uv run --frozen python -m unittest tests.test_options_menu`, and
+  `options_menu_test`, `output_volumes_test` and `sound_categories_test` in the native build (the sound goes to a file).
   Build beside the player's library with `tools/native_build.py --build build/native-<task>` and start it with `serve --native-file`.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`
   (`docs/probes.md`), never by game runs.

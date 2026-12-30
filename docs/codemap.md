@@ -13,9 +13,10 @@
 - `astrobot_probe/lod_bias.py`: `serve --lod-ratio-bias`, `--lod-level-bias`, the game's own LOD biases switched on in a session copy of the executable.
 - `astrobot_probe/shadows.py`: `serve --shadow-map-size`, `--shadow-cascades`, `--shadow-cull-pixels`, `--no-grass-shadow`, the game's sun shadow settings capped and its grass caster passes left out in a session copy of the executable.
 - `astrobot_probe/game_options.py`: the game-side options `serve` and `play` share: mod switches and presets (`--preset performance`) parsed into one `GameOptions`, applied with the game fixes to the run root's executable.
-- `astrobot_probe/port_settings.py`: the port's own settings, saved outside the install: pages, values, defaults, what they do at start.
+- `astrobot_probe/port_settings.py`: the port's own settings, saved outside the install: pages, values, defaults, what they do at start, and which of the launcher's switches replace them.
 - `astrobot_probe/options_menu.py`: a run's copy of the game's options menu (level and texts) with the port's pages added (plan 0019).
 - `native/src/options_menu.*`, `native/src/port_options.*`: the menu's rows tied to those settings while the game runs, and what changes at once.
+- `native/src/output_volumes.*`: volume and vibration strength on the gains the game hands to the system's sound output; `native/src/sound_categories.*`: music and effects volumes in the game's own sound engine.
 - `astrobot_probe/view_cull.py`: `serve --screen-cull-pixels` and `--draw-distance`, the game's screen ratio cull of small model parts and its view sphere draw distance switched on in the camera views in a session copy of the executable.
 - `astrobot_probe/game_fixes.py`, `game_fixes.s`: corrections of the game's own code, always applied to the run root's executable by `serve` and `play`: the grass field sync (issue 0013).
 - `astrobot_probe/grass_density.py`, `grass_density.s`: `serve --grass-density`, grass parts left out where the game builds each grass pass's display list, canopy materials kept (`CANOPY_MATERIALS`), and parts per pass counted, by code appended after the game's in a session copy of the executable; `GrassCounters` reads the counts for `measure` steps.

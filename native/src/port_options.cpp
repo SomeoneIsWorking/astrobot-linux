@@ -5,7 +5,10 @@
 #include "lucent/log.h"
 #include "lucent/platform.h"
 #include "lucent/text.h"
+#include "output_volumes.h"
+#include "sound_categories.h"
 
+#include <charconv>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -55,6 +58,19 @@ void PortOptions::apply() const noexcept {
   choices.detail =
       chosen("model_detail") == "reduced" ? ModelDetail::Level::Coarser : ModelDetail::Level::Game;
   DisplayListBuild::choose(choices);
+  OutputVolumes::choose({.sound = part("volume"), .vibration = part("vibration")});
+  SoundCategories::choose({.music = part("music_volume"), .effects = part("effects_volume")});
+}
+
+float PortOptions::part(std::string_view name) const noexcept {
+  const auto value = chosen(name);
+  int percent = 100;
+  if (value == "off") {
+    percent = 0;
+  } else {
+    std::from_chars(value.data(), value.data() + value.size(), percent);
+  }
+  return static_cast<float>(percent) / 100;
 }
 
 std::string_view PortOptions::chosen(std::string_view name) const noexcept {

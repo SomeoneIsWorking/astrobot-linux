@@ -105,7 +105,7 @@ def add_play(sub) -> None:
                       "e.g. underwater_aerial_garden")
     play.add_argument("--no-frame-generation", dest="frame_generation", action="store_false", default=None,
                       help="present only the rendered frames; default: the port's setting frame_generation "
-                      f"({port_settings.player_file()}), which starts as the launcher settings' FrameGeneration")
+                      f"({port_settings.player_file()}), which follows a change of the launcher's FrameGeneration")
     # The user, 2026-12-06: "You can default it to performance preset".
     game_options.add_preset_argument(play, default="performance")
     game_options.add_upscale_argument(play)
@@ -152,6 +152,7 @@ def run_play(args) -> int:
     args.upscale = args.upscale or (settings["fsr_upscaling"] == "on" and renderer is not None)
     config = game_config.load(None, None, width=None, height=None, fps_limit=None,
                               fullscreen=settings["fullscreen"] == "on",
+                              pad_motion=settings["motion_controls"] == "on",
                               frame_generation=frame_generation and renderer is not None,
                               upscale=args.upscale, extra_env=probes)
     if renderer is not None and not renderer.is_file():
