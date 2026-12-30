@@ -60,6 +60,8 @@ def add_serve(sub) -> None:
     run.add_argument("--renderer", choices=("installed", *RENDERERS), default="installed",
                      help="ours: build/kyty/kyty_gpu.so from the KytyPS5 fork (tools/kyty_build.py); "
                      "instrumented: its PGO build, writing <session>/kyty-<pid>.profraw every 20 s")
+    run.add_argument("--native-file", type=Path, default=native_pieces.LIBRARY, metavar="SO",
+                     help="another build of the native pieces (native/)")
     run.add_argument("--renderer-file", type=Path, metavar="SO",
                      help="our renderer from this kyty_gpu.so instead of build/kyty (e.g. a worktree's build); "
                      "implies --renderer ours")
@@ -286,7 +288,7 @@ def run_serve_locked(args) -> int:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
     overlays.setdefault(config.variant, config.run_folder / config.variant)
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays)
-    config = native_pieces.preload(config)
+    config = native_pieces.preload(config, args.native_file.resolve())
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))

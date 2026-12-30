@@ -38,11 +38,16 @@ struct Dirty {
                                  depth_control = bit(18), stencil_values = bit(19),
                                  stencil_operations = bit(20), vertices = bit(21),
                                  blending = bit(22), blend_constant = bit(30),
-                                 alpha_to_coverage = bit(31), stage_set_a = 0xfff00000000,
+                                 alpha_to_coverage = bit(31), samplers = 0xfff00000000,
                                  pipeline = bit(44), index_list = bit(45),
-                                 stage_set_b = 0x7e00000000000, stage_counters = bit(51),
-                                 stage_set_c = 0x3f0000000000000, depth_bounds = bit(58),
+                                 resources = 0x7e00000000000, stage_counters = bit(51),
+                                 constant_blocks = 0x3f0000000000000, depth_bounds = bit(58),
                                  constants = bit(59), register_6670 = bit(60);
+};
+
+// Slots of the pipeline's vtable, in bytes.
+struct PipelineSlot {
+  static constexpr std::size_t set = 0x10, changed = 0x20, stage = 0x28, kind = 0x38;
 };
 
 [[nodiscard]] inline std::uint64_t &dirtyBits(void *state) noexcept {

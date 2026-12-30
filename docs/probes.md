@@ -239,7 +239,7 @@ re-arms once presents resume. Checked by stopping the game with SIGSTOP for 15 s
   Relative symlinks in a recreated folder stay relative, so the renderer's aliases
   (`libSceAgc.prx`, `libSceAgcDriver.prx`, `libSceVideoOut.prx` -> `kyty_gpu.so`) follow its overlay.
 - `--renderer ours` overlays `libs/kyty_gpu.so` with `build/kyty/kyty_gpu.so`
-  (`tools/kyty_build.py`, the KytyPS5 fork), `--renderer-file SO` with another build of it (a
+  (`tools/kyty_build.py`, the KytyPS5 fork), `--native-file SO` with another build of the native pieces, `--renderer-file SO` with another build of it (a
   worktree's, `tools/kyty_build.py --source <worktree>`), and sets `KYTY_FRAME_CAPTURE_SOCKET=<session>/frame.sock`
   for `ctl shot`. Its symbols name functions in `ctl profile`.
 - `--renderer instrumented` runs the PGO-instrumented build (`tools/kyty_build.py --instrumented`),

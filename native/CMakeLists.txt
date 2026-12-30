@@ -25,12 +25,8 @@ add_custom_command(
           vtable_sort_key_function import_process_time_counter import_process_time_frequency
           display_list_build_named_call pass_job_list_build_call
           gfx_draw_indexed_indirect gfx_draw_indexed_instanced gfx_instance_streams_flush gfx_primitive_type_set
-          gfx_render_targets_flush gfx_stage_counters_flush gfx_stage_set_a_flush_1 gfx_stage_set_a_flush_2
-          gfx_stage_set_a_flush_3 gfx_stage_set_a_flush_4 gfx_stage_set_a_flush_5 gfx_stage_set_b_flush_1
-          gfx_stage_set_b_flush_2 gfx_stage_set_b_flush_3 gfx_stage_set_b_flush_4 gfx_stage_set_b_flush_5
-          gfx_stage_set_c_flush_1 gfx_stage_set_c_flush_2 gfx_stage_set_c_flush_3 gfx_stage_set_c_flush_4
-          gfx_stage_set_c_flush_5 gfx_state_flush gfx_vertex_buffers_flush gfx_vertex_layout_flush
-          gfx_vertex_streams_flush gfx_viewports_flush import_cx_packet_add_registers import_cx_packet_set_address
+          gfx_render_targets_flush gfx_stage_counters_flush gfx_state_flush
+          gfx_vertex_streams_flush table_sampler_wrap registers_border_color_table gfx_viewports_flush import_cx_packet_add_registers import_cx_packet_set_address
           import_draw_index_indirect import_draw_index_offset import_set_base_indirect_args
           import_set_cx_registers_indirect import_set_index_buffer import_set_index_count import_set_index_size
           import_set_num_instances import_set_sh_registers_indirect import_set_uc_registers_indirect
@@ -54,7 +50,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shared_poses.cpp src/state_flush.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/state_flush.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)

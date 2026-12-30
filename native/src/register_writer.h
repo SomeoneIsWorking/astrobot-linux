@@ -30,7 +30,6 @@ private:
 
   static void put(void *writer, const Bank &bank, const RegisterEntry *entries,
                   std::uint32_t count) noexcept;
-  static std::uint64_t allocate(void *allocator, std::uint32_t words) noexcept;
 };
 
 } // namespace astrobot

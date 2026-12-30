@@ -116,14 +116,14 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
    until the native build does their work.
 4. The draw layer (decomp `docs/notes/draw-layer.md`): what the walk calls for every group, down to the register packets, taken
    as one part since the user asked for whole parts (2026-12-30). `src/draw_calls.*` are the draws and their bindings,
-   `src/state_flush.*` the state that goes out before each, `src/register_writer.*` the packets. The writing of render targets,
-   viewports, vertex descriptors and shader resources is still the game's, called from the flush. `draw_layer_test` runs 100,000
-   random sequences through both: the same calls and the same memory. Not yet run in the game.
+   `src/state_flush.*` the state that goes out before each, `src/shader_stages.*` the samplers, textures, buffers and constant
+   blocks of the shader stages, `src/vertex_fetch.*` the vertex attributes, `src/register_writer.*` the register packets. Still
+   the game's, called from the flush: render targets and viewports, which change per pass, vertex data in separate streams, and
+   the records of dirty bit 51. `draw_layer_test` runs 30,000 random sequences through both: the same calls and the same
+   memory. Not yet run in the game.
 
-Next: the shader resources and vertex descriptors the flush still calls (three sets of five functions, one per pipeline
-kind, and four for the vertices), so
-that a draw is native from the list to the command buffer; then the execution of the lists above the walk. With both, a draw
-can go to the PC renderer as a draw, where today it is written as console commands that the renderer reads back.
+With these a mesh draw is native from the draw request to the command buffer. Next: the execution of the lists above the walk,
+then a draw goes to the PC renderer as a draw, where today it is written as console commands that the renderer reads back.
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The

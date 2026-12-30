@@ -2,6 +2,8 @@
 
 #include "graphics_state.h"
 #include "register_writer.h"
+#include "shader_stages.h"
+#include "vertex_fetch.h"
 
 #include <cstring>
 
@@ -15,37 +17,7 @@ namespace symbols = guest_symbols;
 constexpr std::uint64_t kFlushed = 0x1fffffffffff87ff; // all but the viewports'
 constexpr int kColorTargets = 8;
 
-struct PipelineSlot {
-  static constexpr std::size_t set = 0x10, stage = 0x28, changed = 0x20, kind = 0x38;
-};
 constexpr std::size_t kConstantsFlush = 0x60;
-
-// Resources of the shader stages; the function that writes them depends on the pipeline's kind.
-// Kind 0 has none and never gets here.
-using StageSetFlush = void(void *, std::uint64_t *, void *, void *);
-struct StageSet {
-  std::uint64_t dirty;
-  std::size_t offset;
-  std::uint64_t flush[6];
-};
-constexpr StageSet kStageSetA{
-    .dirty = Dirty::stage_set_a,
-    .offset = 0x71a8,
-    .flush = {0, symbols::gfx_stage_set_a_flush_1, symbols::gfx_stage_set_a_flush_2,
-              symbols::gfx_stage_set_a_flush_3, symbols::gfx_stage_set_a_flush_4,
-              symbols::gfx_stage_set_a_flush_5}};
-constexpr StageSet kStageSetB{
-    .dirty = Dirty::stage_set_b,
-    .offset = State::buffers,
-    .flush = {0, symbols::gfx_stage_set_b_flush_1, symbols::gfx_stage_set_b_flush_2,
-              symbols::gfx_stage_set_b_flush_3, symbols::gfx_stage_set_b_flush_4,
-              symbols::gfx_stage_set_b_flush_5}};
-constexpr StageSet kStageSetC{
-    .dirty = Dirty::stage_set_c,
-    .offset = 0x5670,
-    .flush = {0, symbols::gfx_stage_set_c_flush_1, symbols::gfx_stage_set_c_flush_2,
-              symbols::gfx_stage_set_c_flush_3, symbols::gfx_stage_set_c_flush_4,
-              symbols::gfx_stage_set_c_flush_5}};
 
 // Register bits by the game's own enum.
 std::uint32_t bits(std::uint64_t table, std::uint32_t index) noexcept {
@@ -150,21 +122,17 @@ private:
     if (!dirty(Dirty::vertices)) {
       return;
     }
-    using OwnDescriptors = void(void *, void *, void *, void *);
     auto *const buffer = &at<std::byte>(State::vertex_buffer);
-    auto *const device = at<void *>(State::device);
     switch (at<std::uint32_t>(State::vertex_mode)) {
     case 0:
-      call<OwnDescriptors>(symbols::gfx_vertex_buffers_flush, buffer, m_pipeline, device,
-                           m_commands);
+      VertexFetch::bufferOrder(m_state, m_pipeline);
       break;
     case 1:
-      call<OwnDescriptors>(symbols::gfx_vertex_streams_flush, buffer, m_commands, m_pipeline,
-                           device);
+      call<void(void *, void *, void *, void *)>(symbols::gfx_vertex_streams_flush, buffer,
+                                                 m_commands, m_pipeline, at<void *>(State::device));
       break;
     case 2:
-      call<OwnDescriptors>(symbols::gfx_vertex_layout_flush, buffer, m_commands, m_pipeline,
-                           device);
+      VertexFetch::layoutOrder(m_state, m_pipeline);
       break;
     default:
       break;
@@ -305,8 +273,12 @@ private:
   }
 
   void stages() const noexcept {
-    stageSet(kStageSetA);
-    stageSet(kStageSetB);
+    if (dirty(Dirty::samplers)) {
+      ShaderStages::flushSamplers(m_state, m_pipeline);
+    }
+    if (dirty(Dirty::resources)) {
+      ShaderStages::flushResources(m_state, m_pipeline);
+    }
     at<std::uint8_t>(0x5650) = 0;
     if (dirty(Dirty::stage_counters)) {
       stageCounters(0x5d60, 2, 0);
@@ -315,16 +287,10 @@ private:
     if (dirty(Dirty::constants)) {
       callSlot<kConstantsFlush>(&at<std::byte>(State::constants), m_commands);
     }
-    stageSet(kStageSetC);
-    at<std::uint8_t>(0x5730) = 0;
-  }
-
-  void stageSet(const StageSet &set) const noexcept {
-    if (dirty(set.dirty)) {
-      const auto kind = callSlot<PipelineSlot::kind, std::uint32_t>(m_pipeline);
-      call<StageSetFlush>(set.flush[kind], &at<std::byte>(set.offset), &dirtyBits(m_state),
-                          m_commands, m_pipeline);
+    if (dirty(Dirty::constant_blocks)) {
+      ShaderStages::flushConstantBlocks(m_state, m_pipeline);
     }
+    at<std::uint8_t>(0x5730) = 0;
   }
 
   // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
