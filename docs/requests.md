@@ -1,0 +1,51 @@
+# What the user has asked for
+
+Every instruction and request the user gave in the working session that began on 2026-12-29, reworded, with its state. Read it before starting
+anything: nothing here is put aside without telling the user, and nothing starts that goes against it. A new request is added here first.
+Earlier requests are in `project-goals.md`. The device was mostly not noted; the machine is the Fedora PC.
+
+States: **done**, **open** (with what is left), **standing** (a way of working that never ends), **dropped by the agent** (put aside
+without the user's word, which was wrong).
+
+## The work, in order
+
+| Date | Asked for | State |
+|---|---|---|
+| 12-30 | The game itself is to be much cheaper to run. This PC should hold it as easily as it holds a good PC port of a 3D platformer: Ratchet & Clank: Rift Apart at 1440p and 60 fps was the example | **open**, first. Installed so far: 49 fps instead of 44 at the hourglass gate. Plan 0022 |
+| 12-29, 12-30 | Port the game: replace parts of it with native code instead of studying it as a black box or trimming single costs | **open**. Native and played: display list walks, their arrays, the list build, the draw layer. Plan 0003 |
+| 12-29 | Port options inside the game, in its own options menu, restructured like a PC game's | **open**; it was **dropped by the agent** after a first look on 12-29, without telling the user. Taken up again on 12-30. Plan 0019 |
+| 12-30 | The suspend test is approved, and may be shorter than ten minutes | **open**: two minutes, at the end of the next hidden run |
+| 12-29 | Small animated models far away could change their pose less often | **done** in another form: small models share one pose, installed. Changing it less often is not built. The user does not need the idea recorded if it fails |
+| 12-29 | Heavy operations may be removed or replaced by lighter or fake ones, and need not look the same | **standing**; used for the depth prepass, small shadows, hidden models and coarse dust |
+
+## How to work
+
+| Date | Asked for | State |
+|---|---|---|
+| 12-29, 12-30 (four times) | Prove a change in a small simulation, without running the game | **standing**, and **dropped by the agent** more than once: single costs were counted in game runs on 12-29, the still-frame tests were left aside on 12-30, and a game run that evening stopped at start on a fault the offline shader test shows |
+| 12-29 | A measure of how heavy an operation is that does not depend on the game or the machine, or a middle ground; recorded for every project | **done**: `weigh_lists`, and the shared rule in re-harness. For the renderer `cp_replay.py` replays recorded frames; pictures and chip times were added on 12-30 |
+| 12-30 | As few full runs of the game as possible | **standing**: one run is left, after every part in it has passed offline |
+| 12-30 | A measurement takes 30 seconds at most, never five minutes | **standing** |
+| 12-30 | A run has everything switched on that it is meant to show | **standing**, after a five-minute run without the hidden-model cut |
+| 12-30 | Do the real work of making the game lighter, not work around it | **standing** |
+| 12-30 | Ask for priority on the PC when a run needs it | **done** for the run of 12-30; asked again for the next |
+| 12-30 | Keep a subagent working, and send it on when it stops | **standing**: one on joined draws, one on the options menu |
+| 12-29 | At most two subagents; hidden runs; builds through the queue | **standing** |
+| 12-29 | Keep disk use low: never copy the game, remove build trees and scratch when their work lands | **standing**. The old trees are gone; `wt-clamp`, `wt-rows`, `kyty-next`, `native-next` and `previous` go when the present work lands |
+| 12-29 | Everything rests while the user's son plays; his game, install and save are never touched | **standing** |
+| 12-29 | Walk a level live only where nothing else can show the defect; no scripted walks | **done**: the scripts are deleted |
+| 12-29 | Input made by tests never reaches another program | **standing** |
+| 12-29 | In-product text without chatty "you" and "your" | **standing**; it applies to the options menu |
+| 12-30 | Instructions are followed as given, and all of them are written down with their state | **standing**; this file |
+
+## Settled
+
+| Date | Asked for | State |
+|---|---|---|
+| 12-29 | Land or drop the open change in the renderer fork | **done** |
+| 12-29 | Issue 0015 waits until a native piece needs it | **done**: a culled list without arguments is left out by the native walks. The issue stays open; the user does not know whether the casino level was finished and is not asked again |
+| 12-29 | Build the offline tool that weighs the draw lists | **done**: `weigh_lists` |
+| 12-29 | Bug reports with a recording may be too heavy for this game | **done**: plan 0020 is on hold |
+| 12-29 | Delete the old replay profile files | **done**, 1.3 GB |
+| 12-29 | Read the log of the 2.5 hour session of the user's son and take the worst first | **done** for crashes and the slow stretches (issues 0005 and 0017); the black leaves of issue 0017 are **open** |
+| 12-30 | Why a build took so long | **answered**: it had not started. The agent had said the game was still open, from an old check |

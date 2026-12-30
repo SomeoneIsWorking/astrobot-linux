@@ -1,15 +1,15 @@
 # Project goals
 
+Every request of the user with its state: `requests.md`.
+
 ## G001: Astro Bot plays well on Linux
 
 Outcome: the AstroHybrid Linux build of Astro Bot plays smoothly on the user's Fedora machine
 (Ryzen 7 5700X, RX 6700 XT, 16 GB) and the Ally: a steady 30–40 fps rendered, presented higher
 through frame generation, within the machine's RAM (plans 0001, 0002).
 
-> Other things to note, we don't need to hit 60fps native, we can do 30-40 + frame gen and I don't
-> know if it's possible to reduce RAM usage but see what you can do
-
-(the user, 2026-12-04, Fedora)
+The user, 2026-12-04 (Fedora): native 60 fps is not required, 30 to 40 with frame generation will do; less memory use is welcome if
+possible.
 
 Success conditions:
 - a scenario reaches a given scene with scripted input and measures it the same way every run;
@@ -21,22 +21,14 @@ Non-goals: redistributing the game or the AstroHybrid build.
 
 ## G002: A well optimized Astro Bot port
 
-> Well optimized AstroBot port
-
-(the user, 2026-12-05, Fedora, set as the session goal)
-
-> No I mean, previous goal wording implied we fix the existing port, not make our own because it
-> said "optimize the game" which implies optimizing something that already exists
-
-> So the goal is basically "do whatever you need"
+The user, 2026-12-05 (Fedora): the goal is a well optimized port of the game. The earlier wording wrongly tied it to repairing the
+existing port; whatever is needed may be done, a port of its own included.
 
 Outcome: Astro Bot runs as a well optimized port on the user's machines. It replaces the earlier
 "optimize the game", which tied the work to fixing AstroHybrid. The route is open: tuning
 AstroHybrid, or a port of our own (plan 0003).
 
-> Also Fedora is actually the target machine for the game, we are just testing on Ally
-
-(the user, 2026-12-05, Fedora)
+The user, 2026-12-05 (Fedora): the Fedora PC is the target machine, the Ally is only for testing.
 
 Target: this Fedora PC (Ryzen 7 5700X, RX 6700 XT, 16 GB) is where the game is played; the Ally is
 a test machine for measurements. The PC's bound comes first: the command-processor thread
@@ -44,10 +36,8 @@ a test machine for measurements. The PC's bound comes first: the command-process
 (CP instructions per present, draw and pass counts) and GPU costs on a weaker GPU; each change is
 also checked on the PC with `tools/measure.py --on pc` on a quiet machine.
 
-> You can use ultracode or subagents for parallel work, if we can get 30fps plus frame gen, it is
-> also acceptable but it doesn't hurt to keep optimizing
-
-(the user, 2026-12-05, Fedora)
+The user, 2026-12-05 (Fedora): parallel work through subagents is fine; 30 fps with frame generation is acceptable, and optimizing on
+is welcome.
 
 Direction (the user, 2026-12-28, Fedora, after the renderer stops of issue 0015): more of the game should be ported.
 Which parts, and in what order, was not said. The nearest work under way is plan 0017 (groups of draws made the PC

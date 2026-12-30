@@ -10,6 +10,7 @@ Facts for agents; rules live in the global instructions.
   save right after NEW GAME.
 - A run opens the game window on the desktop and needs about 7 GB of RAM; check `free -m` first.
   The user allows closing their desktop apps (Zen and the like) by PID before measured runs (plan 0001).
+- What the user asked for, with its state: `docs/requests.md`. Read it before starting anything.
 - Module map: `docs/codemap.md`. State: `docs/project-state.md`. Plans and issues under `docs/`.
 - Work in one live session (`serve`, then `ctl` commands while looking at each result); restart it
   only to load a changed library. Focused check after a change: `ctl route routes/title.json`.
