@@ -29,7 +29,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 | Graphics | Small Shadows, Model Detail, Shadow Quality, Grass Shadows (at once) |
 | Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (next start) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
-| Controls | the game's two camera rows; Vibration (Off, 25 to 100 %, at once), Motion Controls (next start) |
+| Controls | the game's two camera rows; Vibration (Off, 25 to 100 %), Motion Controls (at once) |
 | the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
 
 ### Sound
@@ -55,6 +55,12 @@ patches it, as before.
   copy; the size is capped while it is taken (`native/src/sun_shadow_size.*`). The game keeps a texture of each size from its
   start, so nothing is made anew. `sun_shadow_size_test`: the game's own frame start and texture choice, the value changed
   between frames.
+
+- What the renderer owns is told to it while the game runs (`native/src/renderer_options.*`, the fork's
+  `hybrid/kytyGpuOptions.h`); the run's environment gives the value at start. The fork's `live_option_tests` and
+  `options_menu_test` change each value while frames, or the pad's samples, go on.
+- Motion Controls: the relay of the pad's sensors starts and stops. The game's pad library keeps an orientation, so on switching
+  off the relay turns it back to rest first.
 
 ### Launcher
 
@@ -86,7 +92,7 @@ every page shows its title.
 Left:
 - One run that shows the menu again; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. The shadow rows do since 12-31, not yet seen in the game.
+  Quality, Grass Shadows, Motion Controls act live. The last three do since 12-31, not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
 

@@ -3,6 +3,7 @@
 #include "display_list_build.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "hybrid/kytyGpuOptions.h"
 #include "options_menu.h"
 #include "original_code.h"
 
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -124,6 +126,12 @@ private:
   Handle m_handle;
 };
 
+// The renderer, as far as the options reach it.
+struct Renderer {
+  std::map<std::uint32_t, std::uint32_t> told;
+};
+Renderer g_renderer;
+
 std::string saved(const std::filesystem::path &file) {
   std::ifstream stream(file);
   return {std::istreambuf_iterator<char>(stream), {}};
@@ -132,9 +140,10 @@ std::string saved(const std::filesystem::path &file) {
 int menu(const std::filesystem::path &file) {
   int failed = 0;
   std::ofstream(file) << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3",
-          "grass_shadows": "off", "vibration": "50"})";
+          "grass_shadows": "off", "vibration": "50",
+          "motion_controls": "off"})";
   PortOptions options(file);
-  options.apply();
+  options.start();
   OptionsMenu::show(options);
   for (const auto &piece : OptionsMenu::replacements()) {
     failed += check(GuestEntry::hash({pointer<std::byte>(piece.entry), piece.size}) == piece.hash,
@@ -185,10 +194,22 @@ int menu(const std::filesystem::path &file) {
   vibration.step(symbols::ui_plain_row_next);
   failed += check(vibration.shown() == "75" && PortOptions(file).values().at("vibration") == "75",
                   "is stepped and saved");
+
+  Row motion("motion_controls", {"off", "on"});
+  Page moving({&motion}, Page::List::Plain);
+  moving.open();
+  failed += check(g_renderer.told.empty(), "a start leaves the renderer as its environment says");
+  motion.step(symbols::ui_plain_row_next);
+  failed += check(g_renderer.told[KYTY_GPU_OPTION_MOTION_CONTROLS] == 1, "motion turns on at once");
   return failed;
 }
 
 } // namespace
+
+extern "C" int KytyGpuSetOption(std::uint32_t option, std::uint32_t value) {
+  g_renderer.told[option] = value;
+  return 1;
+}
 
 int main(int argc, char **argv) {
   if (argc != 2) {

@@ -53,6 +53,15 @@ void PortOptions::set(const std::string &name, std::string_view value) {
   lucent::info("options", "{} = {}", name, value);
 }
 
+RendererOptions::Choices PortOptions::renderer() const noexcept {
+  return {.motion_controls = chosen("motion_controls") == "on"};
+}
+
+void PortOptions::start() const noexcept {
+  RendererOptions::start(renderer());
+  apply();
+}
+
 void PortOptions::apply() const noexcept {
   auto choices = kInstalledChoices;
   choices.cuts.small_shadows = chosen("small_shadows") != "on";
@@ -64,6 +73,7 @@ void PortOptions::apply() const noexcept {
   SoundCategories::choose({.music = part("music_volume"), .effects = part("effects_volume")});
   SunShadowSize::atMost(chosen("shadow_quality") == "low" ? SunShadowSize::kLow
                                                           : SunShadowSize::kGame);
+  RendererOptions::choose(renderer());
 }
 
 float PortOptions::part(std::string_view name) const noexcept {

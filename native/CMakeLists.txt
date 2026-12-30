@@ -58,7 +58,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/renderer_depth.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/renderer_depth.cpp src/renderer_options.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -81,5 +81,7 @@ foreach(piece display_list_arrays display_list_build display_list_walk draw_laye
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
 endforeach()
 target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
+# In place of the renderer's function.
+target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption)
 # In place of the pad library's function.
 target_link_options(output_volumes_test PRIVATE -Wl,--export-dynamic-symbol=HtGQaPsMZ4o)

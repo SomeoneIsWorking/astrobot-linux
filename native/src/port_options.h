@@ -1,5 +1,7 @@
 #pragma once
 
+#include "renderer_options.h"
+
 #include <filesystem>
 #include <functional>
 #include <map>
@@ -22,10 +24,12 @@ public:
   }
   // Gives a known option another value, saves the file and lets the game follow it.
   void set(const std::string &name, std::string_view value);
-  // What of the values takes effect at once.
-  void apply() const noexcept;
+  // At start: what does not come with the run's environment and executable takes effect.
+  void start() const noexcept;
 
 private:
+  void apply() const noexcept;
+  [[nodiscard]] RendererOptions::Choices renderer() const noexcept;
   // Empty for an option the file does not have.
   [[nodiscard]] std::string_view chosen(std::string_view name) const noexcept;
   // Of a strength in percent, 1 for all of it.

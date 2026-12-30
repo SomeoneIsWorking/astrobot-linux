@@ -140,7 +140,7 @@ void put(const Replacement &piece) {
     // ASTROBOT_OPTIONS=<file>: the port's option values, shown and changed in the options menu.
     if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {
       auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
-      options.apply();
+      options.start();
       OptionsMenu::show(options);
       for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
                                 SoundCategories::replacements(), SunShadowSize::replacements()}) {

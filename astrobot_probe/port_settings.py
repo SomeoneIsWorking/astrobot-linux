@@ -60,8 +60,7 @@ PAGES = (
         Setting("effects_volume", "Effects", "Loudness of effects, voices and cutscenes.", LEVELS, "100"))),
     Page("controls", "CONTROLS", (
         Setting("vibration", "Vibration", "Strength of the controller's vibration.", LEVELS, "100"),
-        Setting("motion_controls", "Motion Controls", "Uses the controller's motion sensors.", ON_OFF, "off",
-                next_start=True)), on_camera_page=True),
+        Setting("motion_controls", "Motion Controls", "Uses the controller's motion sensors.", ON_OFF, "off")), on_camera_page=True),
 )
 SETTINGS = {setting.name: setting for page in PAGES for setting in page.settings}
 # What the launcher has a switch for, too: its name there, and what it is without the launcher's word.
