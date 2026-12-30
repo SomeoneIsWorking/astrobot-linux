@@ -211,7 +211,7 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
 | cut | draws saved | ms | what the player sees |
 |---|---|---|---|
 | A. pieces of a rigid model with one material and matrix drawn as one: solid objects, sun shadows, others | 335, 215, 125 | 1.3, 0.6, 0.5 | nothing |
-| B1. one material for all copies of a mesh | 430 | 4.7 | grass sways in step; other copies may change their look where the materials really differ |
+| B1. one material for all copies of a mesh | 430 | 4.7 | copies of a grass mesh show the same colour pattern; other copies may change their look where the materials differ |
 | B2. B1, sorted by material | 501 | 5.6 | as B1 |
 | C. models lower than 8, 12, 16, 24, 32 px left out | 65, 193, 281, 459, 580 | 0.6, 1.8, 2.6, 4.3, 5.4 | small things missing |
 | D. skinned models below 108 px stand still | 139 | 0.6 | far plants and animals frozen |
@@ -223,9 +223,14 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
 - `aerial_garden_area_4v` is one instance of 234 meshes in 13 materials. In the capture `aerial-4` its pieces share a vertex and an index
   buffer, but pieces of one material do not follow each other there, so a joined draw needs indices of its own.
 - Copies of a grass mesh each have a material of their own. In the capture the 41 draws of one such mesh have the same textures and
-  differ in two numbers that look like a wind phase, and in bytes that look like padding.
+  differ, of what its shaders read, only in two numbers: the place each copy takes its shade from. The vertex shader adds them to
+  the second texture coordinate, and the pixel shader looks up a one-channel map there that picks the colour from a gradient.
+- How many of B's materials are really equal (12-31, everything the shaders of the 2,380 draws in `aerial-4` read, against the
+  recording's 362 material changes within one mesh and list): at least 6 are safe to join, about 70 by the capture's shares, nearly all
+  of them far flamingos and clown fish. With the grass's shade left aside it is at least 196. So B for equal materials alone is
+  not worth building first; the grass belongs to B for different materials.
 - Chosen by the coordinator on 12-31, each a choice of its own in `ctl lighter`, off for the player: B for equal materials with the
-  sorting; B for different materials below 64 px; A; C at 12 px, back above 14. Not now: D, and leaving out single models.
+  sorting (put back by the count above, so A is first); B for different materials below 64 px; A; C at 12 px, back above 14. Not now: D, and leaving out single models.
 
 ## The run at the gate
 
