@@ -1,6 +1,7 @@
 #include "port_options.h"
 
 #include "display_list_build.h"
+#include "frame_upscale.h"
 #include "lucent/json.h"
 #include "lucent/log.h"
 #include "lucent/platform.h"
@@ -71,7 +72,8 @@ void PortOptions::save() const {
 RendererOptions::Choices PortOptions::renderer() const noexcept {
   return {.motion_controls = chosen("motion_controls") == "on",
           .fullscreen = chosen("fullscreen") == "on",
-          .frame_generation = chosen("frame_generation") == "on"};
+          .frame_generation = chosen("frame_generation") == "on",
+          .upscaling = chosen("fsr_upscaling") == "on"};
 }
 
 void PortOptions::start() const noexcept {
@@ -96,7 +98,11 @@ void PortOptions::apply() const noexcept {
                        : size == "900p"  ? RenderLevels::k900p
                        : size == "1080p" ? RenderLevels::k1080p
                                          : RenderLevels::kDynamic);
-  RendererOptions::choose(renderer());
+  const auto renderers = renderer();
+  RendererOptions::choose(renderers);
+  if (RendererOptions::chooseUpscaling(renderers.upscaling)) {
+    FrameUpscale::choose(renderers.upscaling);
+  }
 }
 
 float PortOptions::part(std::string_view name) const noexcept {

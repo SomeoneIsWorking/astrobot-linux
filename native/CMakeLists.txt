@@ -57,6 +57,8 @@ add_custom_command(
           drs_fixed_level_set drs_fixed_level_switch_set drs_scene_level drs_controller_update drs_update world_drs_update
           world_frame_begin world_frame_stages world_release world_stages_build world_stages_build_next_level
           world_stages_select main_stage_init main_stage_all_levels_test post_reduced_store render_path_init
+          main_stage_create g_gfx_allocator world_frame_level_taken taa_jitter_current taa_jitter_previous
+          taa_jitter_phase_count view_jitter_call taalite_jitter_current_call taalite_jitter_previous_call
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -66,7 +68,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/guest_code.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_options.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/scene_depth.cpp src/shader_stages.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -90,6 +92,7 @@ foreach(piece display_list_arrays display_list_build display_list_walk draw_laye
 endforeach()
 target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
 # In place of the renderer's functions.
+target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption
                     -Wl,--export-dynamic-symbol=KytyGpuListenOptions)
 # In place of the pad library's function.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 
 namespace astrobot {
 
@@ -12,9 +13,16 @@ public:
     bool motion_controls;
     bool fullscreen;
     bool frame_generation;
+    bool upscaling;
   };
   static void start(const Choices &choices) noexcept;
   static void choose(const Choices &choices) noexcept;
+
+  // FSR's upscaling follows the frames (frame_upscale.h), so it is told apart: true for a change
+  // the renderer is ready for.
+  [[nodiscard]] static bool chooseUpscaling(bool on) noexcept;
+  // The game's first frame with it.
+  static void upscaleFrom(std::uint32_t frame, bool on) noexcept;
 
   // `changed` hears of each change the player makes past the menu (F11), on the window's thread.
   using FullscreenChanged = void (*)(bool fullscreen);

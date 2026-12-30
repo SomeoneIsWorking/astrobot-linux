@@ -7,6 +7,7 @@
 #include <sys/mman.h>
 #include <system_error>
 #include <unistd.h>
+#include <vector>
 
 namespace astrobot::guest {
 
@@ -47,6 +48,26 @@ std::int32_t offsetTo(const void *target, const std::byte *end) {
     throw std::range_error("too far from the game's code");
   }
   return static_cast<std::int32_t>(offset);
+}
+
+void divert(std::uint64_t address, std::span<const std::uint8_t> original,
+            const std::byte *target) {
+  auto *const code = pointer<std::byte>(address);
+  std::vector<std::byte> jump(original.size(), std::byte{0x90});
+  const auto offset = offsetTo(target, code + 5);
+  jump[0] = std::byte{0xe9};
+  std::memcpy(jump.data() + 1, &offset, sizeof(offset));
+  writeCode(code, jump);
+}
+
+void redirectCall(std::uint64_t address, const std::byte *target) {
+  auto *const call = pointer<std::byte>(address);
+  const auto offset = offsetTo(target, call + 5);
+  writeCode(call + 1, std::as_bytes(std::span(&offset, 1)));
+}
+
+bool holds(std::uint64_t address, std::span<const std::uint8_t> code) noexcept {
+  return std::memcmp(pointer<std::byte>(address), code.data(), code.size()) == 0;
 }
 
 } // namespace astrobot::guest

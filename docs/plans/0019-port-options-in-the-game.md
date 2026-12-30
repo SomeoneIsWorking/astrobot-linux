@@ -27,7 +27,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 | Page | Rows |
 |---|---|
 | Graphics | Small Shadows, Model Detail, Shadow Quality, Grass Shadows (at once) |
-| Display | Fullscreen, Frame Generation, Render Resolution (at once); FSR Upscaling (next start) |
+| Display | Fullscreen, Render Resolution, FSR Upscaling, Frame Generation (at once) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
 | Controls | the game's two camera rows; Vibration (Off, 25 to 100 %), Motion Controls (at once) |
 | the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
@@ -81,6 +81,21 @@ patches it, as before.
   once. Memory: the shared blocks do not grow (both sizes stay under 1080p's use of each; table in decomp
   `docs/notes/drs.md`); the added stages take about 39 MiB together outside them.
 
+- FSR Upscaling: on, a frame has its post-processing at 4K, FSR's jitter, and FSR in place of the game's TaaLite. The choice
+  goes with the frame as its level does (`native/src/frame_upscale.*`): taken when the world begins the frame, which also raises the
+  game's own "level changed" flag, as a new size does; handed over with the frame's settings (`renderer_frame.*`); told
+  to the renderer with the frame's number, which the TaaLite pass carries, too (the fork's `renderer/fsrUpscaleSwitch.h`). The
+  game has 4K post-processing from level 2 on; 1080p, 900p and 720p have a second main stage for it, and level 1 takes level 2's.
+  Built only with the menu; without it a start with FSR patches the run's executable as before. The renderer frees FSR's own memory
+  while it is off. `--fsr-upscale` beside the menu holds until the row is changed.
+  `render_stages_test`: over 1,400 frames through the game's own code, FSR switched every 79 and every 3 frames at all seven sizes, the
+  stage, the jitter's reach and phases, the flag and the renderer's switch agree in every frame. The three stages have 15.4, 15.2
+  and 15.1 MiB of their own, fill no shared block further than the levels do, and lie on none of their level's other textures
+  that the game's level 2 does not lie on.
+- Graphics memory over changes of size and of FSR: the fork's `shader_recompiler_compute_tests --render-size-changes-only` changes
+  between six sets of targets in the same guest memory 24 times; the images held go through the same 11 to 22 MiB in
+  every round, so what a size leaves behind goes with the next changes.
+
 ### Launcher
 
 Fullscreen, frame generation and motion controls have a switch in the launcher, too. The last change wins: the port's file also
@@ -118,15 +133,16 @@ Everything the tests cannot show, for one run with `--options-menu`:
   is open moves the row.
 - Frame Generation switched on and off a few times: the picture goes on through each change. The replays' window
   is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
+- FSR Upscaling switched on and off in a level, at 1080p and at Dynamic: the picture gets sharper and back, with no smear, jump or
+  shimmer at the change, and the log has `FSR: upscaling is off, its memory is freed`.
 - Render Resolution in a level, each of 720p, 900p, 1080p and Dynamic: the size of the `[game]` line and the frame rate. The
   three sizes hold whatever the load, Dynamic still moves, and nothing smears at a change.
-- The renderer's graphics memory before and after about ten changes of the size: it has to level off.
+- The renderer's graphics memory before and after about ten changes of the size and of FSR: it has to level off.
 
 Left:
 - The run above; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. All but FSR Upscaling do since 12-31,
-  not yet seen in the game.
+  Quality, Grass Shadows, Motion Controls act live. All do since 12-31, not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
 

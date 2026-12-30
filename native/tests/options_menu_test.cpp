@@ -1,6 +1,7 @@
 // The game's own options menu code on a page with port rows: what the player sees chosen when the
 // page opens, and what stepping a row changes, draws and saves.
 #include "display_list_build.h"
+#include "frame_upscale.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "hybrid/kytyGpuOptions.h"
@@ -26,6 +27,7 @@
 namespace {
 
 using astrobot::DisplayListBuild;
+using astrobot::FrameUpscale;
 using astrobot::GuestEntry;
 using astrobot::ModelDetail;
 using astrobot::OptionsMenu;
@@ -171,6 +173,7 @@ private:
 struct Renderer {
   std::map<std::uint32_t, std::uint32_t> told;
   KytyGpuOptionListener listener = nullptr;
+  int takes = 1;
 };
 Renderer g_renderer;
 
@@ -184,7 +187,8 @@ int menu(const std::filesystem::path &file) {
   std::ofstream(file)
       << R"({"small_shadows": "on", "model_detail": "full", "render_resolution": "720p",
           "grass_shadows": "off", "vibration": "50",
-          "motion_controls": "off", "fullscreen": "on", "frame_generation": "on"})";
+          "motion_controls": "off", "fullscreen": "on", "frame_generation": "on",
+          "fsr_upscaling": "off"})";
   PortOptions options(file);
   options.start();
   OptionsMenu::show(options);
@@ -242,7 +246,8 @@ int menu(const std::filesystem::path &file) {
   Row fullscreen("fullscreen", {"off", "on"});
   Row motion("motion_controls", {"off", "on"});
   Row generation("frame_generation", {"off", "on"});
-  Page display({&fullscreen, &generation});
+  Row upscaling("fsr_upscaling", {"off", "on"});
+  Page display({&fullscreen, &generation, &upscaling});
   Page moving({&motion}, Page::List::Plain);
   Scroller scroller({&display, &moving});
   display.open();
@@ -255,6 +260,15 @@ int menu(const std::filesystem::path &file) {
   generation.step(symbols::ui_toggle_row_previous);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FRAME_GENERATION] == 0,
                   "generated frames stop at once");
+  upscaling.step(symbols::ui_toggle_row_next);
+  failed += check(g_renderer.told[KYTY_GPU_OPTION_FSR_UPSCALING] == 1 && FrameUpscale::take() &&
+                      FrameUpscale::next(),
+                  "FSR upscales from the next frame on");
+  g_renderer.takes = 0; // as with DLSS
+  upscaling.step(symbols::ui_toggle_row_previous);
+  failed += check(!FrameUpscale::take() && FrameUpscale::next(),
+                  "the frames stay as the renderer upscales them");
+  g_renderer.takes = 1;
   scroller.frame();
   g_renderer.listener(KYTY_GPU_OPTION_FULLSCREEN, 1); // F11
   scroller.frame();
@@ -271,7 +285,7 @@ int menu(const std::filesystem::path &file) {
 
 extern "C" int KytyGpuSetOption(std::uint32_t option, std::uint32_t value) {
   g_renderer.told[option] = value;
-  return 1;
+  return g_renderer.takes;
 }
 extern "C" void KytyGpuListenOptions(KytyGpuOptionListener listener) {
   g_renderer.listener = listener;

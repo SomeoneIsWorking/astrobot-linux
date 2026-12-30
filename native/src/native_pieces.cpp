@@ -3,6 +3,7 @@
 #include "display_list_walk.h"
 #include "draw_calls.h"
 #include "far_shadows.h"
+#include "frame_upscale.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
 #include "list_recorder.h"
@@ -11,9 +12,9 @@
 #include "output_volumes.h"
 #include "register_writer.h"
 #include "render_levels.h"
+#include "renderer_frame.h"
 #include "sound_categories.h"
 #include "state_flush.h"
-#include "sun_shadow_size.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -122,7 +123,7 @@ void put(const Replacement &piece) {
   }
 }
 
-// The render sizes come with all their functions or not at all.
+// The render sizes and the upscaling come with all their functions or not at all.
 void putRenderLevels() {
   const auto pieces = RenderLevels::replacements();
   if (std::ranges::any_of(pieces, [](const Replacement &piece) {
@@ -134,14 +135,18 @@ void putRenderLevels() {
                            [](const Replacement &piece) {
                              return GuestEntry(piece).state() == GuestEntry::State::Original;
                            }) ||
-      !RenderLevels::extend()) {
-    lucent::warn("native", "the render resolution stays the game's own: its code is not the one "
-                           "this was written for");
+      GuestEntry(RendererFrame::replacements().front()).state() != GuestEntry::State::Original ||
+      !RenderLevels::known() || !FrameUpscale::known()) {
+    lucent::warn("native",
+                 "the render resolution and the upscaling stay as they started: the game's "
+                 "code is not the one this was written for");
     return;
   }
   for (const auto &piece : pieces) {
     put(piece);
   }
+  RenderLevels::extend();
+  FrameUpscale::extend();
 }
 
 [[gnu::constructor]] void install() {
@@ -171,12 +176,15 @@ void putRenderLevels() {
       const bool shown = menu != nullptr && std::string_view(menu) == "1";
       if (shown) {
         OptionsMenu::show(options);
+        // As the renderer reads it.
+        const auto *const upscale = std::getenv("ASTROHYBRID_FSR");
+        FrameUpscale::start(upscale != nullptr && std::string_view(upscale) == "1");
         putRenderLevels();
       }
       for (const auto pieces :
            {shown ? OptionsMenu::replacements() : std::span<const Replacement>(),
             OutputVolumes::replacements(), SoundCategories::replacements(),
-            SunShadowSize::replacements()}) {
+            RendererFrame::replacements()}) {
         for (const auto &piece : pieces) {
           put(piece);
         }

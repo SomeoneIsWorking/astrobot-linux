@@ -1,9 +1,12 @@
 // The render stages of all seven sizes, built by the game's own loop with its own textures and
-// heaps, then used and released as its world does.
+// heaps, then used and released as its world does; and frames that FSR upscales or not.
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "hybrid/kytyGpuOptions.h"
 #include "original_code.h"
 #include "render_levels.h"
+#include "renderer_frame.h"
+#include "upscaled_frames.h"
 
 #include <algorithm>
 #include <array>
@@ -25,11 +28,14 @@
 
 namespace {
 
+using astrobot::FrameUpscale;
 using astrobot::GuestEntry;
+using astrobot::RendererFrame;
 using astrobot::RenderLevels;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
 using astrobot::test::OriginalCode;
+using astrobot::test::UpscaledFrames;
 namespace symbols = astrobot::guest_symbols;
 
 constexpr std::uint64_t kStackGuard = 0x8e51418;
@@ -131,11 +137,12 @@ public:
     std::string name{};
     std::size_t level = 0;
     std::size_t kind = 0;
+    bool in_loop = true;
     bool operator==(const Made &) const = default;
   };
   static void add(const void *frame, Made made) {
     made.level = s_level;
-    made.kind = kind(frame);
+    made.in_loop = placed(frame, made.kind);
     s_made.push_back(std::move(made));
   }
   // The loop starts each level by writing its number into five names.
@@ -162,7 +169,7 @@ private:
     return reinterpret_cast<std::uint64_t>(address) - astrobot::guest::kRelinkOffset;
   }
   // Up the game's frames to the call the loop made.
-  static std::size_t kind(const void *frame) {
+  static bool placed(const void *frame, std::size_t &kind) {
     // The loop's order, and where it has stored each.
     struct Part {
       std::uint64_t end;
@@ -174,14 +181,13 @@ private:
          at = static_cast<void *const *>(at[0])) {
       const auto from = returnsTo(at[1]);
       if (from >= kLoopBegin && from < kLoopEnd) {
-        return std::ranges::find_if(kParts,
-                                    [from](const Part &part) {
-                                      return from < part.end;
-                                    })
-            ->kind;
+        kind = std::ranges::find_if(kParts, [from](const Part &part) {
+                 return from < part.end;
+               })->kind;
+        return true;
       }
     }
-    return 0; // the test's own
+    return false; // the added main stages, and the test's own
   }
   static inline std::size_t s_level = 0;
   static inline std::vector<Made> s_made;
@@ -372,16 +378,11 @@ void *timer(const char * /*group*/, const char * /*name*/) {
   return newObject(0x100);
 }
 
-// Enters world_stages_build where its loop begins, and leaves it where the loop ends.
-[[gnu::naked]] void buildStages(void * /*world*/) {
-  __asm__("push %rbp\n"
-          "mov %rsp, %rbp\n"
-          "push %r15\n"
-          "push %r14\n"
-          "push %r13\n"
-          "push %r12\n"
-          "push %rbx\n"
-          "sub $0x1a8, %rsp\n"
+// From the start of world_stages_build, once it has saved its registers, to its loop; and out of it
+// where the loop ends.
+constexpr std::uint64_t kRegistersSaved = symbols::world_stages_build + 0x0d;
+[[gnu::naked]] void enterLoop() {
+  __asm__("sub $0x1a8, %rsp\n"
           "mov %rdi, -0x1b8(%rbp)\n"
           "mov %rdi, %r14\n"
           "mov $0x1060418, %eax\n"
@@ -508,7 +509,7 @@ constexpr std::array<Size, RenderLevels::kAll> kSizes{{{1920, 1080, true},
 std::vector<Made> ofLevel(const std::vector<Made> &made, std::size_t level, What what) {
   std::vector<Made> result;
   std::ranges::copy_if(made, std::back_inserter(result), [=](const Made &one) {
-    return one.level == level && one.what == what;
+    return one.in_loop && one.level == level && one.what == what;
   });
   return result;
 }
@@ -572,6 +573,110 @@ void report(const std::vector<Made> &made) {
   }
 }
 
+// Which textures of a main stage lie on which of its level's other stages, by their order. The game
+// lets some, whose contents are not needed at the same time.
+std::set<std::pair<std::size_t, std::size_t>> overlaps(const std::vector<Made> &main,
+                                                       const std::vector<Made> &others) {
+  std::set<std::pair<std::size_t, std::size_t>> found;
+  for (std::size_t i = 0; i < main.size(); ++i) {
+    for (std::size_t j = 0; j < others.size(); ++j) {
+      const auto &a = main[i];
+      const auto &b = others[j];
+      if (a.block == b.block && a.offset < b.offset + b.bytes && b.offset < a.offset + a.bytes) {
+        found.emplace(i, j);
+      }
+    }
+  }
+  return found;
+}
+
+// The second main stages of the smaller levels, for post-processing at 4K: made after the loop, one
+// after the other.
+constexpr std::array<std::size_t, 3> kFullPost{0, RenderLevels::k900p, RenderLevels::k720p};
+
+int fullPost(const std::vector<Made> &made) {
+  std::vector<Made> all;
+  std::ranges::copy_if(made, std::back_inserter(all), [](const Made &one) {
+    return !one.in_loop;
+  });
+  const auto mainOf = [&made](std::size_t level, What what) {
+    auto result = ofLevel(made, level, what);
+    std::erase_if(result, [](const Made &one) {
+      return one.kind != 0;
+    });
+    return result;
+  };
+  const auto othersOf = [&made](std::size_t level) {
+    auto result = ofLevel(made, level, What::Shared);
+    std::erase_if(result, [](const Made &one) {
+      return one.kind == 0;
+    });
+    return result;
+  };
+  const auto game_overlaps = overlaps(mainOf(2, What::Shared), othersOf(2));
+  std::printf("the game's level 2: %zu overlaps of its main stage with the others\n",
+              game_overlaps.size());
+  const auto high = [](const std::vector<Made> &some) {
+    std::array<std::uint64_t, kBlocks.size()> used{};
+    for (const auto &one : some) {
+      if (one.what == What::Shared) {
+        used[one.block] = std::max(used[one.block], one.offset + one.bytes);
+      }
+    }
+    return used;
+  };
+  int failed = check(!all.empty() && all.size() % kFullPost.size() == 0, "three stages alike");
+  if (failed != 0) {
+    return failed;
+  }
+  const auto reduced = mainOf(1, What::Texture);
+  const auto full = mainOf(2, What::Texture);
+  const auto limits = high(made);
+  const auto each = all.size() / kFullPost.size();
+  for (std::size_t i = 0; i < kFullPost.size(); ++i) {
+    const auto first = all.begin() + static_cast<std::ptrdiff_t>(i * each);
+    const std::vector<Made> one(first, first + static_cast<std::ptrdiff_t>(each));
+    const auto name = "level " + std::to_string(kFullPost[i]) + " with post at 4K";
+    std::vector<Made> textures;
+    std::uint64_t own = 0;
+    for (const auto &made_one : one) {
+      if (made_one.what == What::Texture) {
+        textures.push_back(made_one);
+      } else if (made_one.what != What::Shared) {
+        own += made_one.bytes;
+      }
+    }
+    const auto same = mainOf(kFullPost[i], What::Texture);
+    failed += check(textures.size() == same.size(), name + " has a main stage's textures");
+    int post = 0;
+    for (std::size_t at = 0; at < std::min(textures.size(), same.size()); ++at) {
+      const bool is_post = reduced[at].shape != full[at].shape;
+      post += is_post ? 1 : 0;
+      failed +=
+          check(textures[at].shape == (is_post ? full : same)[at].shape,
+                name + ": " + textures[at].name + " " + std::to_string(textures[at].shape[1]));
+    }
+    failed += check(post > 0, "the post-processing's size changes textures");
+    std::vector<Made> shared;
+    std::ranges::copy_if(one, std::back_inserter(shared), [](const Made &part) {
+      return part.what == What::Shared;
+    });
+    const auto over = overlaps(shared, othersOf(kFullPost[i]));
+    failed += check(shared.size() == mainOf(2, What::Shared).size() &&
+                        std::ranges::includes(game_overlaps, over),
+                    name + " lies on no texture the game's own does not");
+    std::printf("%zu overlaps; ", over.size());
+    const auto used = high(one);
+    std::printf("%s: %zu textures, %d of them for it;", name.c_str(), textures.size(), post);
+    for (std::size_t block = 0; block < kBlocks.size(); ++block) {
+      std::printf(" %s %.1f", kBlocks[block].name, static_cast<double>(used[block]) / kMiB);
+      failed += check(used[block] <= limits[block], name + " fills no block further than before");
+    }
+    std::printf(" MiB; own %.1f MiB\n", static_cast<double>(own) / kMiB);
+  }
+  return failed;
+}
+
 // The stages the renderer uses, by kind.
 using InUse = std::array<void *, Building::kKinds>;
 InUse inUse() {
@@ -620,6 +725,60 @@ int used(void *world, std::set<void *> &all) {
   return failed +
          check(all.size() == RenderLevels::kAll * Building::kKinds && !all.contains(nullptr),
                "seven levels have five stages each");
+}
+
+// FSR goes on and off between frames, at every size and while the size changes: the size of the
+// post-processing, the jitter and the graphics driver change in the same frame.
+int upscaled(void *world, std::set<void *> &all) {
+  int failed = 0;
+  UpscaledFrames frames(world);
+  FrameUpscale::start(false);
+  Libs::Graphics::Fsr::UpscaleSwitch::Start(false);
+  bool on = false;
+  bool before = false;
+  std::int32_t level_before = -1;
+  std::array<std::array<float, 2>, RenderLevels::kAll> reach{};
+  constexpr std::uint32_t kFirst = 0xffffff00; // the frame's number wraps
+  for (std::uint32_t i = 0; i < 1400; ++i) {
+    // Long enough for every phase of the smallest size, then in quick turns.
+    if (i < 1100 ? i % 79 == 0 : i % 3 == 0) {
+      on = !on;
+      FrameUpscale::choose(on);
+    }
+    const auto level = static_cast<std::int32_t>(i / 158 % RenderLevels::kAll);
+    const auto &size = kSizes[static_cast<std::size_t>(level)];
+    const auto drawn =
+        frames.draw(kFirst + i, {.level = level, .width = size.width, .height = size.height});
+    const auto name = "frame " + std::to_string(i) + ", level " + std::to_string(level) +
+                      (on ? ", upscaled" : "");
+    const auto stages = inUse();
+    all.insert(stages.begin(), stages.end());
+    failed += check(drawn.upscaled == on, name + ": the graphics driver");
+    failed += check(sizeOf(stages) == Size{size.width, size.height, !on && size.reduced_post},
+                    name + ": the stage");
+    const auto scale = 3840.0F / static_cast<float>(size.width);
+    failed += check(drawn.phases == (on ? static_cast<std::uint32_t>(8 * scale * scale) : 16),
+                    name + ": the phases");
+    failed += check(drawn.jitter == drawn.picture, name + ": one jitter");
+    failed += check(drawn.changed == (on != before || level != level_before),
+                    name + ": the game's flag for a change");
+    auto &far = reach[static_cast<std::size_t>(level)][on ? 1 : 0];
+    far = std::max(far, std::abs(drawn.jitter));
+    before = on;
+    level_before = level;
+    if (failed != 0) {
+      return failed;
+    }
+  }
+  for (std::size_t level = 0; level < reach.size(); ++level) {
+    const auto [game, fsr] = reach[level];
+    std::printf("level %zu: the jitter reaches %.3f of a pixel, upscaled %.3f\n", level, game, fsr);
+    failed += check(fsr > 0.4F && fsr < 0.501F, "FSR's jitter covers the pixel");
+    failed += check(game < 0.251F * static_cast<float>(kSizes[level].width) / 3840,
+                    "the game's own jitter comes back");
+  }
+  return failed + check(all.size() == RenderLevels::kAll * Building::kKinds + kFullPost.size(),
+                        "three more main stages");
 }
 
 // Counts what is released, in place of the objects' own functions.
@@ -674,6 +833,10 @@ int released(void *world, const std::set<void *> &stages) {
 
 } // namespace
 
+extern "C" int KytyGpuUpscaleFrom(std::uint32_t frame, std::uint32_t on) {
+  return Libs::Graphics::Fsr::UpscaleSwitch::From(frame, on != 0) ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
   if (argc != 2) {
     std::fprintf(stderr, "usage: render_stages_test <the installed game's executable>\n");
@@ -697,24 +860,30 @@ int main(int argc, char **argv) {
   Heaps::install();
   Textures::install();
   Textures::makeEngineTextures();
+  standIn(kRegistersSaved, &enterLoop);
   standIn(kLoopEnd, &leaveLoop);
   int failed = 0;
   const auto build = [] {
     std::vector<std::byte> world(0x4000);
-    buildStages(world.data());
+    pointer<void *(void *)>(symbols::world_stages_build)(world.data());
     return std::pair{std::move(world), Building::take()};
   };
   static_cast<void>(build()); // what is made once for all stages is made now
   const auto game = build().second;
   const auto asserted = std::exchange(g_assertions, {});
-  failed += check(RenderLevels::extend(), "the game's code is the one this was written for");
-  for (const auto &piece : RenderLevels::replacements()) {
-    GuestEntry(piece).replace();
+  failed += check(RenderLevels::known() && FrameUpscale::known(),
+                  "the game's code is the one this was written for");
+  for (const auto pieces : {RenderLevels::replacements(), RendererFrame::replacements()}) {
+    for (const auto &piece : pieces) {
+      GuestEntry(piece).replace();
+    }
   }
+  RenderLevels::extend();
+  FrameUpscale::extend();
   auto [world, made] = build();
   auto first_five = made;
   std::erase_if(first_five, [](const Made &one) {
-    return one.level >= RenderLevels::kGame;
+    return one.level >= RenderLevels::kGame || !one.in_loop;
   });
   failed += check(first_five == game, "the game's five levels are as they were");
   failed += check(Heaps::s_full == 0, "every texture has its place in the shared blocks");
@@ -723,8 +892,10 @@ int main(int argc, char **argv) {
   }
   report(made);
   failed += scaled(made, RenderLevels::k900p) + scaled(made, RenderLevels::k720p);
+  failed += fullPost(made);
   std::set<void *> stages;
   failed += used(world.data(), stages);
+  failed += upscaled(world.data(), stages);
   failed += released(world.data(), stages);
   std::printf("%s\n", failed == 0 ? "render stages: passed" : "render stages: FAILED");
   return failed == 0 ? 0 : 1;

@@ -24,21 +24,25 @@ public:
   static constexpr std::size_t kExtra = 2;
   static constexpr std::size_t kAll = kGame + kExtra;
 
-  // Before the game runs: teaches it the two levels. False, with nothing changed, when its code is
-  // not the one this was written for. Only together with the functions below.
-  [[nodiscard]] static bool extend();
+  // Whether the game's code is the one this was written for, asked before it is changed.
+  [[nodiscard]] static bool known() noexcept;
   [[nodiscard]] static std::span<const Replacement> replacements() noexcept;
+  // Before the game runs, with the functions above in place: teaches it the two levels.
+  static void extend();
 
   // One of the levels above, from the next frame on.
   static void choose(std::int32_t level) noexcept {
     s_chosen.store(level, std::memory_order_relaxed);
   }
+  // Of a level's render.
+  [[nodiscard]] static std::uint32_t width(std::int32_t level) noexcept;
   [[nodiscard]] static std::int32_t chosen() noexcept {
     return s_chosen.load(std::memory_order_relaxed);
   }
 
 private:
   // The game's functions, called through.
+  static void *buildStages(void *world) noexcept;
   static void *beginFrame(void *world) noexcept;
   static void *useStages(void *world) noexcept;
   static void *release(void *world) noexcept;
@@ -46,16 +50,29 @@ private:
 
   // The kinds of render stage the world object holds for each level.
   static constexpr std::size_t kKinds = 5;
+  static constexpr std::size_t kMain = 0;
+  static constexpr std::size_t kGeometry = 1;
+  static constexpr std::size_t kExtraGeometry = 2;
   // Laid out as the game's own arrays, which its loop goes on filling here.
   using Stages = std::array<std::array<void *, kGame>, kKinds>;
 
-  static const std::array<Replacement, 4> s_replacements;
+  // Upscaled, a frame has its post-processing at 4K. The game has that for levels 2 to 4; these
+  // have a second main stage for it.
+  static constexpr std::array<std::size_t, 3> kReduced{0, k900p, k720p};
+  // The main stage of a frame at this level.
+  [[nodiscard]] static void *&mainStage(void *world, std::size_t level) noexcept;
+
+  static const std::array<Replacement, 5> s_replacements;
+  static inline void (*s_build_stages)() = nullptr;
   static inline void (*s_begin_frame)() = nullptr;
   static inline void (*s_use_stages)() = nullptr;
   static inline void (*s_release)() = nullptr;
   static inline void (*s_scene_level)() = nullptr;
   static inline Stages s_stages{};
-  static inline void *s_world = nullptr; // whose they are
+  static inline std::array<void *, kReduced.size()> s_full_post{};
+  static inline void *s_world = nullptr;        // whose they are
+  static inline bool s_full_post_next = false;  // for the main stage being built
+  static inline bool s_upscale_changed = false; // with the frame being begun
   static inline std::atomic<std::int32_t> s_chosen{kDynamic};
 };
 

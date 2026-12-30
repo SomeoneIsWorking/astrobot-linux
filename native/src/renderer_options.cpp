@@ -13,14 +13,17 @@ template <typename Function> Function renderer(const char *name) noexcept {
   return reinterpret_cast<Function>(dlsym(RTLD_DEFAULT, name));
 }
 
-void tell(std::uint32_t option, bool &chosen, bool value) noexcept {
+// Whether the renderer takes a change of the option.
+bool tell(std::uint32_t option, bool &chosen, bool value) noexcept {
   if (std::exchange(chosen, value) == value) {
-    return;
+    return false;
   }
   const auto set = renderer<decltype(&KytyGpuSetOption)>("KytyGpuSetOption");
   if (set == nullptr || set(option, value ? 1 : 0) == 0) {
     lucent::warn("options", "this renderer changes option {} at the next start only", option);
+    return false;
   }
+  return true;
 }
 
 } // namespace
@@ -33,6 +36,17 @@ void RendererOptions::choose(const Choices &choices) noexcept {
   tell(KYTY_GPU_OPTION_MOTION_CONTROLS, s_chosen.motion_controls, choices.motion_controls);
   tell(KYTY_GPU_OPTION_FULLSCREEN, s_chosen.fullscreen, choices.fullscreen);
   tell(KYTY_GPU_OPTION_FRAME_GENERATION, s_chosen.frame_generation, choices.frame_generation);
+}
+
+bool RendererOptions::chooseUpscaling(bool on) noexcept {
+  return tell(KYTY_GPU_OPTION_FSR_UPSCALING, s_chosen.upscaling, on);
+}
+
+void RendererOptions::upscaleFrom(std::uint32_t frame, bool on) noexcept {
+  const auto from = renderer<decltype(&KytyGpuUpscaleFrom)>("KytyGpuUpscaleFrom");
+  if (from == nullptr || from(frame, on ? 1 : 0) == 0) {
+    lucent::warn("options", "this renderer keeps its upscaling");
+  }
 }
 
 void RendererOptions::listen(FullscreenChanged changed) noexcept {

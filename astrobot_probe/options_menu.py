@@ -44,7 +44,6 @@ MARKS, BAR_HALF, SHORT_BAR_HALF, BAR_GAP, BUTTON_GAP = 5, 3.2, 2.4, 0.1, 0.9
 BAR_ANIMATIONS, MARK_ANIMATIONS = ("idle", "in_vertical", "out"), ("idle", "in", "out")
 
 NAMESPACE = uuid.UUID("5d0b7f0e-6d0c-4c43-9b51-3c1a3a0f8a55")
-RESTART = "Applied at the next start."
 
 
 def text_name(*parts: str) -> str:
@@ -63,8 +62,7 @@ def texts() -> dict[str, tuple[str, str]]:
         result[text_name(page.name)] = ("nx_option_header", page.header)
         for setting in page.settings:
             result[text_name(setting.name)] = ("nx_option_category", setting.title)
-            shown = f"{setting.help}\n{RESTART}" if setting.next_start else setting.help
-            result[text_name(setting.name, "help")] = ("nx_option_description", shown)
+            result[text_name(setting.name, "help")] = ("nx_option_description", setting.help)
             for value, label in setting.choices:
                 if value not in ("on", "off"):
                     result[choice_text(value, label)] = ("nx_option_item", label)

@@ -27,7 +27,6 @@ class Setting:
     help: str
     choices: tuple[tuple[str, str], ...]  # value and what the menu calls it, left to right
     default: str
-    next_start: bool = False  # it sizes what the game makes at start
 
 
 @dataclass(frozen=True)
@@ -50,8 +49,7 @@ PAGES = (
         Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on"),
         Setting("render_resolution", "Render Resolution", "Resolution the picture is drawn at before upscaling.",
                 (("720p", "720p"), ("900p", "900p"), ("1080p", "1080p"), ("dynamic", "Dynamic")), "dynamic"),
-        Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off",
-                next_start=True),
+        Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off"),
         Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on"))),
     Page("audio", "AUDIO", (
         Setting("volume", "Volume", "Loudness of all sound.", LEVELS, "100"),
@@ -113,9 +111,7 @@ def game_options(values: dict[str, str], options: GameOptions, *, menu: bool) ->
     """`options` of the command line, with what they leave open taken from `values`. With the `menu`, what its rows change
     in the running game stays out of the executable."""
     changes = {}
-    if options.render_scale is None and menu:
-        changes["smallest_width"] = 1280
-    elif options.render_scale is None:
+    if options.render_scale is None and not menu:
         changes["render_scale"] = RENDER_SCALES.get(values["render_resolution"])
     if options.shadow_map_size is None and values["shadow_quality"] == "low" and not menu:
         changes["shadow_map_size"] = 1024

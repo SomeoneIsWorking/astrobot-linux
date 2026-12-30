@@ -3,6 +3,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "original_code.h"
+#include "renderer_frame.h"
 #include "sun_shadow_size.h"
 
 #include <cstddef>
@@ -14,6 +15,7 @@
 namespace {
 
 using astrobot::GuestEntry;
+using astrobot::RendererFrame;
 using astrobot::SunShadowSize;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
@@ -91,7 +93,7 @@ int check(bool holds, const char *what) {
 
 int frames() {
   int failed = 0;
-  for (const auto &piece : SunShadowSize::replacements()) {
+  for (const auto &piece : RendererFrame::replacements()) {
     failed += check(GuestEntry::hash({pointer<std::byte>(piece.entry), piece.size}) == piece.hash,
                     piece.name);
     GuestEntry(piece).replace();

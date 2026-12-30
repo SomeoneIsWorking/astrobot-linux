@@ -1,5 +1,6 @@
 #include "render_levels.h"
 
+#include "frame_upscale.h"
 #include "guest_code.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
@@ -7,9 +8,7 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
-#include <stdexcept>
 #include <utility>
-#include <vector>
 
 namespace astrobot {
 namespace {
@@ -18,6 +17,7 @@ namespace symbols = guest_symbols;
 
 constexpr std::size_t kWorldLevel = 0x18e8;
 constexpr std::size_t kWorldStages = 0x1600;
+constexpr std::size_t kWorldShared = 0x16d0; // a stage all levels share
 constexpr std::size_t kSettingsFixed = 0x308ad5;
 constexpr std::size_t kSettingsLevel = 0x3093b4;
 
@@ -94,82 +94,14 @@ const Table *loaded(const std::byte *load) noexcept {
   return table != kTables.end() ? table : nullptr;
 }
 
-bool holds(std::uint64_t address, std::span<const std::uint8_t> code) noexcept {
-  return std::memcmp(guest::pointer<std::byte>(address), code.data(), code.size()) == 0;
-}
-
 constexpr std::array<std::uint8_t, 16> kNextLevel{0x49, 0x83, 0xc7, 0x08, 0x41, 0xff, 0xc6, 0x49,
                                                   0xff, 0xcc, 0x0f, 0x84, 0x2d, 0x0d, 0x00, 0x00};
 constexpr std::array<std::uint8_t, 6> kWidthSwitch{0x48, 0x83, 0xf8, 0x04, 0x77, 0x1a};
 constexpr std::array<std::uint8_t, 3> kAllLevels{0x83, 0xfb, 0x05}; // cmp ebx,5
 constexpr std::array<std::uint8_t, 7> kReducedPost{0x0f, 0x9c, 0x81, 0x50, 0x01, 0x00, 0x00};
-// What FSR upscaling puts there in the run's executable (astrobot_probe/post_size.py): 4K at every
-// level.
-constexpr std::array<std::uint8_t, 7> kFullPost{0xc6, 0x81, 0x50, 0x01, 0x00, 0x00, 0x00};
-
-bool known() noexcept {
-  const bool lookups = std::ranges::all_of(kLookups, [](const Lookup &lookup) {
-    const auto *const code = guest::pointer<std::byte>(lookup.check);
-    return code[lookup.limit] == std::byte{RenderLevels::kGame} &&
-           std::ranges::all_of(lookup.loads, [code](std::size_t load) {
-             return load == 0 || loaded(code + load) != nullptr;
-           });
-  });
-  return lookups && holds(symbols::world_stages_build_next_level, kNextLevel) &&
-         holds(symbols::drs_width_ratio_switch, kWidthSwitch) &&
-         holds(symbols::main_stage_all_levels_test, kAllLevels) &&
-         (holds(symbols::post_reduced_store, kReducedPost) ||
-          holds(symbols::post_reduced_store, kFullPost));
-}
-
-// Machine code and constants, written into memory near the game's code.
-class NearCode {
-public:
-  explicit NearCode(std::size_t size) : m_memory(guest::nearMemory(size)) {
-  }
-  [[nodiscard]] std::byte *here() const noexcept {
-    return m_memory.data() + m_used;
-  }
-  void align() noexcept {
-    m_used = (m_used + 15) & ~std::size_t{15};
-  }
-  void put(std::span<const std::byte> bytes) {
-    if (bytes.size() > m_memory.size() - m_used) {
-      throw std::length_error("the render levels' code does not fit");
-    }
-    std::memcpy(here(), bytes.data(), bytes.size());
-    m_used += bytes.size();
-  }
-  void code(std::initializer_list<std::uint8_t> bytes) {
-    put(std::as_bytes(std::span(bytes.begin(), bytes.size())));
-  }
-  template <typename T> void number(T value) {
-    put(std::as_bytes(std::span(&value, 1)));
-  }
-  // An instruction that ends with the 32-bit offset of a place in the game.
-  void reach(std::initializer_list<std::uint8_t> bytes, std::uint64_t address) {
-    code(bytes);
-    number(guest::offsetTo(guest::pointer<void>(address), here() + sizeof(std::int32_t)));
-  }
-  void seal() const {
-    guest::seal(m_memory);
-  }
-
-private:
-  std::span<std::byte> m_memory;
-  std::size_t m_used = 0;
-};
-
-// The code at `address`, which is `original`, becomes a jump to `target`.
-void divert(std::uint64_t address, std::span<const std::uint8_t> original,
-            const std::byte *target) {
-  auto *const code = guest::pointer<std::byte>(address);
-  std::vector<std::byte> jump(original.size(), std::byte{0x90});
-  const auto offset = guest::offsetTo(target, code + 5);
-  jump[0] = std::byte{0xe9};
-  std::memcpy(jump.data() + 1, &offset, sizeof(offset));
-  guest::writeCode(code, jump);
-}
+// lea r14,[rbx+0x30]; mov [rbp-0x30],ecx; mov [rbp-0x2c],edx: the level and whether it changed.
+constexpr std::array<std::uint8_t, 10> kLevelTaken{0x4c, 0x8d, 0x73, 0x30, 0x89,
+                                                   0x4d, 0xd0, 0x89, 0x55, 0xd4};
 
 void limitAt(std::uint64_t address, std::byte limit) {
   guest::writeCode(guest::pointer<std::byte>(address), std::span(&limit, 1));
@@ -177,7 +109,14 @@ void limitAt(std::uint64_t address, std::byte limit) {
 
 } // namespace
 
-const std::array<Replacement, 4> RenderLevels::s_replacements{{
+const std::array<Replacement, 5> RenderLevels::s_replacements{{
+    {.name = "world_stages_build",
+     .entry = symbols::world_stages_build,
+     .size = 0x13f0,
+     .hash = 0x7eeab812d94690bb,
+     .native = reinterpret_cast<void (*)()>(&RenderLevels::buildStages),
+     .original = &s_build_stages,
+     .moved = 0x0d},
     {.name = "world_frame_begin",
      .entry = symbols::world_frame_begin,
      .size = 0x2f0,
@@ -212,12 +151,24 @@ std::span<const Replacement> RenderLevels::replacements() noexcept {
   return s_replacements;
 }
 
-bool RenderLevels::extend() {
-  if (!known()) {
-    return false;
-  }
+bool RenderLevels::known() noexcept {
+  const bool lookups = std::ranges::all_of(kLookups, [](const Lookup &lookup) {
+    const auto *const code = guest::pointer<std::byte>(lookup.check);
+    return code[lookup.limit] == std::byte{RenderLevels::kGame} &&
+           std::ranges::all_of(lookup.loads, [code](std::size_t load) {
+             return load == 0 || loaded(code + load) != nullptr;
+           });
+  });
+  return lookups && guest::holds(symbols::world_stages_build_next_level, kNextLevel) &&
+         guest::holds(symbols::drs_width_ratio_switch, kWidthSwitch) &&
+         guest::holds(symbols::main_stage_all_levels_test, kAllLevels) &&
+         guest::holds(symbols::post_reduced_store, kReducedPost) &&
+         guest::holds(symbols::world_frame_level_taken, kLevelTaken);
+}
+
+void RenderLevels::extend() {
   constexpr std::size_t kMemory = 0x1000;
-  NearCode near(kMemory);
+  guest::NearCode near(kMemory);
 
   // Each table with the two sizes after the game's five.
   std::array<const std::byte *, kTables.size()> longer{};
@@ -258,11 +209,27 @@ bool RenderLevels::extend() {
   near.align();
   const auto *const reduced_post = near.here();
   constexpr auto kPostStored = symbols::post_reduced_store + kReducedPost.size();
-  near.put(std::as_bytes(std::span(kReducedPost)));      // setl [rcx+0x150]
+  near.put(std::as_bytes(std::span(kReducedPost))); // setl [rcx+0x150]
+  near.code({0x50, 0x48, 0xa0});                    // push rax; mov al,[s_full_post_next]
+  near.number(&s_full_post_next);
+  near.code({0x84, 0xc0, 0x58, 0x74, 0x0c});             // test al,al; pop rax; je
+  near.code({0xc6, 0x81, 0x50, 0x01, 0x00, 0x00, 0x00}); // mov byte [rcx+0x150],0
+  near.reach({0xe9}, kPostStored);                       // jmp
   near.code({0x41, 0x83, 0xfc, kGame});                  // cmp r12d,5
   near.reach({0x0f, 0x8c}, kPostStored);                 // jl
   near.code({0xc6, 0x81, 0x50, 0x01, 0x00, 0x00, 0x01}); // mov byte [rcx+0x150],1
   near.reach({0xe9}, kPostStored);                       // jmp
+
+  // A frame that starts or stops being upscaled is a new size to the game, as one of another level.
+  near.align();
+  const auto *const level_taken = near.here();
+  near.code({0x48, 0xa0}); // mov al,[s_upscale_changed]
+  near.number(&s_upscale_changed);
+  near.code({0x84, 0xc0, 0x74, 0x08});             // test al,al; je
+  near.code({0xb2, 0x01});                         // mov dl,1
+  near.code({0x88, 0x93, 0x64, 0x02, 0x00, 0x00}); // mov [rbx+0x264],dl
+  near.put(std::as_bytes(std::span(kLevelTaken)));
+  near.reach({0xe9}, symbols::world_frame_level_taken + kLevelTaken.size()); // jmp
   near.seal();
 
   for (const auto &lookup : kLookups) {
@@ -290,11 +257,15 @@ bool RenderLevels::extend() {
   // Level 5 is a level now, no longer the mark for all five at once.
   constexpr std::byte kNoLevel{0x7f};
   limitAt(symbols::main_stage_all_levels_test + 2, kNoLevel);
-  if (holds(symbols::post_reduced_store, kReducedPost)) {
-    divert(symbols::post_reduced_store, kReducedPost, reduced_post);
-  }
-  divert(symbols::world_stages_build_next_level, kNextLevel, next_level);
-  return true;
+  guest::divert(symbols::post_reduced_store, kReducedPost, reduced_post);
+  guest::divert(symbols::world_frame_level_taken, kLevelTaken, level_taken);
+  guest::divert(symbols::world_stages_build_next_level, kNextLevel, next_level);
+}
+
+std::uint32_t RenderLevels::width(std::int32_t level) noexcept {
+  const auto index = static_cast<std::size_t>(level);
+  return index < kGame ? guest::pointer<std::uint32_t>(symbols::drs_size_width_u32_1)[index]
+                       : kSizes[std::min(index, kAll - 1) - kGame].width;
 }
 
 void *RenderLevels::beginFrame(void *world) noexcept {
@@ -304,29 +275,68 @@ void *RenderLevels::beginFrame(void *world) noexcept {
   }
   // A change starts the game's own choice again at its lowest level.
   guest::pointer<void(bool)>(symbols::drs_fixed_level_switch_set)(level != kDynamic);
-  return reinterpret_cast<decltype(&beginFrame)>(s_begin_frame)(world);
+  s_upscale_changed = FrameUpscale::take();
+  auto *const result = reinterpret_cast<decltype(&beginFrame)>(s_begin_frame)(world);
+  s_upscale_changed = false;
+  return result;
+}
+
+void *RenderLevels::buildStages(void *world) noexcept {
+  auto *const result = reinterpret_cast<decltype(&buildStages)>(s_build_stages)(world);
+  const auto &stages = guest::field<Stages>(world, kWorldStages);
+  constexpr std::array<const char *, kReduced.size()> kNames{"Main_4K_0", "Main_4K_1", "Main_4K_2"};
+  s_full_post_next = true;
+  for (std::size_t i = 0; i < kReduced.size(); ++i) {
+    // As the game's own loop makes a level's.
+    struct Result {
+      std::uint32_t code;
+      std::array<std::uint32_t, 5> text;
+    } made{};
+    const auto level = kReduced[i];
+    const auto of = [&stages, level](std::size_t kind) {
+      return level < kGame ? stages[kind][level] : s_stages[kind][level - kGame];
+    };
+    guest::pointer<void(Result *, void *, void **, std::uint32_t, std::uint32_t)>(
+        symbols::main_stage_create)(&made, *guest::pointer<void *>(symbols::g_gfx_allocator),
+                                    &s_full_post[i], 0, 0);
+    guest::pointer<void(Result *, void *, const char *, std::uint32_t, void *, void *, void *,
+                        std::uint64_t)>(symbols::main_stage_init)(
+        &made, s_full_post[i], kNames[i], 0, of(kGeometry), of(kExtraGeometry),
+        guest::field<void *>(world, kWorldShared), level);
+  }
+  s_full_post_next = false;
+  return result;
+}
+
+void *&RenderLevels::mainStage(void *world, std::size_t level) noexcept {
+  const auto reduced = std::ranges::find(kReduced, level);
+  if (FrameUpscale::next() && reduced != kReduced.end()) {
+    return s_full_post[static_cast<std::size_t>(reduced - kReduced.begin())];
+  }
+  auto &mains = guest::field<Stages>(world, kWorldStages)[kMain];
+  // Levels 1 and 2 differ in the post-processing only.
+  return level < kGame ? mains[FrameUpscale::next() && level == 1 ? 2 : level]
+                       : s_stages[kMain][level - kGame];
 }
 
 void *RenderLevels::useStages(void *world) noexcept {
-  const auto original = reinterpret_cast<decltype(&useStages)>(s_use_stages);
   auto &level = guest::field<std::int32_t>(world, kWorldLevel);
   const auto wanted = level;
-  if (wanted < static_cast<std::int32_t>(kGame)) {
-    return original(world);
-  }
-  // The game's arrays end after five levels: the added one stands in for the first meanwhile.
+  const auto from = static_cast<std::size_t>(wanted);
+  // The game's arrays end after five levels: an added one stands in for the first meanwhile.
+  const auto slot = from < kGame ? from : 0;
   auto &stages = guest::field<Stages>(world, kWorldStages);
-  const auto extra = static_cast<std::size_t>(wanted) - kGame;
-  const auto exchange = [&stages, extra] {
-    for (std::size_t kind = 0; kind < kKinds; ++kind) {
-      std::swap(stages[kind][0], s_stages[kind][extra]);
+  Stages own = stages;
+  stages[kMain][slot] = mainStage(world, from);
+  if (from >= kGame) {
+    for (std::size_t kind = kMain + 1; kind < kKinds; ++kind) {
+      stages[kind][slot] = s_stages[kind][from - kGame];
     }
-  };
-  exchange();
-  level = 0;
-  auto *const result = original(world);
+  }
+  level = static_cast<std::int32_t>(slot);
+  auto *const result = reinterpret_cast<decltype(&useStages)>(s_use_stages)(world);
   level = wanted;
-  exchange();
+  stages = own;
   guest::field<std::int32_t>(*guest::pointer<void *>(symbols::g_gfx_settings), kSettingsLevel) =
       wanted;
   return result;
@@ -338,13 +348,15 @@ void *RenderLevels::release(void *world) noexcept {
     return result; // another one has its stages here by now
   }
   constexpr std::size_t kRelease = 0x18;
-  for (auto &kind : s_stages) {
-    for (auto &stage : kind) {
-      if (auto *const held = std::exchange(stage, nullptr); held != nullptr) {
-        guest::callSlot<kRelease>(held);
-      }
+  const auto drop = [](void *&stage) {
+    if (auto *const held = std::exchange(stage, nullptr); held != nullptr) {
+      guest::callSlot<kRelease>(held);
     }
+  };
+  for (auto &kind : s_stages) {
+    std::ranges::for_each(kind, drop);
   }
+  std::ranges::for_each(s_full_post, drop);
   return result;
 }
 

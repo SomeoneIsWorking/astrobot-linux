@@ -344,10 +344,11 @@ int main(int argc, char **argv) {
   failed += readers(false);
   const auto before = playAll();
   failed += jumps();
-  failed += check(RenderLevels::extend(), "the game's code is the one this was written for");
+  failed += check(RenderLevels::known(), "the game's code is the one this was written for");
   for (const auto &piece : RenderLevels::replacements()) {
     GuestEntry(piece).replace();
   }
+  RenderLevels::extend();
   failed += readers(true) + dynamic(before) + fixed();
   std::printf("%s\n", failed == 0 ? "render levels: passed" : "render levels: FAILED");
   return failed == 0 ? 0 : 1;

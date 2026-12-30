@@ -31,7 +31,6 @@ class GameOptions:
     flamingo_flock: Fraction | None = None
     flowers: Fraction | None = None
     fsr_4k: bool = False
-    smallest_width: int | None = None  # the running game can be set to draw this small
 
 
 # Plan 0007: draws are the PC's bound; these keep distant collectibles and all the grass.
@@ -107,10 +106,12 @@ def add_upscale_argument(parser: argparse.ArgumentParser) -> None:
 
 def from_args(args: argparse.Namespace) -> GameOptions:
     """The preset `args.preset` names (none by default), with every switch `args` gives replacing its setting;
-    FSR upscaling (`args.upscale`) brings the 4K post path and FSR's jitter."""
+    FSR upscaling (`args.upscale`) brings the 4K post path and FSR's jitter, which the options menu has in the running
+    game (`native/src/frame_upscale.h`)."""
     options = PRESETS[args.preset] if getattr(args, "preset", None) else GameOptions()
     given = {name: getattr(args, name) for name in FIELDS if getattr(args, name, None) is not None}
-    return dataclasses.replace(options, **given, fsr_4k=bool(getattr(args, "upscale", False)))
+    upscale = getattr(args, "upscale", False) and not getattr(args, "options_menu", False)
+    return dataclasses.replace(options, **given, fsr_4k=upscale)
 
 
 def apply(executable: Path, options: GameOptions) -> int | None:
@@ -123,7 +124,7 @@ def apply(executable: Path, options: GameOptions) -> int | None:
               f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
     if options.fsr_4k:
         post_size.post_at_output(executable)
-        phases = fsr_jitter.widen_jitter(executable, post_size.OUTPUT_WIDTH, options.smallest_width)
+        phases = fsr_jitter.widen_jitter(executable, post_size.OUTPUT_WIDTH)
         print(f"FSR to 4K: post-processing at 3840x2160 at every DRS level; jitter over the whole render pixel, "
               f"{phases} phases", flush=True)
     if options.lod_ratio_bias is not None or options.lod_level_bias is not None:
