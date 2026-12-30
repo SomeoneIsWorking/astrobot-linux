@@ -61,16 +61,17 @@ def smallest_render_width(image: Executable) -> int:
     return min(render_scale.read_levels(image, address, fmt))
 
 
-def widen_jitter(executable: Path, output_width: int) -> int:
+def widen_jitter(executable: Path, output_width: int, smallest_width: int | None = None) -> int:
     """Gives `executable` FSR's jitter range and the phase count for FSR's output width in place;
-    returns the phase count."""
+    returns the phase count. `smallest_width` is a width below the DRS levels' that the game may be given."""
     with Executable(executable) as image:
         sites = [(symbol(site), symbol(callee), entry) for site, callee, entry in CALLS]
         for (site, callee, _), (name, callee_name, _) in zip(sites, CALLS):
             image.expect(site, call(site, callee), f"`call {callee_name}` at {name}")
         count_site = symbol(PHASE_COUNT)
         image.expect(count_site, PHASE_COUNT_CODE, "the jitter phase count `shl ecx,4; add ecx,0x10`")
-        phases = phase_count(smallest_render_width(image), output_width)
+        width = smallest_render_width(image)
+        phases = phase_count(min(width, smallest_width or width), output_width)
         at = image.append_code(bytes(PARAMS.size + len(CODE)))
         image.write(at, PARAMS.pack(symbol("taa_jitter_current") + RELINK_OFFSET,
                                     symbol("taa_jitter_previous") + RELINK_OFFSET) + CODE)

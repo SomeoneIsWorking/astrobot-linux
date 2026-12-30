@@ -90,6 +90,14 @@ void OriginalCode::relocate() {
   }
 }
 
+bool OriginalCode::pointedAt(std::uint64_t first, std::uint64_t end) {
+  const std::span table(guest::pointer<Elf64_Rela>(kRelocations), kRelativeRelocations);
+  return std::ranges::any_of(table, [first, end](const Elf64_Rela &entry) {
+    const auto target = static_cast<std::uint64_t>(entry.r_addend);
+    return target >= first && target < end;
+  });
+}
+
 void OriginalCode::redirect(std::uint64_t guest_address, void (*target)()) {
   auto *const code = guest::pointer<std::byte>(guest_address);
   const std::byte jump[6]{std::byte{0xff}, std::byte{0x25}};

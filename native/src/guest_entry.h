@@ -38,7 +38,8 @@ public:
 
 private:
   [[nodiscard]] std::span<std::byte> body() const noexcept;
-  void keepOriginal() const;
+  // Where a near jump reaches the native function; null for an import stub, which jumps far.
+  const std::byte *keepOriginal() const;
 
   const Replacement &m_replacement;
 };

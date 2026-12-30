@@ -1,4 +1,4 @@
-"""The size the running game renders at: its dynamic resolution picks one of five levels (decomp `docs/notes/drs.md`)."""
+"""The size the running game renders at: one of its levels, picked by its dynamic resolution or the player (decomp `docs/notes/drs.md`)."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from .executable import RELINK_OFFSET, symbol
 
 SETTINGS = "g_gfx_settings"  # a pointer
 LEVEL = 0x3093B4  # in the settings: the level of the frame being made
-WIDTHS, HEIGHTS = "drs_size_width_u32_1", "drs_size_height_u32_1"
-LEVELS = 5
+LOOKUP = "drs_level_check_stage"  # where the game looks a level's size up: `cmp <level>,<levels>`, then a `lea` of each table
+LEVELS, WIDTHS, HEIGHTS = 3, 0x09, 0x10  # in it
 
 
 class RenderLevel:
-    """Read from the game's memory, sizes included: a render scale changes them in the executable."""
+    """Read from the game's memory, sizes included: a render scale changes them, the options menu adds two."""
 
     def __init__(self, memory: Path) -> None:
         self.memory = memory
@@ -29,8 +29,10 @@ class RenderLevel:
 
             settings = read(symbol(SETTINGS) + RELINK_OFFSET, "<Q")
             level = read(settings + LEVEL, "<i") if settings else -1
-            if 0 <= level < LEVELS:
-                width, height = (read(symbol(name) + RELINK_OFFSET + 4 * level, "<I") for name in (WIDTHS, HEIGHTS))
+            lookup = symbol(LOOKUP) + RELINK_OFFSET
+            if 0 <= level < read(lookup + LEVELS, "<B"):
+                loads = (lookup + WIDTHS, lookup + HEIGHTS)
+                width, height = (read(load + 7 + read(load + 3, "<i") + 4 * level, "<I") for load in loads)
                 self.seen[level, width, height] += 1
 
     def report(self, label: str) -> str:

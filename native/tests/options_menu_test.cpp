@@ -6,7 +6,9 @@
 #include "hybrid/kytyGpuOptions.h"
 #include "options_menu.h"
 #include "original_code.h"
+#include "render_levels.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -28,6 +30,7 @@ using astrobot::GuestEntry;
 using astrobot::ModelDetail;
 using astrobot::OptionsMenu;
 using astrobot::PortOptions;
+using astrobot::RenderLevels;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
 using astrobot::test::OriginalCode;
@@ -64,10 +67,16 @@ struct Handle {
 // An object of the game, zeroed but for what a test writes.
 using Object = std::array<std::byte, 0x900>;
 
+// The game's string: up to 15 characters in place, longer ones elsewhere; `text` is a literal.
 void write(Object &object, std::size_t offset, std::string_view text) {
-  std::memcpy(&object[offset + 0x8], text.data(), text.size()); // at most 15 characters
+  constexpr std::size_t kInPlace = 0xf;
+  if (text.size() <= kInPlace) {
+    std::memcpy(&object[offset + 0x8], text.data(), text.size());
+  } else {
+    field<const char *>(object.data(), offset + 0x8) = text.data();
+  }
   field<std::size_t>(object.data(), offset + 0x18) = text.size();
-  field<std::size_t>(object.data(), offset + 0x20) = 0xf;
+  field<std::size_t>(object.data(), offset + 0x20) = std::max(text.size(), kInPlace);
 }
 
 template <typename T> void range(Object &object, std::size_t offset, std::vector<T> &items) {
@@ -172,7 +181,8 @@ std::string saved(const std::filesystem::path &file) {
 
 int menu(const std::filesystem::path &file) {
   int failed = 0;
-  std::ofstream(file) << R"({"small_shadows": "on", "model_detail": "full", "render_scale": "2/3",
+  std::ofstream(file)
+      << R"({"small_shadows": "on", "model_detail": "full", "render_resolution": "720p",
           "grass_shadows": "off", "vibration": "50",
           "motion_controls": "off", "fullscreen": "on", "frame_generation": "on"})";
   PortOptions options(file);
@@ -186,12 +196,12 @@ int menu(const std::filesystem::path &file) {
 
   Row shadows("small_shadows", {"off", "on"});
   Row detail("model_detail", {"reduced", "full"});
-  Row scale("render_scale", {"2/3", "5/6", "1"});
+  Row scale("render_resolution", {"720p", "900p", "1080p", "dynamic"});
   Row grass("grass_shadows", {"off", "on"});
   Row other("another_row", {"a", "b"});
   Page page({&other, &shadows, &detail, &scale, &grass});
   page.open();
-  failed += check(shadows.shown() == "on" && detail.shown() == "full" && scale.shown() == "2/3",
+  failed += check(shadows.shown() == "on" && detail.shown() == "full" && scale.shown() == "720p",
                   "the rows show the saved values");
   failed += check(!DisplayListBuild::choices().cuts.small_shadows, "small shadows are drawn");
   failed += check(DisplayListBuild::choices().cuts.grass_shadows, "grass shadows are not");
@@ -206,8 +216,9 @@ int menu(const std::filesystem::path &file) {
   grass.step(symbols::ui_toggle_row_next);
   failed += check(!DisplayListBuild::choices().cuts.grass_shadows, "grass shadows come at once");
   scale.step(symbols::ui_toggle_row_previous);
-  failed += check(PortOptions(file).values().at("render_scale") == "1",
-                  "a value for the next start is saved");
+  failed += check(PortOptions(file).values().at("render_resolution") == "dynamic" &&
+                      RenderLevels::chosen() == RenderLevels::kDynamic,
+                  "the render size changes at once and is saved");
   const auto before = saved(file);
   other.step(symbols::ui_toggle_row_next);
   failed += check(saved(file) == before, "a row of the game changes no port option");

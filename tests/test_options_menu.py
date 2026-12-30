@@ -136,14 +136,14 @@ class SettingsTest(FolderCase):
     def test_values_from_the_menu_shape_the_next_start(self) -> None:
         port_settings.load(self.file)
         values = json.loads(self.file.read_text())
-        self.file.write_text(json.dumps(values | {"render_resolution": "2/3", "shadow_quality": "low",
+        self.file.write_text(json.dumps(values | {"render_resolution": "720p", "shadow_quality": "low",
                                                   "grass_shadows": "on", "small_shadows": "on"}))
         options = self.play_options()
         self.assertEqual((options.render_scale, options.shadow_map_size, options.no_grass_shadow),
                          (Fraction(2, 3), 1024, False))
         with_menu = self.play_options("--options-menu")
         self.assertEqual((with_menu.render_scale, with_menu.shadow_map_size, with_menu.no_grass_shadow),
-                         (Fraction(2, 3), None, False))
+                         (None, None, False))
         self.assertEqual(self.play_options("--render-scale", "5/6").render_scale, Fraction(5, 6))
         self.assertEqual(json.loads(self.file.read_text())["small_shadows"], "on")
 
@@ -154,7 +154,13 @@ class SettingsTest(FolderCase):
         self.file.parent.mkdir()
         self.file.write_text(json.dumps({"render_resolution": "8K", "model_detail": "reduced"}))
         values = port_settings.load(self.file)
-        self.assertEqual((values["render_resolution"], values["model_detail"]), ("1", "reduced"))
+        self.assertEqual((values["render_resolution"], values["model_detail"]), ("dynamic", "reduced"))
+
+    def test_a_resolution_saved_by_an_earlier_version_is_kept(self) -> None:
+        self.file.parent.mkdir()
+        for old, scale in (("1", None), ("5/6", Fraction(5, 6)), ("2/3", Fraction(2, 3))):
+            self.file.write_text(json.dumps({"render_resolution": old}))
+            self.assertEqual(self.play_options().render_scale, scale)
 
 
 if __name__ == "__main__":

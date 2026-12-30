@@ -31,6 +31,7 @@ class GameOptions:
     flamingo_flock: Fraction | None = None
     flowers: Fraction | None = None
     fsr_4k: bool = False
+    smallest_width: int | None = None  # the running game can be set to draw this small
 
 
 # Plan 0007: draws are the PC's bound; these keep distant collectibles and all the grass.
@@ -122,7 +123,7 @@ def apply(executable: Path, options: GameOptions) -> int | None:
               f"tiles {list(zip(sizes['tiles_x'], sizes['tiles_y']))}", flush=True)
     if options.fsr_4k:
         post_size.post_at_output(executable)
-        phases = fsr_jitter.widen_jitter(executable, post_size.OUTPUT_WIDTH)
+        phases = fsr_jitter.widen_jitter(executable, post_size.OUTPUT_WIDTH, options.smallest_width)
         print(f"FSR to 4K: post-processing at 3840x2160 at every DRS level; jitter over the whole render pixel, "
               f"{phases} phases", flush=True)
     if options.lod_ratio_bias is not None or options.lod_level_bias is not None:

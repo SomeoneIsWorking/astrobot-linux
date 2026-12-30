@@ -49,7 +49,7 @@ PAGES = (
     Page("display", "DISPLAY", (
         Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on"),
         Setting("render_resolution", "Render Resolution", "Resolution the picture is drawn at before upscaling.",
-                (("2/3", "720p"), ("5/6", "900p"), ("1", "1080p")), "1", next_start=True),
+                (("720p", "720p"), ("900p", "900p"), ("1080p", "1080p"), ("dynamic", "Dynamic")), "dynamic"),
         Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off",
                 next_start=True),
         Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on"))),
@@ -61,6 +61,10 @@ PAGES = (
         Setting("vibration", "Vibration", "Strength of the controller's vibration.", LEVELS, "100"),
         Setting("motion_controls", "Motion Controls", "Uses the controller's motion sensors.", ON_OFF, "off")), on_camera_page=True),
 )
+# Render scales a start writes into the executable without the menu, which draws at these sizes itself.
+RENDER_SCALES = {"720p": Fraction(2, 3), "900p": Fraction(5, 6)}
+# What earlier versions saved. Their "1" was the game's own choice of 1080p to 4K.
+RENAMED = {"render_resolution": {"2/3": "720p", "5/6": "900p", "1": "dynamic"}}
 SETTINGS = {setting.name: setting for page in PAGES for setting in page.settings}
 # What the launcher has a switch for, too: its name there, and what it is without the launcher's word.
 LAUNCHER = {"fullscreen": ("Fullscreen", False), "frame_generation": ("FrameGeneration", True),
@@ -89,7 +93,8 @@ def load(file: Path) -> dict[str, str]:
         saved = {}
     except json.JSONDecodeError as error:
         raise SystemExit(f"{file} is not readable ({error}): repair or remove it") from error
-    values = {name: saved[name] if saved.get(name) in dict(setting.choices) else setting.default
+    chosen = {name: RENAMED.get(name, {}).get(saved.get(name), saved.get(name)) for name in SETTINGS}
+    values = {name: chosen[name] if chosen[name] in dict(setting.choices) else setting.default
               for name, setting in SETTINGS.items()}
     for name, choice in launcher_choices().items():
         if saved.get(f"launcher_{name}") != choice:
@@ -108,8 +113,10 @@ def game_options(values: dict[str, str], options: GameOptions, *, menu: bool) ->
     """`options` of the command line, with what they leave open taken from `values`. With the `menu`, what its rows change
     in the running game stays out of the executable."""
     changes = {}
-    if options.render_scale is None and values["render_resolution"] != "1":
-        changes["render_scale"] = Fraction(values["render_resolution"])
+    if options.render_scale is None and menu:
+        changes["smallest_width"] = 1280
+    elif options.render_scale is None:
+        changes["render_scale"] = RENDER_SCALES.get(values["render_resolution"])
     if options.shadow_map_size is None and values["shadow_quality"] == "low" and not menu:
         changes["shadow_map_size"] = 1024
     if values["grass_shadows"] == "on" or menu:

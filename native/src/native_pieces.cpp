@@ -10,10 +10,12 @@
 #include "options_menu.h"
 #include "output_volumes.h"
 #include "register_writer.h"
+#include "render_levels.h"
 #include "sound_categories.h"
 #include "state_flush.h"
 #include "sun_shadow_size.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -120,6 +122,28 @@ void put(const Replacement &piece) {
   }
 }
 
+// The render sizes come with all their functions or not at all.
+void putRenderLevels() {
+  const auto pieces = RenderLevels::replacements();
+  if (std::ranges::any_of(pieces, [](const Replacement &piece) {
+        return GuestEntry(piece).state() == GuestEntry::State::Absent;
+      })) {
+    return;
+  }
+  if (!std::ranges::all_of(pieces,
+                           [](const Replacement &piece) {
+                             return GuestEntry(piece).state() == GuestEntry::State::Original;
+                           }) ||
+      !RenderLevels::extend()) {
+    lucent::warn("native", "the render resolution stays the game's own: its code is not the one "
+                           "this was written for");
+    return;
+  }
+  for (const auto &piece : pieces) {
+    put(piece);
+  }
+}
+
 [[gnu::constructor]] void install() {
   // ASTROBOT_NATIVE=0 leaves the game's own functions in place.
   if (const auto *value = std::getenv("ASTROBOT_NATIVE");
@@ -147,6 +171,7 @@ void put(const Replacement &piece) {
       const bool shown = menu != nullptr && std::string_view(menu) == "1";
       if (shown) {
         OptionsMenu::show(options);
+        putRenderLevels();
       }
       for (const auto pieces :
            {shown ? OptionsMenu::replacements() : std::span<const Replacement>(),

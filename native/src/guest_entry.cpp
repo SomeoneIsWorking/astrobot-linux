@@ -1,14 +1,11 @@
 #include "guest_entry.h"
 
+#include "guest_code.h"
 #include "guest_memory.h"
 
 #include <array>
-#include <cerrno>
 #include <cstring>
 #include <link.h>
-#include <sys/mman.h>
-#include <system_error>
-#include <unistd.h>
 
 namespace astrobot {
 namespace {
@@ -65,47 +62,39 @@ GuestEntry::State GuestEntry::state() const noexcept {
   return hash(code) == m_replacement.hash ? State::Original : State::Changed;
 }
 
-void GuestEntry::keepOriginal() const {
+const std::byte *GuestEntry::keepOriginal() const {
   const auto code = body();
   if (m_replacement.moved == 0) { // jmp [rip+offset]
     std::int32_t offset = 0;
     std::memcpy(&offset, code.data() + 2, sizeof(offset));
     std::memcpy(static_cast<void *>(m_replacement.original), code.data() + 6 + offset,
                 sizeof(*m_replacement.original));
-    return;
+    return nullptr;
   }
-  const auto size = m_replacement.moved + sizeof(Jump);
-  auto *const memory = static_cast<std::byte *>(
-      mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0));
-  if (memory == MAP_FAILED) {
-    throw std::system_error(errno, std::generic_category(), m_replacement.name);
-  }
-  std::memcpy(memory, code.data(), m_replacement.moved);
-  const auto jump = jumpTo(code.data() + m_replacement.moved);
-  std::memcpy(memory + m_replacement.moved, jump.data(), jump.size());
-  if (mprotect(memory, size, PROT_READ | PROT_EXEC) != 0) {
-    throw std::system_error(errno, std::generic_category(), m_replacement.name);
-  }
-  *m_replacement.original = reinterpret_cast<void (*)()>(memory);
+  // The instructions that move, the way on to the rest, and the native function's address in reach.
+  const auto memory = guest::nearMemory(m_replacement.moved + 2 * sizeof(Jump));
+  std::memcpy(memory.data(), code.data(), m_replacement.moved);
+  const auto rest = jumpTo(code.data() + m_replacement.moved);
+  std::memcpy(memory.data() + m_replacement.moved, rest.data(), rest.size());
+  auto *const native = memory.data() + m_replacement.moved + rest.size();
+  const auto jump = jumpTo(reinterpret_cast<const void *>(m_replacement.native));
+  std::memcpy(native, jump.data(), jump.size());
+  guest::seal(memory);
+  *m_replacement.original = reinterpret_cast<void (*)()>(memory.data());
+  return native;
 }
 
 void GuestEntry::replace() const {
-  if (m_replacement.original != nullptr) {
-    keepOriginal();
+  const auto code = body();
+  const auto *const near = m_replacement.original != nullptr ? keepOriginal() : nullptr;
+  if (near == nullptr) {
+    guest::writeCode(code.data(), jumpTo(reinterpret_cast<const void *>(m_replacement.native)));
+    return;
   }
-  const auto jump = jumpTo(reinterpret_cast<const void *>(m_replacement.native));
-  const auto page = static_cast<std::uintptr_t>(sysconf(_SC_PAGESIZE));
-  auto *const code = body().data();
-  const auto skew = reinterpret_cast<std::uintptr_t>(code) % page;
-  auto *const start = code - skew;
-  const auto size = skew + jump.size();
-  if (mprotect(start, size, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
-    throw std::system_error(errno, std::generic_category(), m_replacement.name);
-  }
-  std::memcpy(code, jump.data(), jump.size());
-  if (mprotect(start, size, PROT_READ | PROT_EXEC) != 0) {
-    throw std::system_error(errno, std::generic_category(), m_replacement.name);
-  }
+  std::array<std::byte, 5> jump{std::byte{0xe9}}; // jmp rel32
+  const auto offset = guest::offsetTo(near, code.data() + jump.size());
+  std::memcpy(jump.data() + 1, &offset, sizeof(offset));
+  guest::writeCode(code.data(), jump);
 }
 
 } // namespace astrobot

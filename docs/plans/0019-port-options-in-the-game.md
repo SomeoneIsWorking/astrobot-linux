@@ -27,7 +27,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 | Page | Rows |
 |---|---|
 | Graphics | Small Shadows, Model Detail, Shadow Quality, Grass Shadows (at once) |
-| Display | Fullscreen, Frame Generation (at once); Render Resolution, FSR Upscaling (next start) |
+| Display | Fullscreen, Frame Generation, Render Resolution (at once); FSR Upscaling (next start) |
 | Audio | Volume, Music, Effects (Off, 25 to 100 %, at once) |
 | Controls | the game's two camera rows; Vibration (Off, 25 to 100 %), Motion Controls (at once) |
 | the game's | Accessibility, HDR Settings (never on Linux: the runtime finds HDR displays on Windows only) |
@@ -70,6 +70,17 @@ patches it, as before.
   With the menu, a change past it is saved and shows in the open menu (`OptionsMenu::update`, called through the menu's own
   frame); without the menu F11 is for that run only, as before.
 
+- Render Resolution: 720p, 900p, 1080p, Dynamic (default, the game's own choice as before). `native/src/render_levels.*`
+  gives the game two more levels, 900p and 720p, before it starts: longer size tables, and stages of their own from the
+  game's own loop. A fixed size goes through the game's switch for a fixed level; its two controllers never reach the added
+  ones. Only with the menu; without it a start with 720p or 900p scales the run's executable as before, and 1080p is then
+  the same as Dynamic. A file from before this keeps its meaning: "1" is Dynamic, 5/6 and 2/3 are 900p and 720p.
+  `render_levels_test`: Dynamic gives the unpatched game's levels frame for frame, a fixed size holds under any load, and
+  every reader of the size tables is known. `render_stages_test`: the game's five levels are built as before; the added two
+  have 1080p's 231 textures, the 104 that follow the render size at their own; each level draws with its own stages, released
+  once. Memory: the shared blocks do not grow (both sizes stay under 1080p's use of each; table in decomp
+  `docs/notes/drs.md`); the added stages take about 39 MiB together outside them.
+
 ### Launcher
 
 Fullscreen, frame generation and motion controls have a switch in the launcher, too. The last change wins: the port's file also
@@ -107,13 +118,14 @@ Everything the tests cannot show, for one run with `--options-menu`:
   is open moves the row.
 - Frame Generation switched on and off a few times: the picture goes on through each change. The replays' window
   is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
-- Render Resolution, once it is live: 720p, 900p and 1080p hold in play whatever the load, Dynamic still moves, and nothing smears
-  at a change. The size line of a measured window tells the level.
+- Render Resolution in a level, each of 720p, 900p, 1080p and Dynamic: the size of the `[game]` line and the frame rate. The
+  three sizes hold whatever the load, Dynamic still moves, and nothing smears at a change.
+- The renderer's graphics memory before and after about ten changes of the size: it has to level off.
 
 Left:
 - The run above; then the pages come without the switch.
 - No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. All but Render Resolution and FSR Upscaling do since 12-31,
+  Quality, Grass Shadows, Motion Controls act live. All but FSR Upscaling do since 12-31,
   not yet seen in the game.
 - The port's texts are English in every language.
 - Flowers, small-object size and grass density, once their pieces are native.
@@ -127,7 +139,7 @@ Left:
   changes the same ones.
 - Changed at once: what the native build decides (small objects, small shadow casters, shadow map size, grass
   shadows, later grass and flowers).
-- Changed at the next start, and marked so in the menu: what sizes the game's buffers (render scale, FSR to 4K).
+- Changed at once too (the user, 12-31): what sizes the game's buffers (render resolution, FSR to 4K).
 
 ## Order
 

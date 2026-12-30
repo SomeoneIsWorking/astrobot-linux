@@ -6,6 +6,7 @@
 #include "lucent/platform.h"
 #include "lucent/text.h"
 #include "output_volumes.h"
+#include "render_levels.h"
 #include "sound_categories.h"
 #include "sun_shadow_size.h"
 
@@ -90,6 +91,11 @@ void PortOptions::apply() const noexcept {
   SoundCategories::choose({.music = part("music_volume"), .effects = part("effects_volume")});
   SunShadowSize::atMost(chosen("shadow_quality") == "low" ? SunShadowSize::kLow
                                                           : SunShadowSize::kGame);
+  const auto size = chosen("render_resolution");
+  RenderLevels::choose(size == "720p"    ? RenderLevels::k720p
+                       : size == "900p"  ? RenderLevels::k900p
+                       : size == "1080p" ? RenderLevels::k1080p
+                                         : RenderLevels::kDynamic);
   RendererOptions::choose(renderer());
 }
 
