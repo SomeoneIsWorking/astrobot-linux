@@ -173,7 +173,7 @@ recorded frames (`KYTY_DRAW_RUN_KEY_DIAG`, all 73,419 draws it counted), each dr
   it when pipeline and textures are the same: at most two thirds of the draws. Fewer will join where their buffers lie in different
   host buffers.
 - No large texture array: it would add 5.9 % of the draws at most, and its lifetime rules are the largest and riskiest part.
-- **Stopped on 12-30: the gain is too small.** Per frame of the replay the command processor needs 253 million instructions (diagnostics build,
+- **Stopped on 12-30: the gain is too small** (parked as branch `join-draws` of the fork, 9d0f607d). Per frame of the replay the command processor needs 253 million instructions (diagnostics build,
   last three frames, no draw joined). The renderer's own counters by kind of draw:
 
 | kind of draw | draws a frame | instructions each | share of the cost |
