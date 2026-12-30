@@ -14,6 +14,11 @@ the frame are replaced by cheaper ones, ordered by how much of the frame they ta
 The goal is a steady 60 fps at 1920x1080 on the PC (Ryzen 7 5700X, RX 6700 XT): 16.7 ms a frame, of which the graphics chip and
 the command processor may each use 12, so that a busy moment still fits.
 
+Full runs of the game are kept to the fewest (the user, 2026-12-30). The run at the gate stays, as it answers every open question in
+one go, and no other is planned: a part is proven with small tests and with what is on disk (the display lists of Aerial Garden through
+`weigh_lists`, the command processor's captures through `tools/cp_replay.py`, the recorded pass times). Finished parts are looked at
+together in one later run.
+
 ## Budget
 
 Milliseconds a frame. "Today" is measured, each column in one scene; "target" is a target and nothing has reached it.
