@@ -217,3 +217,22 @@ equal windows differ by 0.1 fps. The wall is moving sand and the camera drifted,
 - `no-transparents` leaves out the list `Transparent` only. The sand and its dust come from another list: they stay in its picture and
   its two-target pass still takes 7.2 ms. So this window says nothing about what the layers cost.
 - The index clamp stays on.
+
+## The shared run of 12-31
+
+Hidden, 1920x1080, `--preset performance`, the optimized renderer of fork 2aecf155 (sand wall, plants, clamp batches). One window of 330 frames
+for each choice; the first garden window fell on the flight in and is left out.
+
+| place | choice | fps, median | chip busy a frame |
+|---|---|---|---|
+| hourglass gate | layers and sand shaded once per 2x2 pixels | 59.1 | 13.7 ms |
+| hourglass gate | every pixel shaded | 45.2 | 18.7 ms |
+| Aerial Garden, standing on the path | far shadows drawn less often | 39.6 | 12.7 ms |
+| Aerial Garden, standing on the path | far shadows drawn every frame | 37.9 | 18.4 ms |
+
+- The gate had 49.0 fps with the layers alone (12-30), so the sand wall gives about 10 more. The display of the run is at 60.
+- The garden holds no window without the plant cut, so the run says nothing about its frame rate; the replay's 1.1 ms stands.
+- Far shadows: 1.7 fps in one pair of windows, too little to count without a repeat. They stay off.
+- Suspend for two minutes with the memory moved out (9,263 to 90 MB resident, 7.8 GB in swap): moving pictures at 30 to 35 a second from the
+  first second after it, sound at the level of before, scene complete, no lost device. Graphics memory stays taken (7.2 GB).
+- Renderer installed for the player on 12-31; the one before it is in `build/previous/`.

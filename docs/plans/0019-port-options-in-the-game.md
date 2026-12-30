@@ -12,7 +12,7 @@ menu, restructured the way a PC game's is. A separate overlay is not what is wan
 
 ## Where it stands
 
-2026-12-30: built, not yet seen in the running game, so behind `--options-menu` (`play` and `serve`): the title screen loads the
+2026-12-31: seen in the running game with two faults (the Controls page over three others on the first opening, three pages without a title), so behind `--options-menu` (`play` and `serve`): the title screen loads the
 menu's level too, and a fault in it could keep the game from starting. How the menu works: decomp `docs/notes/options-menu.md`.
 
 - `astrobot_probe/port_settings.py` owns the settings: pages, titles, values, defaults, what a value does at start, and the
