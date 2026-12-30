@@ -122,9 +122,29 @@ Garden the PC is bound by the renderer's command-processor thread, so these piec
    the records of dirty bit 51. `draw_layer_test` runs 30,000 random sequences through both: the same calls and the same
    memory. One hidden run (2026-12-30, start of the sponge bath, turning and walking): whole pictures right, no error.
 
-With these a mesh draw is native from the draw request to the command buffer. Next: a draw goes to the PC renderer as a draw,
-where today it is written as console commands that the renderer reads back. The functions between the build and the walk
+With these a mesh draw is native from the draw request to the command buffer. The next part is below, "Draws straight to the PC
+renderer". The functions between the build and the walk
 (`display_list_run`, `display_list_execute`) stay the game's: they only copy hooks and pass the list on.
+
+### Draws straight to the PC renderer (design, 2026-12-30; not built)
+
+Today the flush writes registers and the renderer works out from them, for every draw, which textures and buffers are meant and
+whether their memory changed: about 40,000 instructions for a solid object, 15,000 for a shadow (plan 0011, by pass). The native
+draw layer knows what changed since the last draw, because it is what changes it.
+
+- Command buffers are filled on several threads and handed over later, so a draw stays in its command buffer to keep its
+  order: one packet of the port's own (a NOP the console would skip) in place of the register packets and the draw.
+- The first draw of a group is written as today and sets everything up. Each following one that keeps pipeline, targets and
+  textures becomes the packet: index range, instance count, first vertex, and only the buffers and constants that differ.
+- The renderer resolves those and draws; what the group shares is not looked at again. Its present continuation of a draw
+  (`DrawRun`) finds by comparing registers what the packet says, and still resolves every buffer.
+- Whatever else comes between two draws ends the group, and so does an image or buffer the renderer replaced meanwhile: then
+  the draw takes the full path. The packet therefore refers to its complete state, which the full path can read.
+- After that, the arrays of a list (`display_list_arrays`) are written into memory the graphics chip reads directly, so they
+  need neither a copy nor write tracking.
+
+Order of work: the packet and its reader in the renderer; a test that sends the same random draws both ways and compares what
+the renderer records; then one look at the game. Not known yet: how many buffers differ from draw to draw, which sets the gain.
 
 Lighter than the original (the user, 2026-12-29): a native piece may leave heavy work out or fake it, and the picture may
 change. Each piece is still proven equal to the game's code first, so that a later difference is one that was chosen. The
