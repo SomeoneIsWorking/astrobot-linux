@@ -173,10 +173,26 @@ recorded frames (`KYTY_DRAW_RUN_KEY_DIAG`, all 73,419 draws it counted), each dr
   it when pipeline and textures are the same: at most two thirds of the draws. Fewer will join where their buffers lie in different
   host buffers.
 - No large texture array: it would add 5.9 % of the draws at most, and its lifetime rules are the largest and riskiest part.
-- Gain not known. The earlier 9 + 2 ms assumed 282 stretches and the average price of a draw. Fewer draws can join, and those are
-  already the cheaper ones, because the renderer takes over most of their state from the draw before.
-- First test: the vertex-stage form's replay gives the price of a joined draw against one that is taken over. The pixel stage follows if
-  that price holds.
+- **Stopped on 12-30: the gain is too small.** Per frame of the replay the command processor needs 253 million instructions (diagnostics build,
+  last three frames, no draw joined). The renderer's own counters by kind of draw:
+
+| kind of draw | draws a frame | instructions each | share of the cost |
+|---|---|---|---|
+| takes over the state of the one before it | 4,888 | 28,200 | 54 % |
+| another pipeline | 689 | 71,800 | 20 % |
+| starts a rendering instance | 352 | 90,400 | 13 % |
+| other textures or structure | 287 | 69,000 | 8 % |
+| the first of a frame, with the work beside the draws | 1 | 12.8 million | 5 % |
+
+  Joining skips about 6,000 of the 28,200 (read from the steps; no joined draw was measured). With the two-thirds limit that is about 10 % of
+  the cost at best: under 3 of the 26.3 ms, and under 2 with the port's lighter lists. The vertex-stage form alone would reach about 1 %.
+- In the replay no draw joined at all: the game's settings bind constants as uniform buffers (`KYTY_UNIFORM_BUFFERS=1`), which the joined shader
+  refuses. The focused test ran without the game's settings. A test of the renderer has to run with the switches of the recording.
+
+### 8. Draws that cannot take over the state before them
+
+A quarter of the draws, 1,328 a frame, cost 40 % of the instructions, at 69,000 to 90,000 each against 28,200. If they cost as much as the others, about
+a quarter of the total would go; that is the ceiling, not an expectation. Next: which of their steps repeat work whose inputs did not change.
 
 ## The run at the gate
 
