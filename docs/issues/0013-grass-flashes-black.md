@@ -199,7 +199,8 @@ or skipped, and each consumer waits for its own count before it runs the list. T
 producer's store), `tests.test_run_root` the `play` root.
 
 In the native draw threads (`native/src/draw_thread.*`, 2026-12-31) `KickGate` keeps the same order, without the patched instructions. `draw_threads_test` counts how often a list is
-drawn before what it reads was prepared, over 10,000 frames of threads delayed at random: 7,500 to 9,400 times by the game's own loops, never by the native ones. No start of the game has shown them yet. The patch
+drawn before what it reads was prepared, over 10,000 frames of threads delayed at random: 7,500 to 9,400 times by the game's own loops without the patch, never by the native ones. These
+are the two hand-overs the patch closes, both of the grass field; with the patch the order was already kept, so the native threads change no picture here. The falling leaves (issue 0017) are not a case of it. No start of the game has shown them yet. The patch
 stays for `ASTROBOT_NATIVE=0` and for an executable the native threads were not written for.
 
 Proof, the scripted hidden route (`diag_run4.py`, diag renderer `KYTY_DIAG_BLACK`, 11 loops, 127 s,
