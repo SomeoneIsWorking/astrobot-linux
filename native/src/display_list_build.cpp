@@ -10,7 +10,9 @@
 #include "list_recorder.h"
 #include "recorded_choices.h"
 #include "shared_materials.h"
+#include "renderer_options.h"
 #include "shared_poses.h"
+#include "shown_levels.h"
 #include "tiny_models.h"
 
 #include <algorithm>
@@ -365,7 +367,7 @@ public:
         m_skins(wanted<Matrix>(Wants::matrices_3)), m_previous(wanted<Matrix>(Wants::matrices_1)),
         m_bounds(wanted<Bounds>(Wants::culling)),
         m_bounds_indices(wanted<std::int32_t>(Wants::culling)), m_view(job),
-        m_shadows_for(shadows_for), m_sight(sight), m_cuts(cuts),
+        m_shadows_for(shadows_for), m_sight(sight), m_cuts(cuts), m_levels(cuts),
         m_shared_materials(shared_materials), m_tiny_models(tiny_models),
         m_clears_names(clears_names) {
   }
@@ -377,6 +379,7 @@ public:
       return;
     }
     const Subject subject(request);
+    m_groups_shown = m_levels.of(request);
     const auto copies = static_cast<std::int32_t>(std::max(subject.copy_count, 1U));
     for (std::int32_t copy = 0; copy < copies; ++copy) {
       addCopy(subject, static_cast<std::uint32_t>(copy));
@@ -583,7 +586,7 @@ private:
       return;
     }
     const auto group = part->group;
-    if (request.group_shown != nullptr && group >= 0 && request.group_shown[group] == 0) {
+    if (m_groups_shown != nullptr && group >= 0 && m_groups_shown[group] == 0) {
       return;
     }
     auto *material = request.bindings != nullptr ? request.bindings[part->binding] : nullptr;
@@ -828,9 +831,11 @@ private:
   const MainView *const m_shadows_for; // null for a list that is not a shadow map's
   const Sight *const m_sight;          // null for a list that keeps hidden models
   const ListCuts &m_cuts;
-  SharedMaterials *const m_shared_materials; // null: every copy has its own
-  TinyModels::List *const m_tiny_models;     // null: they stay
-  const bool m_clears_names;                 // only the list the game asked for
+  ShownLevels m_levels;
+  const std::uint8_t *m_groups_shown = nullptr; // of the request being added
+  SharedMaterials *const m_shared_materials;    // null: every copy has its own
+  TinyModels::List *const m_tiny_models;        // null: they stay
+  const bool m_clears_names;                    // only the list the game asked for
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
 };
@@ -912,6 +917,7 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   const auto bucket = callersBucket(__builtin_frame_address(0));
   const auto chosen = choices();
   detail(chosen.detail);
+  RendererOptions::chooseContactShadows(!chosen.no_contact_shadows);
   const bool orthographic = isOrthographic(job->projection);
   if (!orthographic) {
     s_main_view.see(bucket, job->projection, job->camera);

@@ -64,6 +64,11 @@ bool RendererOptions::upscaleFrom(std::uint32_t frame, bool on) noexcept {
   return taken;
 }
 
+bool RendererOptions::chooseContactShadows(bool on) noexcept {
+  return s_contact_shadows.load(std::memory_order_relaxed) == on ||
+         s_contact_shadows.exchange(on) == on || tell(KYTY_GPU_OPTION_CONTACT_SHADOWS, on);
+}
+
 void RendererOptions::listen(FullscreenChanged changed) noexcept {
   s_fullscreen_changed = changed;
   if (const auto listen =

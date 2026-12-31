@@ -44,6 +44,10 @@ int refusedChoices() {
   });
   int failed = 0;
   // Off again at the end, as the renderer started.
+  for (const bool on : {false, true}) {
+    failed +=
+        check(RendererOptions::chooseContactShadows(on), "the renderer takes the contact shadows");
+  }
   for (const bool on : {true, false}) {
     choices.motion_controls = on;
     choices.fullscreen = on;

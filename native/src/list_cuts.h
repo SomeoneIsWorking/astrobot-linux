@@ -61,6 +61,10 @@ struct ListCuts {
   bool grass : 1 = false;
   bool transparents : 1 = false;
   bool tiny_models : 1 = false; // tiny_models.h
+  // Of the garden's largest meshes (shown_levels.h).
+  bool leaves : 1 = false; // the small ones over the ground
+  bool fine_leaves : 1 = false;
+  bool fine_pillars : 1 = false;
 
   // `orthographic`: the list is of a sun shadow's view.
   [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;
@@ -69,8 +73,8 @@ struct ListCuts {
   }
 };
 
-// What makes the lists lighter than the game's.
-struct ListChoices {
+// What makes the lists lighter than the game's. Its size lets it be read and written at once.
+struct alignas(std::uint64_t) ListChoices {
   bool shares_poses = false; // shared_poses.h
   ListCuts cuts;
   ModelDetail::Level detail = ModelDetail::Level::Game;
@@ -78,7 +82,8 @@ struct ListChoices {
   // shared_materials.h
   bool joined_grass : 1 = false;
   bool far_materials : 1 = false;
-  bool joined_pieces : 1 = false; // joined_pieces.h
+  bool joined_pieces : 1 = false;      // joined_pieces.h
+  bool no_contact_shadows : 1 = false; // the renderer's part: RendererOptions
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

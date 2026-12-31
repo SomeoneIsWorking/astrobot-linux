@@ -57,14 +57,18 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                    .sun_shadows = chosen("no-sun-shadows"),
                    .grass = chosen("no-grass"),
                    .transparents = chosen("no-transparents"),
-                   .tiny_models = chosen("no-tiny-models")},
+                   .tiny_models = chosen("no-tiny-models"),
+                   .leaves = chosen("no-leaves"),
+                   .fine_leaves = chosen("coarser-leaves"),
+                   .fine_pillars = chosen("coarser-pillars")},
           .detail = chosen("coarsest-models")  ? Level::Coarsest
                     : chosen("coarser-models") ? Level::Coarser
                                                : Level::Game,
           .keeps_far_shadows = chosen("kept-far-shadows"),
           .joined_grass = chosen("joined-grass"),
           .far_materials = chosen("far-materials"),
-          .joined_pieces = chosen("joined-pieces")};
+          .joined_pieces = chosen("joined-pieces"),
+          .no_contact_shadows = chosen("no-contact-shadows")};
 }
 
 } // namespace astrobot

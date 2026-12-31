@@ -88,7 +88,7 @@ struct Hook {
 };
 
 struct ModelData {
-  alignas(8) std::byte model[0x1a0];
+  alignas(8) std::byte model[0x1d8];
   alignas(8) std::byte instance[0x240];
   ModelPartGroup groups[kGroups];
   Matrix nodes[5][kNodes];
@@ -767,6 +767,47 @@ bool buildsBeside(World &world, Vtables &vtables, Build game) {
   return Memory::extra_calls > 0;
 }
 
+// The pillars a level coarser: the list the game builds when it chose the next level itself.
+bool pillarsCoarser(World &world, Vtables &vtables, Build game) {
+  astrobot::ListChoices choices{};
+  choices.cuts.fine_pillars = true;
+  DisplayListBuild::choose(choices);
+  constexpr std::uint64_t kSeeds = 3000;
+  std::int32_t items = 0;
+  for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+    const auto capacity = Scene(world, vtables, seed).capacity();
+    const auto level = [&](std::uint64_t further) {
+      for (int i = 0; i < kRequests; ++i) {
+        auto &data = world.models[i];
+        const bool pillar = i % 2 == 0 && world.requests[i].model != nullptr;
+        field<const char *>(data.model, 0x10) =
+            i % 2 == 0 ? "general_rock_l_pillar_d" : "general_rock_m_pillar_a";
+        field<std::uint16_t>(data.model, 0x42) = kGroups;
+        const auto chosen = std::min<std::uint64_t>(
+            (seed + static_cast<std::uint64_t>(i)) % kGroups + (pillar ? further : 0), kGroups - 1);
+        for (std::uint64_t group = 0; group < kGroups; ++group) {
+          data.group_shown[group] = static_cast<std::uint8_t>(group == chosen);
+        }
+      }
+      std::vector<std::byte> start;
+      append(start, &world, sizeof(World));
+      return start;
+    };
+    const auto finer = level(0);
+    const auto expected = run(world, level(1), capacity, seed, game);
+    const auto actual = run(world, finer, capacity, seed, &DisplayListBuild::build);
+    if (!sameCalls(expected.calls, actual.calls, seed) ||
+        !sameBytes("list of coarser pillars", expected.result, actual.result, seed)) {
+      return false;
+    }
+    items += expected.items;
+  }
+  DisplayListBuild::choose({});
+  std::printf("%lu builds with coarser pillars: %d items as the game lists the next level\n",
+              kSeeds, items);
+  return items > 0;
+}
+
 int test(const char *executable) {
   const OriginalCode original(executable);
   prepare();
@@ -800,7 +841,7 @@ int test(const char *executable) {
     calls += expected.calls.size();
   }
   std::printf("%lu builds: the lists of %zu items and %zu calls the same\n", kSeeds, items, calls);
-  return buildsBeside(*world, *vtables, build) ? 0 : 1;
+  return buildsBeside(*world, *vtables, build) && pillarsCoarser(*world, *vtables, build) ? 0 : 1;
 }
 
 } // namespace

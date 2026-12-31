@@ -30,12 +30,17 @@ public:
   // The game's first frame with it. False when the renderer keeps what it has.
   static bool upscaleFrom(std::uint32_t frame, bool on) noexcept;
 
+  // The sun's fine shadows near the camera, drawn at start. Any thread, any number of times.
+  // False when the renderer does not take the change.
+  static bool chooseContactShadows(bool on) noexcept;
+
   // `changed` hears of each change the player makes past the menu (F11), on the window's thread.
   using FullscreenChanged = void (*)(bool fullscreen);
   static void listen(FullscreenChanged changed) noexcept;
 
 private:
   static inline Choices s_chosen{};
+  static inline std::atomic<bool> s_contact_shadows = true;
   static inline std::atomic<FullscreenChanged> s_fullscreen_changed = nullptr;
 };
 

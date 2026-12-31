@@ -381,7 +381,8 @@ What can go, all savings estimated:
 
 ### Four cuts to the chip's largest parts
 
-Found 12-31 in `aerial-4` and in the list recording of 12-30. None is built. All milliseconds are estimates: the recordings give counts and the
+Found 12-31 in `aerial-4` and in the list recording of 12-30. The leaves, the contact shadows and the pillars are choices of `ctl lighter`, off
+for the player and not yet seen in the game; skinning is not built. All milliseconds are estimates: the recordings give counts and the
 time of each pass and dispatch at an unknown clock, and only the shares are carried over to the 4.8, 3.3 and 0.9 ms above.
 
 - **G-buffer:** the times of its passes in six frames were fitted to the indices of each shader; 16 % of the variation is unexplained. Plants
@@ -392,29 +393,47 @@ time of each pass and dispatch at an unknown clock, and only the shares are carr
 
 | what | now | estimated cost | what would replace it | estimated saving | what is seen |
 |---|---|---|---|---|---|
-| the small leaves over the ground | model `aerial_garden_area_1v_small_leaves`, `vs:a93d2973` with `ps:c88ebedb`, bucket `OpaqueGrass`: 35 draws, 1.96 M of 17.3 M indices, no depth prepass, no shadow, one level | 0.8 | half of each mesh's indices | 0.4 | thinner leaves |
-| | | | all left out | 0.8 | bare ground there |
-| short sun shadows by screen march | `cs:cae14211` (guest 0x5007cd200), one dispatch, 960x540 | 0.5 | the image filled with 1.0 | 0.5 | no fine contact shadows within 10 m |
+| the small leaves over the ground | model `aerial_garden_area_1v_small_leaves`, `vs:a93d2973` with `ps:c88ebedb`, bucket `OpaqueGrass`: 35 draws, 1.96 M of 17.3 M indices, no depth prepass, no shadow, three levels | 0.8 | `coarser-leaves`: the middle level | 0.7 | not seen yet |
+| | | | `no-leaves`: all left out | 0.8 | bare ground there |
+| short sun shadows by screen march | `cs:cae14211` (guest 0x5007cd200), one dispatch, 960x540 | 0.5 | `no-contact-shadows`: the image filled with 1.0 | 0.5 | no fine contact shadows within 10 m |
 | | | | 16 steps at most, not 32 | under 0.25 | not seen yet, expected to be little |
 | skinning | `cs:173677e4` (26) and `cs:7db3d851` (13), then normals `cs:d6ddecc4` (37) and `cs:3276e23c` (39): 159,000 vertices | 1.0 | every second frame for all but the largest skeleton | 0.2 | those models move at half the rate |
-| rock pillars | model `general_rock_l_pillar_d`. G-buffer `vs:e5398a1c` with `ps:3b809f9d`: 119 draws, 2.88 M indices | 0.3 | the next coarser level | 0.15 | plainer rock, near ones too |
-| | sun shadow `vs:70c651c0`: 201 draws, 6.23 M of 10.4 M indices, 108 at the finest level | 0.15 | the next coarser level in shadow lists only | 0.1 | shadow edges a little plainer |
+| rock pillars | model `general_rock_l_pillar_d`. G-buffer `vs:e5398a1c` with `ps:3b809f9d`: 119 draws, 2.88 M indices | 0.3 | `coarser-pillars`: the next coarser level, in the picture and in the shadow | 0.15 | plainer rock, near ones too |
+| | sun shadow `vs:70c651c0`: 201 draws, 6.23 M of 10.4 M indices, 108 at the finest level | 0.15 | the same choice | 0.1 | shadow edges a little plainer |
 
-**Leaves.** The list build knows the model and the part (`addPart`); all left out is a choice there, as `TinyModels` does it. Half of a mesh
-needs a shorter index range in the draw. Not checked: whether a mesh's leaves lie mixed in its index buffer. If they lie in order, half of the
-range leaves out half of the area.
+Counted on the recorded frame, per frame:
+
+| choice | pass | indices now | with it | saved |
+|---|---|---|---|---|
+| `coarser-leaves` | G-buffer, 35 draws | 1,963,740 | 242,616 | 1,721,124 |
+| `no-leaves` | G-buffer, 35 draws | 1,963,740 | 0 | 1,963,740 |
+| `coarser-pillars` | G-buffer, 119 draws | 2,876,802 | 1,198,536 | 1,678,266 |
+| | sun shadows, 202 draws | 6,232,890 | 2,566,038 | 3,666,852 |
+| | depth prepass (left out for the player), 16 draws | 719,808 | 287,904 | 431,904 |
+
+**Leaves.** The model is 59 clumps, 58 of them with three levels: 2,891,694, 353,370 and 174,264 indices in all. Their thresholds are 0.25, 0.8 and
+0.05, and the game takes the first one passed, so it never shows the middle level. `coarser-leaves` shows it for each clump that would be at the finest;
+clumps at the last level stay. By its triangles the middle level covers about 97 % of the ground (in squares of 10 cm) the finest does, in the larger clumps. Half of each mesh's indices was dropped:
+it leaves holes in a tenth of the ground and saves less.
 
 **Contact shadows.** The shader marches 10 cm toward the sun, up to 32 steps near the camera and 8 at 10 m, where it ends, and blends 0.3 of the
 new result into the last one. Its constants (at `+0xd0` of its table): the size, 32 steps, 0.1 length, 0.01 thickness, 10 distance, 0.3 blend. The
-light pass reads 1.0 as "no shadow". The renderer can recognise the shader by hash, as `FoliageMotion.*` does, and clear the image instead or
-lower the steps. Where the game sets the constants is not known.
+light pass reads 1.0 as "no shadow". The renderer knows the shader by its hash (`ContactShadows` in the fork) and with `no-contact-shadows` clears
+its image to 1 and 0 instead, which is what the shader writes where there is no shadow. The shader's own next frame reads that too, so nothing old comes back when it is drawn again.
 
 **Skinning.** One skeleton of 317 bones, probably the player's own model, holds 95,000 of the 159,000 vertices and must stay. Two other meshes hold
-17,000 vertices on a single bone. Skipping a model needs its last output kept and its motion vectors right: not read yet.
+17,000 vertices on a single bone. Not built and not looked into further:
+two shaders in a row fill the vertices of 39 meshes. Whether last frame's vertices are still there when they are left out, and which ones the motion
+vectors then read, has to be read first, for 0.2 ms.
 
 **Pillars.** The levels have 44,988, 17,994, 8,994 and 2,244 indices. One step takes 1.7 M indices from the G-buffer and 3.7 M from the
-shadows. The shadow vertices are cheap (0.09 ns an index), so the many triangles save little time. Hook: the model's level is chosen before the
-list build, in the game's LOD jobs (part 2), which serve all passes; whether shadows have a choice of their own is not known.
+shadows. The shadow vertices are cheap (0.09 ns an index), so the many triangles save little time. A level is a set of part groups (decomp
+`docs/notes/lod.md`), and all lists take the same one, so `ShownLevels` moves the set by one when a list is built. The last level stays.
+
+**Proven:** `shown_levels_test` (the leaves against the levels the game's own function shows), `display_list_build_test` (lists with coarser pillars are those
+the game builds when it chose the next level itself), and in the fork `live_option_tests` and `--image-rebind-only` of the shader tests (the
+image reads as no shadow). The game has to show how the middle level of the leaves, the pillars and the ground without contact shadows look, and the time.
+The shared run has all three as one arm, `cuts`, and `coarser-meshes` among the sets of its capture.
 
 Named as well, each below 0.3 ms: particles moved on the chip (0.3, three dispatches), the 256x16x256 light volume `cs:a5315d3b` (0.25, it
 blends with its last result, so every second frame may do), fog in 240x135x64 (0.25, of which `cs:0192b89f`, 0.09, only copies the volume to keep it),
@@ -503,9 +522,10 @@ appearance until the capture is done. Without a capture nothing of it exists.
 - The extra lists go to 401 MiB mapped for them from the game's flexible memory, of which it uses 1.5 MiB of 1 GiB; only what is written takes real
   memory. A frame of the garden's 9,792 items needs at most 2.4 MiB of arrays for each set, material data not counted, and 1.2 MiB of commands: seven sets take about 17 of 64 MiB
   and 10 of 64 MiB. A set that finds no room is left out for that list, with its count in the log; the frame goes on.
-- The route's last step takes the capture with six sets: `same` (the control), `joined-pieces`, `materials`, `no-tiny-models`, `all`, and
+- The route's last step takes the capture with seven sets: `same` (the control), `joined-pieces`, `materials`, `no-tiny-models`, `all`, `coarser-meshes`, and
   `hidden-drawn`, today's choices without the hidden-model cut, which gives that cut's share.
 - `tools/choice_capture.py` then writes each set's frames as a capture that the present replay reads (`docs/probes.md`). Each is replayed for
-  instructions, chip time and the scene picture; `joined-pieces` has to match `same` exactly.
+  instructions, chip time and the scene picture; `joined-pieces` has to match `same` exactly. Contact shadows are the renderer's and in no list: a
+  replay switches them with `KYTY_CP_REPLAY_OPTION=5@100000:0`.
 - Checked: in 61 submissions of `aerial-4` the middle half gave way to its own first half (1,354 of 2,861 draws a frame), and every register then
   held what the installed commands leave, by about 291 registers set again a frame. No such capture was replayed, and the game has not run this yet.

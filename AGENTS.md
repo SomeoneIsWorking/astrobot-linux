@@ -24,7 +24,8 @@ Facts for agents; rules live in the global instructions.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`
   (`docs/probes.md`), never by game runs.
 - Focused tests of the choices that share, join or leave out models, in the native build tree: `shared_materials_test` and
-  `joined_pieces_test`, each with the path of the installed executable, and `tiny_models_test`.
+  `joined_pieces_test`, each with the path of the installed executable, and `tiny_models_test`; of the coarser leaves and pillars
+  `shown_levels_test` and `display_list_build_test`, with the same path.
 - Focused test of `tools/grass_materials.py`: `uv run --frozen python -m unittest tests.test_grass_materials`.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is
