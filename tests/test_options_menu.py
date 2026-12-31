@@ -10,7 +10,6 @@ import shutil
 import tempfile
 import unittest
 import xml.etree.ElementTree as ElementTree
-from fractions import Fraction
 from pathlib import Path
 from unittest import mock
 
@@ -69,8 +68,8 @@ class MenuTest(FolderCase):
             row, instead = (next(row for row in page if row.findtext("Attributes/Id") == name)
                             for name in (setting.name, f"{setting.name}_unavailable"))
             self.assertEqual(instead.findtext("Attributes/Position"), row.findtext("Attributes/Position"))
-            shown = [self.objects[text].findtext("Attributes/DefinitionName")
-                     for text in instead.findtext("Attributes/SectionTexts").split(",")]
+            shown = [self.objects[value.findtext("Text")].findtext("Attributes/DefinitionName")
+                     for value in instead.iter("Elem")]
             self.assertEqual(shown, ["port_options_value_unavailable"])
 
     def test_no_page_or_row_of_the_game_is_lost(self) -> None:
@@ -122,14 +121,9 @@ class SettingsTest(FolderCase):
         patch.start()
         self.addCleanup(patch.stop)
 
-    def play_options(self, *argv: str) -> game_options.GameOptions:
-        args = probe.parser().parse_args(["play", *argv])
-        return port_settings.game_options(port_settings.load(self.file), game_options.from_args(args),
-                                          menu=args.options_menu)
-
-    def test_the_first_start_plays_as_before_the_menu(self) -> None:
-        self.assertEqual(self.play_options(), game_options.PRESETS["performance"])
-        values = json.loads(self.file.read_text())
+    def test_the_first_start_takes_the_launchers_choices(self) -> None:
+        values = port_settings.load(self.file)
+        self.assertEqual(json.loads(self.file.read_text()), values)
         self.assertEqual((values["fullscreen"], values["frame_generation"], values["motion_controls"]),
                          ("on", "off", "on"))
 
@@ -144,36 +138,22 @@ class SettingsTest(FolderCase):
         self.file.write_text(json.dumps(values | {"frame_generation": "off"}))
         self.assertEqual(port_settings.load(self.file)["frame_generation"], "off")
 
-    def test_values_from_the_menu_shape_the_next_start(self) -> None:
-        port_settings.load(self.file)
-        values = json.loads(self.file.read_text())
-        self.file.write_text(json.dumps(values | {"render_resolution": "720p", "shadow_quality": "low",
-                                                  "grass_shadows": "on", "small_shadows": "on"}))
-        options = self.play_options()
-        self.assertEqual((options.render_scale, options.shadow_map_size, options.no_grass_shadow),
-                         (Fraction(2, 3), 1024, False))
-        with_menu = self.play_options("--options-menu")
-        self.assertEqual((with_menu.render_scale, with_menu.shadow_map_size, with_menu.no_grass_shadow),
-                         (None, None, False))
-        self.assertTrue(self.play_options("--fsr-upscale").fsr_4k)
-        self.assertFalse(self.play_options("--fsr-upscale", "--options-menu").fsr_4k)
-        self.assertEqual(self.play_options("--render-scale", "5/6").render_scale, Fraction(5, 6))
-        self.assertEqual(json.loads(self.file.read_text())["small_shadows"], "on")
-
-    def test_grass_shadows_that_are_off_can_come_back_in_the_menu(self) -> None:
-        self.assertFalse(self.play_options("--options-menu").no_grass_shadow)
+    def test_what_the_menu_changes_stays_out_of_the_executable(self) -> None:
+        options = game_options.from_args(probe.parser().parse_args(["play", "--fsr-upscale"]), menu=True)
+        self.assertEqual((options.no_grass_shadow, options.fsr_4k), (False, False))
+        self.assertEqual(options.screen_cull_pixels, game_options.PRESETS["performance"].screen_cull_pixels)
 
     def test_a_value_the_port_no_longer_has_becomes_the_default(self) -> None:
         self.file.parent.mkdir()
         self.file.write_text(json.dumps({"render_resolution": "8K", "model_detail": "reduced"}))
         values = port_settings.load(self.file)
-        self.assertEqual((values["render_resolution"], values["model_detail"]), ("dynamic", "reduced"))
+        self.assertEqual((values["render_resolution"], values["model_detail"]), ("auto", "reduced"))
 
-    def test_a_resolution_saved_by_an_earlier_version_is_kept(self) -> None:
+    def test_a_saved_resolution_is_kept(self) -> None:
         self.file.parent.mkdir()
-        for old, scale in (("1", None), ("5/6", Fraction(5, 6)), ("2/3", Fraction(2, 3))):
-            self.file.write_text(json.dumps({"render_resolution": old}))
-            self.assertEqual(self.play_options().render_scale, scale)
+        for saved, now in (("1", "dynamic"), ("5/6", "900p"), ("2/3", "720p"), ("dynamic", "dynamic"), ("1080p", "1080p")):
+            self.file.write_text(json.dumps({"render_resolution": saved}))
+            self.assertEqual(port_settings.load(self.file)["render_resolution"], now)
 
 
 if __name__ == "__main__":

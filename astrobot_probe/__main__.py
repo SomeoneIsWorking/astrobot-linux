@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, cp_capture, game_options, gpu_time, grass_density, memory, render_scale
+from . import capture, cp_capture, game_options, gpu_time, grass_density, memory
 from . import config as game_config
 from . import game_lock, gpu_health, native_pieces, options_menu, port_settings, start_check
 from .game import GameRun, running_games
@@ -70,7 +70,9 @@ def add_serve(sub) -> None:
     game_options.add_preset_argument(run)
     game_options.add_switch_arguments(run)
     game_options.add_upscale_argument(run)
-    add_options_menu_argument(run)
+    run.add_argument("--options-menu", action="store_true",
+                     help="the port's pages in the game's own options menu, as `play` has them, with settings of the "
+                     "session's own (plan 0019)")
     run.add_argument("--gpu-time", choices=gpu_time.MODES,
                      help="time the GPU's work per render pass (passes) or per draw (ops), or both in turn "
                      "(alternate), in sampled frames of each `measure` window: <label>-gpu.json and [gpu] lines "
@@ -86,12 +88,6 @@ def add_serve(sub) -> None:
     run.add_argument("--check-start", action="store_true",
                      help="do not run the game: load it as this start would, hidden, install the native pieces, end "
                      "before its first instruction, and exit 1 if one was refused (our renderer only)")
-
-
-def add_options_menu_argument(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--options-menu", action="store_true",
-                        help="add the port's Graphics and Display pages to the game's own options menu (plan 0019); "
-                        "needs native pieces built from this tree")
 
 
 def add_play(sub) -> None:
@@ -115,12 +111,8 @@ def add_play(sub) -> None:
     # The user, 2026-12-06: "You can default it to performance preset".
     game_options.add_preset_argument(play, default="performance")
     game_options.add_upscale_argument(play)
-    add_options_menu_argument(play)
     play.add_argument("--native-file", type=Path, default=native_pieces.LIBRARY, metavar="SO",
                       help="another build of the native pieces (native/)")
-    play.add_argument("--render-scale", type=render_scale.parse_scale, metavar="FRACTION",
-                      help="scale the game's render size at every DRS level, e.g. 2/3 (1920x1080 becomes "
-                      "1280x720), in the run root's copy of the executable; the output stays 3840x2160")
 
 
 def print_render_sizes(sizes: dict[str, list[int]]) -> None:
@@ -171,14 +163,11 @@ def run_play(args) -> int:
         overlays["libs/kyty_gpu.so"] = renderer
     if args.level:
         overlays["app0/args.txt"] = level_arguments(config, out, args.level)
-    if args.options_menu:
-        overlays |= options_menu.build(config.run_folder, out / "menu")
+    overlays |= options_menu.build(config.run_folder, out / "menu")
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
-    config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file,
-                                        menu=args.options_menu)
-    game_options.apply(config.run_folder / config.variant,
-                       port_settings.game_options(settings, game_options.from_args(args), menu=args.options_menu))
+    config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file)
+    game_options.apply(config.run_folder / config.variant, game_options.from_args(args, menu=True))
     # No pad control: nothing but the player's own pad and keys plays this game.
     game = GameRun(config, None, out / "game.log")
     session = Session(game, StepRunner(game, None, out), out)
@@ -329,10 +318,11 @@ def run_serve_locked(args) -> int:
     if args.options_menu:
         # The session's own: the switches above decide what a start applies.
         port_settings.load(out / "settings.json")
-        config = native_pieces.with_options(config, out / "settings.json", menu=True)
+        config = native_pieces.with_options(config, out / "settings.json")
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
-    counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
+    counters = game_options.apply(config.run_folder / config.variant,
+                                  game_options.from_args(args, menu=args.options_menu))
     if args.check_start:
         try:
             return start_check.run(config, args.native_file.resolve(), out / "game.log")

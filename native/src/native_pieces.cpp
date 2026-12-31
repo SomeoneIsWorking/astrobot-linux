@@ -175,27 +175,20 @@ void putRenderLevels() {
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);
     }
-    // ASTROBOT_OPTIONS=<file>: the port's option values. ASTROBOT_OPTIONS_MENU=1: the level's
-    // options menu has their rows.
+    // ASTROBOT_OPTIONS=<file>: the port's option values; the level's options menu has their rows.
     if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {
       auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
       options.start();
       if (folder != nullptr) {
         OptionCommands::listen(options, folder);
       }
-      const auto *const menu = std::getenv("ASTROBOT_OPTIONS_MENU");
-      const bool shown = menu != nullptr && std::string_view(menu) == "1";
-      if (shown) {
-        OptionsMenu::show(options);
-        // As the renderer reads it.
-        const auto *const upscale = std::getenv("ASTROHYBRID_FSR");
-        FrameUpscale::start(upscale != nullptr && std::string_view(upscale) == "1");
-        putRenderLevels();
-      }
-      for (const auto pieces :
-           {shown ? OptionsMenu::replacements() : std::span<const Replacement>(),
-            OutputVolumes::replacements(), SoundCategories::replacements(),
-            RendererFrame::replacements()}) {
+      OptionsMenu::show(options);
+      // As the renderer reads it.
+      const auto *const upscale = std::getenv("ASTROHYBRID_FSR");
+      FrameUpscale::start(upscale != nullptr && std::string_view(upscale) == "1");
+      putRenderLevels();
+      for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
+                                SoundCategories::replacements(), RendererFrame::replacements()}) {
         for (const auto &piece : pieces) {
           put(piece);
         }

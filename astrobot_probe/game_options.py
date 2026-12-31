@@ -104,14 +104,15 @@ def add_upscale_argument(parser: argparse.ArgumentParser) -> None:
                         "jitter widened to FSR's range and phase count in the run's copy of the executable")
 
 
-def from_args(args: argparse.Namespace) -> GameOptions:
+def from_args(args: argparse.Namespace, *, menu: bool = False) -> GameOptions:
     """The preset `args.preset` names (none by default), with every switch `args` gives replacing its setting;
-    FSR upscaling (`args.upscale`) brings the 4K post path and FSR's jitter, which the options menu has in the running
-    game (`native/src/frame_upscale.h`)."""
+    FSR upscaling (`args.upscale`) brings the 4K post path and FSR's jitter. With the options `menu`, FSR and the preset's
+    grass shadows stay out of the executable: its rows change them in the running game."""
     options = PRESETS[args.preset] if getattr(args, "preset", None) else GameOptions()
     given = {name: getattr(args, name) for name in FIELDS if getattr(args, name, None) is not None}
-    upscale = getattr(args, "upscale", False) and not getattr(args, "options_menu", False)
-    return dataclasses.replace(options, **given, fsr_4k=upscale)
+    if menu:
+        given.setdefault("no_grass_shadow", False)
+    return dataclasses.replace(options, **given, fsr_4k=getattr(args, "upscale", False) and not menu)
 
 
 def apply(executable: Path, options: GameOptions) -> int | None:

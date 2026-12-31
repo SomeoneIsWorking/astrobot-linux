@@ -166,9 +166,14 @@ def set_values(row: ElementTree.Element, values: list[tuple[str, str, str]]) -> 
     selections[-1].tail = last_tail
 
 
-def add_row(level: Level, page: Page, setting: Setting, height: float, *, available: bool = True) -> str:
-    page_name = f"|port_options_{page.name}"
-    name, choices = (setting.name, setting.choices) if available else (f"{setting.name}_unavailable", (UNAVAILABLE,))
+def row_values(setting: Setting, available: bool) -> tuple[str, tuple[tuple[str, str], ...]]:
+    """The row's id and choices; one that is not `available` stands in for the setting's own."""
+    return (setting.name, setting.choices) if available else (f"{setting.name}_unavailable", (UNAVAILABLE,))
+
+
+def add_toggle_row(level: Level, page_name: str, setting: Setting, height: float, *, available: bool = True) -> str:
+    """A row with all its values side by side."""
+    name, choices = row_values(setting, available)
     row, *rest = level.clone([level.named(ROW), *level.below(ROW)], ROW, f"{page_name}|port_option_{name}")
     parts = by_ending(rest)
     row.find("Parent").text = identity(level.named(page_name))
@@ -202,8 +207,12 @@ def add_row(level: Level, page: Page, setting: Setting, height: float, *, availa
 
 
 def add_page(level: Level, page: Page) -> str:
+    source, add_row = (CAMERA_PAGE, add_arrow_row) if page.arrows else (PAGE, add_toggle_row)
+    name = f"|port_options_{page.name}"
+    items = level.clone([level.named(source)], source, name)
     head = [item for item in level.below(PAGE) if "|ui_text_box_single_line_header_2" in item.findtext("Name")]
-    items = level.clone([level.named(PAGE), *head], PAGE, f"|port_options_{page.name}")
+    items += level.clone(head, PAGE, name)
+    items[1].find("Parent").text = identity(items[0])
     attribute(by_ending(items)["ui_localized_text_2"], "DefinitionName").text = text_name(page.name)
     if len(page.settings) > len(ROW_HEIGHTS):
         raise ValueError(f"page {page.name}: only {len(ROW_HEIGHTS)} rows fit")
@@ -211,8 +220,8 @@ def add_page(level: Level, page: Page) -> str:
     for setting, height in zip(page.settings, ROW_HEIGHTS, strict=False):
         if setting.may_lack:
             # Above the row it stands in for: the game's cursor goes up from a row that is taken away.
-            rows.append(add_row(level, page, setting, height, available=False))
-        rows.append(add_row(level, page, setting, height))
+            rows.append(add_row(level, name, setting, height, available=False))
+        rows.append(add_row(level, name, setting, height))
     attribute(items[0], "Items").text = ",".join(rows)
     # A page's banner is shown by the first row.
     first = next(item for item in level.objects if identity(item) == rows[0])
@@ -220,23 +229,25 @@ def add_page(level: Level, page: Page) -> str:
     return identity(items[0])
 
 
-def add_camera_row(level: Level, setting: Setting, height: float) -> str:
-    """A row of the Camera page has one place for the value, through which the values slide."""
-    source = CAMERA_ROWS[0]
-    row, *rest = level.clone([level.named(source), *level.below(source)], source, f"{CAMERA_PAGE}|port_option_{setting.name}")
+def add_arrow_row(level: Level, page_name: str, setting: Setting, height: float, *, available: bool = True) -> str:
+    """A row of the Camera page, which has one place for the value, through which the values slide."""
+    name, choices = row_values(setting, available)
+    source = CAMERA_ROWS[1]  # without a link to the banner, as the first has
+    row, *rest = level.clone([level.named(source), *level.below(source)], source, f"{page_name}|port_option_{name}")
     parts = by_ending(rest)
+    row.find("Parent").text = identity(level.named(page_name))
     set_height(row, height)
-    attribute(row, "Id").text = setting.name
-    attribute(parts["ui_localized_text_title_1"], "DefinitionName").text = text_name(setting.name)
-    attribute(parts["ui_localized_text_description_1"], "DefinitionName").text = text_name(setting.name, "help")
-    shown = "ui_selectable_list_localized_text_normal_1"
+    attribute(row, "Id").text = name
+    attribute(parts["ui_localized_text_title1_1"], "DefinitionName").text = text_name(setting.name)
+    attribute(parts["ui_localized_text_description1_1"], "DefinitionName").text = text_name(setting.name, "help")
+    shown = "ui_selectable_list_localized_text_normal1_1"
     values = []
-    for index, (value, label) in enumerate(setting.choices):
+    for index, (value, label) in enumerate(choices):
         text, = level.clone([parts[shown]], shown, f"value_{index}")
         attribute(text, "DefinitionName").text = choice_text(value, label)
         values.append((value, "Text", identity(text)))
     set_values(row, values)
-    for name in (shown, "ui_selectable_list_localized_text_inverted_1"):
+    for name in (shown, "ui_selectable_list_localized_text_inverted1_1"):
         level.objects.remove(parts[name])
     return identity(row)
 
@@ -248,7 +259,7 @@ def extend_camera_page(level: Level, page: Page) -> None:
         raise ValueError(f"page {page.name}: only {len(port)} rows fit below the game's")
     for name, height in zip(CAMERA_ROWS, game, strict=True):
         set_height(level.named(name), height)
-    rows = [add_camera_row(level, *row) for row in zip(page.settings, port, strict=False)]
+    rows = [add_arrow_row(level, CAMERA_PAGE, *row) for row in zip(page.settings, port, strict=False)]
     items = attribute(level.named(CAMERA_PAGE), "Items")
     items.text = ",".join([items.text, *rows])
 

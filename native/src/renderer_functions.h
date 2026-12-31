@@ -10,11 +10,11 @@ namespace astrobot {
 
 // Every function of kyty_gpu.so the port finds by name. tools/renderer_check.py asks a built module
 // for each before it is installed.
-inline constexpr std::array<const char *, 7> kRendererFunctions = {
+inline constexpr std::array<const char *, 8> kRendererFunctions = {
     "KytyGpuDrawPacketVersion", "KytyGpuDrawPacketNewestVersion",
     "KytyGpuListenOptions",     "KytyGpuOptionAvailable",
     "KytyGpuSceneDepth",        "KytyGpuSetOption",
-    "KytyGpuUpscaleFrom",
+    "KytyGpuUpscaleFrom",       "KytyGpuWindowSize",
 };
 
 // One of them; any other name does not compile.

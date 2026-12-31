@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <utility>
 
@@ -25,6 +26,8 @@ struct Size {
   std::uint32_t width;
   std::uint32_t height;
 };
+constexpr float kAspect = 16.0F / 9;
+constexpr float kUpscale = 1.5F; // FSR's "Quality"
 constexpr std::array<Size, RenderLevels::kExtra> kSizes{{{1600, 900}, {1280, 720}}};
 
 // The game's copies of the sizes, one value a level.
@@ -268,14 +271,34 @@ std::uint32_t RenderLevels::width(std::int32_t level) noexcept {
                        : kSizes[std::min(index, kAll - 1) - kGame].width;
 }
 
+std::int32_t RenderLevels::fitting(RendererWindow::Size window, bool upscaled) noexcept {
+  const auto picture =
+      std::min(static_cast<float>(window.width), static_cast<float>(window.height) * kAspect);
+  const auto wanted = upscaled ? picture / kUpscale : picture;
+  std::int32_t nearest = k1080p;
+  const auto distance = [wanted](std::int32_t level) {
+    return std::abs(static_cast<float>(width(level)) - wanted);
+  };
+  for (std::int32_t level = 0; level < static_cast<std::int32_t>(kAll); ++level) {
+    if (distance(level) < distance(nearest)) {
+      nearest = level;
+    }
+  }
+  return nearest;
+}
+
 void *RenderLevels::beginFrame(void *world) noexcept {
-  const auto level = chosen();
+  s_upscale_changed = FrameUpscale::take();
+  auto level = chosen();
+  if (level == kAuto) {
+    const auto window = RendererWindow::size();
+    level = window.width != 0 ? fitting(window, FrameUpscale::next()) : kDynamic;
+  }
   if (level != kDynamic) {
     guest::pointer<void(std::int32_t)>(symbols::drs_fixed_level_set)(level);
   }
   // A change starts the game's own choice again at its lowest level.
   guest::pointer<void(bool)>(symbols::drs_fixed_level_switch_set)(level != kDynamic);
-  s_upscale_changed = FrameUpscale::take();
   auto *const result = reinterpret_cast<decltype(&beginFrame)>(s_begin_frame)(world);
   s_upscale_changed = false;
   return result;

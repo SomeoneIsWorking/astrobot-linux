@@ -12,14 +12,14 @@ menu, restructured the way a PC game's is. A separate overlay is not what is wan
 
 ## Where it stands
 
-2026-12-31: seen in the running game with two faults, both fixed since and not yet seen again (below), so behind `--options-menu` (`play` and `serve`): the title screen loads the
-menu's level too, and a fault in it could keep the game from starting. How the menu works: decomp `docs/notes/options-menu.md`.
+2026-12-31: worked in one run of the game (below), and part of every `play` since; `serve` has it with `--options-menu`. The title screen loads the menu's level
+too, so a fault in it could keep the game from starting: `serve --check-start` first. How the menu works: decomp `docs/notes/options-menu.md`.
 
 - `astrobot_probe/port_settings.py` owns the settings: pages, titles, values, defaults, what a value does at start, and the
-  player's file `~/.config/astrobot-linux/settings.json`. `play` starts with it, with or without the menu; a command-line switch
-  wins for its run.
+  player's file `~/.config/astrobot-linux/settings.json`. `play` starts with it; a command-line switch wins for its run.
 - `astrobot_probe/options_menu.py` writes a run's copy of the menu's level and text files with the port's pages, made from the
-  game's Accessibility page, in front, and the port's rows on the game's Camera page. The install is only read.
+  game's Accessibility page, in front, and the port's rows on the game's Camera page. A page can have the Camera page's kind of list instead, one value
+  between two arrows: Display does, since the five sizes have no room side by side. The install is only read.
 - `native/src/options_menu.*` ties the rows to the values when a page opens; `port_options.*` holds them while the game runs,
   lets them act and saves them on each change.
 - `native/src/output_volumes.*` and `sound_categories.*` own the volumes (below).
@@ -45,8 +45,7 @@ menu's level too, and a fault in it could keep the game from starting. How the m
 
 ### At once
 
-What a row changes in the running game stays out of the run's executable when the menu is on; without the menu a start still
-patches it, as before.
+What a row changes in the running game stays out of the run's executable (`game_options.from_args`).
 
 - Grass Shadows: the lists of the two buckets of grass casters stay empty from the next frame on (`ListCuts::grass_shadows`).
   `list_choices_test`, `options_menu_test`.
@@ -67,15 +66,16 @@ patches it, as before.
   presents went on after each change, no error beyond those of generation left on (issue 0020). A start with it off has no display
   times in the `Present 10s` line after switching it on; the line says so.
 - Fullscreen: the window has one state (the fork's `window/fullscreen.*`), which F11, Alt+Enter, the desktop and the row change.
-  With the menu, a change past it is saved and shows in the open menu (`OptionsMenu::update`, called through the menu's own
-  frame); without the menu F11 is for that run only, as before.
+  A change past the menu is saved and shows in the open menu (`OptionsMenu::update`, called through the menu's own frame).
 
-- Render Resolution: 720p, 900p, 1080p, Dynamic (default, the game's own choice as before). `native/src/render_levels.*`
+- Render Resolution: 720p, 900p, 1080p, Auto (default), Dynamic. Auto draws at the window's size: each frame takes the render level whose width is nearest to the
+  16:9 picture in the window's real pixels (the renderer's `KytyGpuWindowSize`), so it follows resizing, fullscreen and another display. The levels end at 1280x720
+  and 3840x2160; a 2560x1440 window gets 2432x1368. With FSR on it is the window over 1.5 (plan 0023). Dynamic is the game's own choice by load, as before.
+  `native/src/render_levels.*`
   gives the game two more levels, 900p and 720p, before it starts: longer size tables, and stages of their own from the
   game's own loop. A fixed size goes through the game's switch for a fixed level; its two controllers never reach the added
-  ones. Only with the menu; without it a start with 720p or 900p scales the run's executable as before, and 1080p is then
-  the same as Dynamic. A file from before this keeps its meaning: "1" is Dynamic, 5/6 and 2/3 are 900p and 720p.
-  `render_levels_test`: Dynamic gives the unpatched game's levels frame for frame, a fixed size holds under any load, and
+  ones. A file from before this keeps its meaning: "1" is Dynamic, 5/6 and 2/3 are 900p and 720p.
+  `render_levels_test`: Dynamic gives the unpatched game's levels frame for frame, a fixed size holds under any load, Auto has the right level in the frame after the window changed, and
   every reader of the size tables is known. `render_stages_test`: the game's five levels are built as before; the added two
   have 1080p's 231 textures, the 104 that follow the render size at their own; each level draws with its own stages, released
   once. Memory: the shared blocks do not grow (both sizes stay under 1080p's use of each; table in decomp
@@ -86,7 +86,7 @@ patches it, as before.
   game's own "level changed" flag, as a new size does; handed over with the frame's settings (`renderer_frame.*`); told
   to the renderer with the frame's number, which the TaaLite pass carries, too (the fork's `renderer/fsrUpscaleSwitch.h`). The
   game has 4K post-processing from level 2 on; 1080p, 900p and 720p have a second main stage for it, and level 1 takes level 2's.
-  Built only with the menu; without it a start with FSR patches the run's executable as before. The renderer frees FSR's own memory
+  A `serve` without the menu patches FSR into the run's executable. The renderer frees FSR's own memory
   while it is off. `--fsr-upscale` beside the menu holds until the row is changed.
   `render_stages_test`: over 1,400 frames through the game's own code, FSR switched every 79 and every 3 frames at all seven sizes, the
   stage, the jitter's reach and phases, the flag and the renderer's switch agree in every frame. The three stages have 15.4, 15.2
@@ -136,29 +136,35 @@ The first start with the render sizes and FSR's jitter ended with "no memory nea
 2 GiB, which AnyPS5 has reserved by then. They ask the game's libkernel now, which gives it out (`guest::nearMemory`). `serve --check-start` failed on the old library in the
 same way and passes; one hidden start then reached the title.
 
-### For the shared game run
+### Seen in the running game
 
-Everything the tests cannot show, for one run with `--options-menu`:
+One shared run on 12-31, the menu driven inside Aerial Garden at 4K, looked at by the coordinator, not yet by the user:
 
-- The menu: one page on the screen at a time, a title on every page, the tab marks, no text that a change waits for the next
-  start on a row that acts at once.
-- Rows changed inside a level, each seen to act: Shadow Quality, Grass Shadows, Motion Controls, Fullscreen; F11 while the menu
-  is open moves the row.
-- Frame Generation switched on and off a few times: the picture goes on through each change. The replays' window
-  is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
-- FSR Upscaling switched on and off in a level, at 1080p and at Dynamic: the picture gets sharper and back, with no smear, jump or
-  shimmer at the change, and the log has `FSR: upscaling is off, its memory is freed`. It needs a renderer with the fork's `d34433e4`.
-- The upscaled and the generated frames themselves, with FSR Upscaling and Frame Generation on while the camera moves: no wrong colours, smears or
-  holes, above all behind moving things. FSR's shaders were changed on 12-31 and nobody has seen their picture (issue 0020).
-- Render Resolution in a level, each of 720p, 900p, 1080p and Dynamic: the size of the `[game]` line and the frame rate. The
-  three sizes hold whatever the load, Dynamic still moves, and nothing smears at a change.
-- The renderer's graphics memory before and after about ten changes of the size and of FSR: it has to level off.
+- Five pages, one at a time, each with its title and its tab mark. No warning or error of the native pieces.
+- FSR Upscaling and Frame Generation switched from the menu; the upscaled and the generated pictures look right, also in films of a walk, one of them
+  with generation on.
+- 720p, 900p, 1080p and Dynamic through `ctl option`. Fullscreen off and on.
+- Graphics memory at 7,607 MB after each of six rounds of size and FSR.
+- "1080p" and "Dynamic" touched each other in their row; the page has arrows since.
+
+Not seen:
+
+- Shadow Quality, Grass Shadows and Motion Controls were set, but nobody judged their effect. Grass Shadows could have none in that run: `--preset performance`
+  had cut them out of the executable, which it no longer does beside the menu.
+- F11 with the menu open, and Dynamic moving its size.
+- The arrows on the Display page, and Auto: made after the run.
+- Steady pacing with Frame Generation on: the 10 s after switching it on had a standard deviation of 10.3 ms and one gap of 142.7, but also the change itself, three
+  4K captures and the menu closing. The one steady second after it: 2.6 ms, longest 21.3.
+
+For the next shared run:
+
+- 10 s of walking with Frame Generation on, without a capture or the menu: the pacing.
+- Grass Shadows off and on, by eye.
+- The Display page's arrows, and Auto while the window goes from fullscreen to a small one: the size of the `[game]` line.
 
 Left:
-- The run above; then the pages come without the switch.
-- No option at the next start only (the user, 12-31): Fullscreen, Render Resolution, FSR Upscaling, Frame Generation, Shadow
-  Quality, Grass Shadows, Motion Controls act live. All do since 12-31, not yet seen in the game.
 - The port's texts are English in every language.
+- FSR's output at the window's size and its quality: plan 0023.
 - Flowers, small-object size and grass density, once their pieces are native.
 
 ## Design

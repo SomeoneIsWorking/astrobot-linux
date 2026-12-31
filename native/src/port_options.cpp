@@ -97,6 +97,7 @@ void PortOptions::apply() const noexcept {
   RenderLevels::choose(size == "720p"    ? RenderLevels::k720p
                        : size == "900p"  ? RenderLevels::k900p
                        : size == "1080p" ? RenderLevels::k1080p
+                       : size == "auto"  ? RenderLevels::kAuto
                                          : RenderLevels::kDynamic);
   const auto renderers = renderer();
   RendererOptions::choose(renderers);

@@ -45,11 +45,9 @@ class GameOptionsTest(unittest.TestCase):
         self.assertEqual(game_options.from_args(parse("serve", "--no-grass-shadow", "--shadow-cascades", "2")),
                          game_options.GameOptions(no_grass_shadow=True, shadow_cascades=2))
 
-    def test_fsr_upscale_brings_fsr_4k_in_serve_and_play(self) -> None:
+    def test_fsr_upscale_brings_fsr_4k(self) -> None:
         self.assertEqual(game_options.from_args(parse("serve", "--fsr-upscale")),
                          game_options.GameOptions(fsr_4k=True))
-        self.assertTrue(game_options.from_args(parse("play", "--fsr-upscale")).fsr_4k)
-        self.assertFalse(game_options.from_args(parse("play")).fsr_4k)
 
     def test_play_takes_presets_not_switches(self) -> None:
         with self.assertRaises(SystemExit):

@@ -2,6 +2,7 @@
 // move it, and its own loop builds the stages of all seven.
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "hybrid/kytyGpuOptions.h"
 #include "original_code.h"
 #include "render_levels.h"
 
@@ -39,6 +40,9 @@ constexpr std::uint64_t kControllerInit = 0x6ff8aa0;
 constexpr std::uint64_t kFrameHold = 0xee2a050; // a pointer; at +0x64 the level is held
 constexpr std::uint64_t kVariablesReady = 0xee29f78;
 constexpr std::uint64_t kVariables = 0xee29f80;
+
+// The window the renderer tells of.
+std::array<std::uint32_t, 2> g_window{};
 
 int check(bool holds, const std::string &what) {
   if (!holds) {
@@ -307,6 +311,45 @@ int fixed() {
   return failed;
 }
 
+// On Auto a frame has the level next to the window's size, from the frame after the window changed.
+int window() {
+  struct Window {
+    std::array<std::uint32_t, 2> size;
+    std::uint32_t width; // of the render
+  };
+  int failed = 0;
+  Game game;
+  const auto loads = load();
+  std::size_t at = 0;
+  RenderLevels::choose(RenderLevels::kAuto);
+  std::uint32_t before = 0;
+  for (const auto &[size, wanted] : {Window{{3840, 2160}, 3840},
+                                     {{1280, 720}, 1280},
+                                     {{2560, 1440}, 2432},
+                                     {{1920, 1080}, 1920},
+                                     {{1280, 800}, 1280},
+                                     {{3440, 1440}, 2432},
+                                     {{640, 360}, 1280},
+                                     {{7680, 4320}, 3840}}) {
+    g_window = size;
+    for (int i = 0; i < 100; ++i) {
+      const auto drawn = RenderLevels::width(game.frame(loads[at++], true));
+      if (drawn != wanted || (before != 0 && game.changed() != (i == 0 && before != wanted))) {
+        failed += check(false, "a window " + std::to_string(size[0]) + " wide, frame " +
+                                   std::to_string(i) + ": " + std::to_string(drawn));
+        break;
+      }
+    }
+    before = wanted;
+  }
+  for (const auto &[size, wanted] :
+       {Window{{3840, 2160}, 2432}, {{2560, 1440}, 1600}, {{1920, 1080}, 1280}}) {
+    failed += check(RenderLevels::width(RenderLevels::fitting({size[0], size[1]}, true)) == wanted,
+                    "for FSR in a window " + std::to_string(size[0]) + " wide");
+  }
+  return failed;
+}
+
 // Without the guard the game's second controller leaves a fixed size.
 int jumps() {
   Game game;
@@ -321,6 +364,12 @@ int jumps() {
 }
 
 } // namespace
+
+extern "C" int KytyGpuWindowSize(std::uint32_t *width, std::uint32_t *height) {
+  *width = g_window[0];
+  *height = g_window[1];
+  return g_window[0] != 0 ? 1 : 0;
+}
 
 int main(int argc, char **argv) {
   if (argc != 2) {
@@ -349,7 +398,7 @@ int main(int argc, char **argv) {
     GuestEntry(piece).replace();
   }
   RenderLevels::extend();
-  failed += readers(true) + dynamic(before) + fixed();
+  failed += readers(true) + dynamic(before) + fixed() + window();
   std::printf("%s\n", failed == 0 ? "render levels: passed" : "render levels: FAILED");
   return failed == 0 ? 0 : 1;
 }

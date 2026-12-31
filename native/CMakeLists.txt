@@ -43,7 +43,7 @@ add_custom_command(
           table_stencil_fail_front table_stencil_function_back table_stencil_function_front table_stencil_pass_back
           table_stencil_pass_front tables_blend_target_0 tables_blend_targets
           handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_disable_row ui_toggle_list_enable_row ui_toggle_list_find_row
-          ui_plain_list_disable_row ui_plain_list_enable_row ui_plain_list_find_row ui_plain_row_next ui_plain_row_select ui_plain_row_show
+          ui_plain_list_disable_row ui_plain_list_enable_row ui_plain_list_find_row ui_plain_row_previous ui_plain_row_next ui_plain_row_select ui_plain_row_show
           ui_scroller_hide ui_scroller_open_first ui_scroller_page_next ui_scroller_page_previous ui_scroller_show
           ui_scroller_turn_end ui_scroller_turn_update ui_scroller_update renderer_begin_frame dir_shadow_texture_for_size
           ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select ui_toggle_row_show
@@ -68,7 +68,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -99,6 +99,7 @@ add_library(start_stop MODULE tests/start_stop.cpp)
 set_target_properties(start_stop PROPERTIES PREFIX "")
 # In place of the renderer's functions.
 target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
+target_link_options(render_levels_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuWindowSize)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption
                     -Wl,--export-dynamic-symbol=KytyGpuOptionAvailable
                     -Wl,--export-dynamic-symbol=KytyGpuListenOptions)

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_entry.h"
+#include "renderer_window.h"
 
 #include <array>
 #include <atomic>
@@ -11,10 +12,11 @@
 namespace astrobot {
 
 // The size the game draws at. Its dynamic resolution has five levels, 1920x1080 to 3840x2160, and
-// moves among them by itself; two smaller ones are added that only the player can choose. How the
-// levels work: decomp docs/notes/drs.md.
+// moves among them by itself; two smaller ones are added that only the port chooses. How the levels
+// work: decomp docs/notes/drs.md.
 class RenderLevels {
 public:
+  static constexpr std::int32_t kAuto = -2;    // the window's size
   static constexpr std::int32_t kDynamic = -1; // the game's own choice
   static constexpr std::int32_t k1080p = 0;
   static constexpr std::int32_t k900p = 5;
@@ -30,12 +32,15 @@ public:
   // Before the game runs, with the functions above in place: teaches it the two levels.
   static void extend();
 
-  // One of the levels above, from the next frame on.
+  // One of the above, from the next frame on.
   static void choose(std::int32_t level) noexcept {
     s_chosen.store(level, std::memory_order_relaxed);
   }
   // Of a level's render.
   [[nodiscard]] static std::uint32_t width(std::int32_t level) noexcept;
+  // The level nearest to the picture in this window, 1280x720 to 3840x2160; for FSR to upscale, to
+  // that over FSR's factor.
+  [[nodiscard]] static std::int32_t fitting(RendererWindow::Size window, bool upscaled) noexcept;
   [[nodiscard]] static std::int32_t chosen() noexcept {
     return s_chosen.load(std::memory_order_relaxed);
   }

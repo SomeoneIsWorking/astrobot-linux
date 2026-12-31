@@ -31,7 +31,8 @@ void OptionCommands::take() {
     s_options->set(line.substr(0, split), line.substr(split + 1));
   }
   std::error_code error;
-  if (!std::filesystem::remove(s_file, error)) {
+  std::filesystem::remove(s_file, error);
+  if (error) {
     lucent::warn("options", "{} stays: {}", s_file.string(), error.message());
   }
 }

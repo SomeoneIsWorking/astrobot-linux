@@ -235,7 +235,8 @@ int withoutFsr(const std::filesystem::path &file) {
   Row no_upscaling("fsr_upscaling_unavailable", {"unavailable"});
   Row generation("frame_generation", {"off", "on"});
   Row no_generation("frame_generation_unavailable", {"unavailable"});
-  Page page({&fullscreen, &no_upscaling, &upscaling, &no_generation, &generation});
+  Page page({&fullscreen, &no_upscaling, &upscaling, &no_generation, &generation},
+            Page::List::Plain);
   Scroller scroller({&page});
   const auto shows = [&](bool upscale, bool generate) {
     return upscaling.usable() == upscale && no_upscaling.usable() != upscale &&
@@ -246,7 +247,7 @@ int withoutFsr(const std::filesystem::path &file) {
   scroller.frame();
   failed += check(shows(true, true), "both rows can be chosen");
   if (upscaling.shown() == "off") {
-    upscaling.step(symbols::ui_toggle_row_next);
+    upscaling.step(symbols::ui_plain_row_next);
   }
   (void)FrameUpscale::take();
   failed += check(FrameUpscale::next(), "FSR upscales");
@@ -262,8 +263,8 @@ int withoutFsr(const std::filesystem::path &file) {
                   "with the cursor still at its place");
   const auto before = saved(file);
   const auto told = g_renderer.told;
-  no_upscaling.step(symbols::ui_toggle_row_next);
-  no_upscaling.step(symbols::ui_toggle_row_previous);
+  no_upscaling.step(symbols::ui_plain_row_next);
+  no_upscaling.step(symbols::ui_plain_row_previous);
   failed += check(saved(file) == before && g_renderer.told == told && !FrameUpscale::take(),
                   "stepping that row changes nothing");
   failed += check(PortOptions(file).values().at("fsr_upscaling") == "on", "the choice is kept");
@@ -284,7 +285,7 @@ int withoutFsr(const std::filesystem::path &file) {
                   "a start with FSR on such a device has the game's own frames");
   Row later("fsr_upscaling", {"off", "on"});
   Row instead("fsr_upscaling_unavailable", {"unavailable"});
-  Page first({&instead, &later});
+  Page first({&instead, &later}, Page::List::Plain);
   first.open();
   failed +=
       check(!later.usable() && instead.usable(), "and its menu opens with the row that says so");
@@ -310,7 +311,7 @@ int menu(const std::filesystem::path &file) {
 
   Row shadows("small_shadows", {"off", "on"});
   Row detail("model_detail", {"reduced", "full"});
-  Row scale("render_resolution", {"720p", "900p", "1080p", "dynamic"});
+  Row scale("render_resolution", {"720p", "900p", "1080p", "auto", "dynamic"});
   Row grass("grass_shadows", {"off", "on"});
   Row other("another_row", {"a", "b"});
   Page page({&other, &shadows, &detail, &scale, &grass});
@@ -357,7 +358,7 @@ int menu(const std::filesystem::path &file) {
   Row motion("motion_controls", {"off", "on"});
   Row generation("frame_generation", {"off", "on"});
   Row upscaling("fsr_upscaling", {"off", "on"});
-  Page display({&fullscreen, &generation, &upscaling});
+  Page display({&fullscreen, &generation, &upscaling}, Page::List::Plain);
   Page moving({&motion}, Page::List::Plain);
   Scroller scroller({&display, &moving});
   display.open();
@@ -365,17 +366,17 @@ int menu(const std::filesystem::path &file) {
   failed += check(g_renderer.told.empty(), "a start leaves the renderer as its environment says");
   motion.step(symbols::ui_plain_row_next);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_MOTION_CONTROLS] == 1, "motion turns on at once");
-  fullscreen.step(symbols::ui_toggle_row_previous);
+  fullscreen.step(symbols::ui_plain_row_previous);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0, "the window shrinks at once");
-  generation.step(symbols::ui_toggle_row_previous);
+  generation.step(symbols::ui_plain_row_previous);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FRAME_GENERATION] == 0,
                   "generated frames stop at once");
-  upscaling.step(symbols::ui_toggle_row_next);
+  upscaling.step(symbols::ui_plain_row_next);
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FSR_UPSCALING] == 1 && FrameUpscale::take() &&
                       FrameUpscale::next(),
                   "FSR upscales from the next frame on");
   g_renderer.takes = 0; // as with DLSS
-  upscaling.step(symbols::ui_toggle_row_previous);
+  upscaling.step(symbols::ui_plain_row_previous);
   failed += check(!FrameUpscale::take() && FrameUpscale::next(),
                   "the frames stay as the renderer upscales them");
   g_renderer.takes = 1;
@@ -385,7 +386,7 @@ int menu(const std::filesystem::path &file) {
   failed += check(fullscreen.shown() == "on" && motion.shown() == "on",
                   "F11 shows in the open menu, and changes nothing else");
   failed += check(PortOptions(file).values().at("fullscreen") == "on", "F11 is saved");
-  fullscreen.step(symbols::ui_toggle_row_previous);
+  fullscreen.step(symbols::ui_plain_row_previous);
   failed += check(fullscreen.shown() == "off" && g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0,
                   "the row still works after F11");
   return failed + withoutFsr(file);
