@@ -137,7 +137,11 @@ on it, not by what it saves. Two parts at a time, one a helper:
    b. the draw requests and the passes: `draw_request_submit`, the pass job lists, `display_list_run` and `display_list_execute`, the stages' prepare and execute.
       Native since 12-31, sixteen functions of the game's (decomp `docs/notes/draw-requests.md`); `draw_requests_test`, `pass_jobs_test`, `stage_jobs_test` and `display_list_walk_test` run both. No start of the game has shown it yet.
       Still the game's: the culling on the GPU (`display_list_run_culled`, `display_list_execute_with_culling`), never seen running; the debug overlay; what the stages do themselves in prepare and draw, `gbuffer_stage_prepare` the largest; the insertion into two maps;
-   c. views and culling: `view_setup`, the frustum tests, `lod_select`, the sun shadow's cascades;
+   c. views and culling (decomp `docs/notes/culling.md`), in pieces that land alone:
+      - what a list draws has one owner, `native/src/view_culling.*`: the game's tests, then what the port leaves out (`port_cuts.*`). Done 12-31;
+      - the frustum and the parts (`view_frustum.*`, `model_parts.*`): `frustum_planes_from_matrix`, `view_frustum_from_matrix`, `view_frustum_test`, `view_frustum_test_turned`, `model_part_group_test`,
+        `model_parts_select`. Native since 12-31, six functions of the game's; `view_frustum_test` compares 200,000 random views with 1.6 million shapes each way, to the bit. No start of the game has shown it yet;
+      - next: `lod_select` with its two jobs, the sun shadow's cascades, `view_setup`. The culling on the GPU is not ported: it was never seen running;
    d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
    After d no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.
@@ -149,7 +153,7 @@ on it, not by what it saves. Two parts at a time, one a helper:
    c. `sequence_update` state by state with `start_level`, beginning with the short ones (2, 4, 7, 0xb, 0x10, 0x13), the map (6, 8) last: 59 KB of the game's code, much of it settings read in line.
 
 After these: animation and skinning, then the player and the controls. Each part keeps the way of the pieces before it: a note in the decomp, native code that does the same, a test against the game's own code on the
-same input, then one start of the game. Progress is counted in functions of the game replaced, and in functions named in the decomp (332 of 316,255 on 12-31).
+same input, then one start of the game. Progress is counted in functions of the game replaced, and in functions named in the decomp (333 of 316,255 on 12-31).
 
 ### Draws straight to the PC renderer (2026-12-30)
 

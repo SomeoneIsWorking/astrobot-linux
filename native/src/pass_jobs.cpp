@@ -4,6 +4,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "list_cuts.h"
+#include "view_frustum.h"
 
 #include <algorithm>
 #include <atomic>
@@ -20,7 +21,7 @@ struct RegionFilter {
   BuildFilter base;
   Bounds region;
   std::byte unknown_30[0x60]{};
-  float planes[6][4]{}; // of the view
+  Plane planes[6]{}; // of the view
   std::uint32_t signs = 0;
 };
 static_assert(offsetof(RegionFilter, region) == 0x10 && offsetof(RegionFilter, planes) == 0x90 &&
@@ -80,11 +81,10 @@ RegionFilter regionFilter(const PassJob &job) noexcept {
   RegionFilter filter{.base = filterOf(job, guest_symbols::vtable_list_filter_region),
                       .region = job.region};
   const auto both = guest_math::multiply(job.view->view, job.view->projection);
-  pointer<void(float (*)[4], const Matrix *)>(guest_symbols::frustum_planes_from_matrix)(
-      filter.planes, &both);
+  ViewFrustum::planesOf(filter.planes, both);
   const auto &half_size = job.region.half_size;
   for (std::uint32_t i = 0; i < std::size(filter.planes); ++i) {
-    const auto &plane = filter.planes[i];
+    const auto &plane = filter.planes[i].normal;
     const float along = half_size[0] * plane[0] + half_size[1] * plane[1] + half_size[2] * plane[2];
     filter.signs |= std::uint32_t{along < 0.0F} << i;
   }

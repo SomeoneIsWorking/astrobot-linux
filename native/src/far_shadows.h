@@ -2,6 +2,7 @@
 
 #include "display_list.h"
 #include "guest_entry.h"
+#include "view_frustum.h"
 
 #include <array>
 #include <atomic>
@@ -39,7 +40,7 @@ private:
     // What the shaders and the caster jobs read of a map.
     Matrix view, projection, to_map, from_map;
     std::array<float, 4> eye;
-    std::array<float, 24> planes;
+    Plane planes[6];
 
     std::array<float, 4> sun;
     std::array<float, 3> center;

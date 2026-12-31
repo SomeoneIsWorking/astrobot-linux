@@ -50,6 +50,15 @@ template <int Lane> [[nodiscard]] __m128 lane(__m128 value) noexcept {
   return root;
 }
 
+// The game's scalar maximum: the second when either is no number.
+[[nodiscard]] inline float largerOf(float left, float right) noexcept {
+  return left > right ? left : right;
+}
+
+[[nodiscard]] inline float largestSide(const Bounds &bounds) noexcept {
+  return largerOf(largerOf(bounds.half_size[0], bounds.half_size[1]), bounds.half_size[2]);
+}
+
 // One over the value: the estimate after two Newton steps.
 [[nodiscard]] inline __m128 reciprocal(__m128 value) noexcept {
   auto estimate = _mm_rcp_ps(value);
@@ -89,6 +98,85 @@ template <int Lane> [[nodiscard]] __m128 lane(__m128 value) noexcept {
   for (int i = 0; i < 4; ++i) {
     _mm_storeu_ps(result.rows[i], transform(row(left, i), right));
   }
+  return result;
+}
+
+// The 2x2 determinants of two neighbouring columns, for three pairs of rows.
+struct Minors {
+  __m128 near;
+  __m128 far;
+  __m128 other;
+
+  // Of the columns 0 and 1, or 2 and 3.
+  template <int First> [[nodiscard]] static Minors of(const Matrix &matrix) noexcept {
+    const auto a = row(matrix, 0);
+    const auto b = row(matrix, 1);
+    const auto c = row(matrix, 2);
+    const auto d = row(matrix, 3);
+    constexpr int kLeft = _MM_SHUFFLE(First, First, First, First);
+    constexpr int kRight = _MM_SHUFFLE(First + 1, First + 1, First + 1, First + 1);
+    const auto ca_left = _mm_shuffle_ps(c, a, kLeft);
+    const auto ca_right = _mm_shuffle_ps(c, a, kRight);
+    const auto db_left = _mm_shuffle_ps(d, b, kLeft);
+    const auto db_right = _mm_shuffle_ps(d, b, kRight);
+    const auto ab = First == 0 ? _mm_unpacklo_ps(a, b) : _mm_unpackhi_ps(a, b);
+    const auto cd = First == 0 ? _mm_unpacklo_ps(c, d) : _mm_unpackhi_ps(c, d);
+    return {.near = _mm_fnmadd_ps(db_left, down(ca_right), _mm_mul_ps(down(ca_left), db_right)),
+            .far = _mm_fnmadd_ps(ca_right, up(db_left), _mm_mul_ps(ca_left, up(db_right))),
+            .other = _mm_fnmadd_ps(
+                _mm_shuffle_ps(cd, ab, 0x11), _mm_shuffle_ps(ab, cd, 0xbb),
+                _mm_mul_ps(_mm_shuffle_ps(ab, cd, 0x11), _mm_shuffle_ps(cd, ab, 0xbb)))};
+  }
+
+  // The cofactors these give with one of the two columns left, whose rows are in the order c, d,
+  // a, b. The right one's have the other sign.
+  [[nodiscard]] __m128 withLeft(__m128 column) const noexcept {
+    return _mm_fmadd_ps(down(column), far,
+                        _mm_fnmadd_ps(near, up(column), _mm_mul_ps(other, column)));
+  }
+  [[nodiscard]] __m128 withRight(__m128 column) const noexcept {
+    return _mm_fnmadd_ps(far, down(column),
+                         _mm_fnmadd_ps(other, column, _mm_mul_ps(up(column), near)));
+  }
+
+  // (1, 2, 3, 0) and (3, 0, 1, 2)
+  [[nodiscard]] static __m128 down(__m128 value) noexcept {
+    return _mm_shuffle_ps(value, value, 0x39);
+  }
+  [[nodiscard]] static __m128 up(__m128 value) noexcept {
+    return _mm_shuffle_ps(value, value, 0x93);
+  }
+};
+
+// A column with its rows in the order c, d, a, b.
+template <int Column> [[nodiscard]] __m128 columnForMinors(const Matrix &matrix) noexcept {
+  const auto pairs = [](__m128 left, __m128 right) {
+    return Column < 2 ? _mm_unpacklo_ps(left, right) : _mm_unpackhi_ps(left, right);
+  };
+  const auto ab = pairs(row(matrix, 0), row(matrix, 1));
+  const auto cd = pairs(row(matrix, 2), row(matrix, 3));
+  return Column % 2 == 0 ? _mm_movelh_ps(cd, ab) : _mm_movehl_ps(ab, cd);
+}
+
+// One over the determinant in every lane, from the minors of both column pairs.
+[[nodiscard]] inline __m128 inverseDeterminant(const Minors &left, const Minors &right) noexcept {
+  const auto mixed = _mm_blend_ps(left.near, left.other, 0x3);
+  const auto last =
+      _mm_mul_ps(_mm_shuffle_ps(mixed, mixed, 0x36), _mm_unpacklo_ps(right.near, right.other));
+  const auto terms = _mm_fmadd_ps(_mm_shuffle_ps(right.near, right.other, 0x1e),
+                                  _mm_movelh_ps(left.near, left.other), last);
+  return reciprocal(_mm_sub_ps(_mm_sub_ps(lane<0>(terms), lane<1>(terms)), lane<2>(terms)));
+}
+
+[[nodiscard]] inline Matrix inverse(const Matrix &matrix) noexcept {
+  const auto left = Minors::of<0>(matrix);
+  const auto right = Minors::of<2>(matrix);
+  const auto scale = inverseDeterminant(left, right);
+  Matrix result;
+  _mm_storeu_ps(result.rows[0], _mm_mul_ps(right.withRight(columnForMinors<1>(matrix)), scale));
+  _mm_storeu_ps(result.rows[1], _mm_mul_ps(right.withLeft(columnForMinors<0>(matrix)), scale));
+  _mm_storeu_ps(result.rows[2], _mm_mul_ps(left.withRight(columnForMinors<3>(matrix)), scale));
+  _mm_storeu_ps(result.rows[3], _mm_mul_ps(left.withLeft(columnForMinors<2>(matrix)), scale));
   return result;
 }
 

@@ -2,6 +2,7 @@
 
 #include "display_list.h"
 #include "list_cuts.h"
+#include "model_parts.h"
 
 #include <atomic>
 #include <cstddef>
@@ -10,27 +11,6 @@
 
 // Builds a display list from a bucket's draw requests: decomp docs/notes/display-list-build.md.
 namespace astrobot {
-
-// One mesh of a model.
-struct ModelPart {
-  void *mesh; // PartMeshSlot
-  std::int32_t node;
-  std::int16_t binding;
-  std::byte unknown_0e[0x2];
-  std::int16_t group;
-  std::byte unknown_12[0x6];
-  float depth_bias;
-  std::uint32_t bucket_name; // FNV-1a
-};
-static_assert(sizeof(ModelPart) == 0x20 && offsetof(ModelPart, bucket_name) == 0x1c);
-
-// Parts that are culled together.
-struct ModelPartGroup {
-  std::byte unknown_00[0x12];
-  std::uint16_t node;
-  std::byte unknown_14[0x4];
-};
-static_assert(sizeof(ModelPartGroup) == 0x18);
 
 struct DrawRequest {
   void *model;    // Model, or null
@@ -59,10 +39,7 @@ struct DrawRequest {
   struct Options {
     static constexpr std::uint8_t one_depth = 0x1, no_bounds = 0x2, single_part = 0x4;
   };
-  struct Culling {
-    static constexpr std::uint8_t view = 0x1, per_part = 0x2, size = 0x4, group_size = 0x8,
-                                  filter = 0x10, for_copies = 0xf5;
-  };
+  using Culling = astrobot::Culling;
 };
 static_assert(sizeof(DrawRequest) == 0xa0 && offsetof(DrawRequest, bindings) == 0x58 &&
               offsetof(DrawRequest, bounds) == 0x70 && offsetof(DrawRequest, options) == 0x9a);

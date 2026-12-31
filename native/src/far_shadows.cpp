@@ -5,6 +5,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "lucent/log.h"
+#include "view_frustum.h"
 
 #include <algorithm>
 #include <cmath>
@@ -162,7 +163,7 @@ void FarShadows::fitted(void *setup) noexcept {
       copy(field<Matrix>(casters, CasterView::view), &map.view);
       copy(field<Matrix>(casters, CasterView::projection), &map.projection);
       std::memcpy(casters + CasterView::eye, map.eye.data(), sizeof(map.eye));
-      std::memcpy(casters + CasterView::planes, map.planes.data(), sizeof(map.planes));
+      std::memcpy(casters + CasterView::planes, map.planes, sizeof(map.planes));
       continue;
     }
 
@@ -176,16 +177,14 @@ void FarShadows::fitted(void *setup) noexcept {
     wider.widen(map.view, map.projection);
     wider.widenMapping(map.to_map, map.from_map);
     const auto to_clip = guest_math::multiply(map.view, map.projection);
-    const auto planes =
-        guest::pointer<void(float *, const Matrix *)>(guest_symbols::frustum_planes_from_matrix);
-    planes(map.planes.data(), &to_clip);
+    ViewFrustum::planesOf(map.planes, to_clip);
     copy(view, &map.view);
     copy(projection, &map.projection);
     copy(to_maps[i], &map.to_map);
     copy(from_maps[i], &map.from_map);
     copy(field<Matrix>(casters, CasterView::view), &map.view);
     copy(field<Matrix>(casters, CasterView::projection), &map.projection);
-    std::memcpy(casters + CasterView::planes, map.planes.data(), sizeof(map.planes));
+    std::memcpy(casters + CasterView::planes, map.planes, sizeof(map.planes));
 
     std::ranges::copy(sphere.center, map.center.begin());
     map.reach = radius * kWider;

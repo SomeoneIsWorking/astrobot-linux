@@ -2,8 +2,8 @@
 
 #include "display_list_build.h"
 #include "port_cuts.h"
+#include "view_frustum.h"
 
-#include <cstddef>
 #include <cstdint>
 
 namespace astrobot {
@@ -16,8 +16,7 @@ class ViewCulling {
 public:
   ViewCulling(const BuildJob &job, BuildFilter &filter, PortCuts &cuts) noexcept;
 
-  // The frustum's planes as the game's functions read them.
-  [[nodiscard]] const void *frustum() const noexcept {
+  [[nodiscard]] const ViewFrustum &frustum() const noexcept {
     return m_frustum;
   }
   [[nodiscard]] bool orthographic() const noexcept {
@@ -51,7 +50,7 @@ private:
   const bool m_orthographic;
   float m_near = 0;
   float m_half_height = 1;
-  alignas(32) std::byte m_frustum[0x180];
+  ViewFrustum m_frustum;
 };
 
 } // namespace astrobot

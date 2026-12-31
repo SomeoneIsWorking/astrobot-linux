@@ -50,8 +50,8 @@ constexpr std::size_t kPickMesh = 0x28;
 constexpr std::size_t kSort = 0x00;
 
 struct Model {
-  static constexpr std::size_t group_count = 0x4a, groups = 0xb0, group_parts = 0xb8,
-                               group_ends = 0xc0, nodes = 0xd8;
+  static constexpr std::size_t group_count = 0x4a, groups = 0xb0, group_spans = 0xb8,
+                               group_numbers = 0xc0, nodes = 0xd8;
 };
 struct ModelInstance {
   static constexpr std::size_t nodes = 0x8, previous_nodes = 0x10, skin = 0x18, own_bones = 0x50,
@@ -163,8 +163,8 @@ struct Subject {
       return;
     }
     groups = field<const ModelPartGroup *>(model, Model::groups);
-    group_parts = field<const void *>(model, Model::group_parts);
-    group_ends = field<const void *>(model, Model::group_ends);
+    group_spans = field<const PartGroupSpan *>(model, Model::group_spans);
+    group_numbers = field<const std::int16_t *>(model, Model::group_numbers);
     group_count = field<std::uint16_t>(model, Model::group_count);
     if (instance == nullptr) {
       return;
@@ -192,8 +192,8 @@ struct Subject {
   const Matrix *skin = nullptr;
   const void *const *group_data = nullptr;
   const ModelPartGroup *groups = nullptr;
-  const void *group_parts = nullptr;
-  const void *group_ends = nullptr;
+  const PartGroupSpan *group_spans = nullptr;
+  const std::int16_t *group_numbers = nullptr;
   std::uint32_t group_count = 0;
 };
 
@@ -314,10 +314,8 @@ private:
     const float smallest = by_size ? m_filter.smallest : std::numeric_limits<float>::lowest();
     for (std::uint32_t i = 0; i < subject.group_count; ++i) {
       const auto &group = subject.groups[i];
-      visible[i] =
-          pointer<std::uint8_t(const ModelPartGroup *, const void *, const Matrix *, float)>(
-              guest_symbols::model_part_group_test)(&group, m_view.frustum(),
-                                                    subject.nodes + group.node, smallest);
+      visible[i] = static_cast<std::uint8_t>(
+          group.seen(m_view.frustum(), subject.nodes[group.node], smallest));
     }
     return visible;
   }
@@ -347,18 +345,14 @@ private:
     const auto culling = static_cast<std::uint8_t>(moves_bones || subject.copy_count != 0
                                                        ? request.culling & Culling::for_copies
                                                        : request.culling);
-    const bool by_group = subject.group_count != 0 && subject.groups != nullptr &&
-                          subject.group_parts != nullptr && subject.group_ends != nullptr &&
-                          subject.copy_count == 0;
+    const bool by_group =
+        subject.group_count != 0 && subject.groups != nullptr && subject.copy_count == 0;
     const auto shown =
-        pointer<std::int32_t(std::int32_t *, std::uint32_t, std::uint32_t, const void *,
-                             const void *, const std::uint8_t *, const void *, const ModelPart *,
-                             std::uint64_t, const Bounds *, std::uint64_t, float)>(
-            guest_symbols::model_parts_select)(
-            m_storage.parts, std::uint32_t{cull_parts}, std::uint32_t{by_group},
-            subject.group_parts, subject.group_ends, groups, m_view.frustum(), request.parts,
-            std::uint64_t{request.part_count}, request.part_bounds, std::uint64_t{culling},
-            m_filter.smallest);
+        PartSelection(m_view.frustum(), culling, m_filter.smallest)
+            .select(
+                m_storage.parts, cull_parts, by_group,
+                {.spans = subject.group_spans, .numbers = subject.group_numbers, .seen = groups},
+                {request.parts, request.part_count}, request.part_bounds);
     if (shown == 0) {
       return;
     }

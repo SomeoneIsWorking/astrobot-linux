@@ -40,6 +40,7 @@ using astrobot::MaterialReference;
 using astrobot::Matrix;
 using astrobot::ModelPart;
 using astrobot::ModelPartGroup;
+using astrobot::PartGroupSpan;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
 using astrobot::test::code;
@@ -91,6 +92,8 @@ struct ModelData {
   alignas(8) std::byte model[0x1d8];
   alignas(8) std::byte instance[0x240];
   ModelPartGroup groups[kGroups];
+  PartGroupSpan group_spans[kGroups];
+  std::int16_t group_numbers[2 * kGroups];
   Matrix nodes[5][kNodes];
   Matrix copies[2][kCopies];
   Bounds part_bounds[kParts];
@@ -159,10 +162,6 @@ enum Call : std::uint8_t {
   KeyCall,
   KeyDestroy,
   Sort,
-  FrustumMake,
-  FrustumTest,
-  GroupTest,
-  PartsSelect,
   OrderParts,
   ListInit,
   ListView,
@@ -318,42 +317,6 @@ void sortItems(void *, const std::uint64_t *keys, DisplayListItem *sorted,
 }
 
 // The game's functions the build calls, replaced so that their arguments are compared too.
-constexpr std::uint64_t kFrustumMark = 0x6672757374756d;
-void makeFrustum(std::uint64_t *frustum, const Matrix *matrix) {
-  Event event{FrustumMake};
-  append(event, *matrix);
-  Recorder::note(std::move(event));
-  *frustum = kFrustumMark;
-}
-std::int32_t testFrustum(const std::uint64_t *frustum, const Bounds *bounds,
-                         std::uint32_t *crosses) {
-  Event event{FrustumTest, *frustum, *crosses};
-  append(event, *bounds);
-  Recorder::note(std::move(event));
-  *crosses |= static_cast<std::uint32_t>(Recorder::below(2));
-  return static_cast<std::int32_t>(Recorder::below(6));
-}
-std::uint8_t testGroup(const ModelPartGroup *group, const std::uint64_t *frustum,
-                       const Matrix *place, float smallest) {
-  Recorder::note({GroupTest, value(group), *frustum, value(place), bits(smallest)});
-  return static_cast<std::uint8_t>(Recorder::below(2));
-}
-std::int32_t selectParts(std::int32_t *result, std::uint32_t cull, std::uint32_t by_group,
-                         const void *group_parts, const void *group_ends,
-                         const std::uint8_t *groups, const std::uint64_t *frustum,
-                         const ModelPart *parts, std::uint64_t count, const Bounds *bounds,
-                         std::uint64_t culling, float smallest) {
-  Recorder::note({PartsSelect, cull, by_group, value(group_parts), value(group_ends), value(groups),
-                  groups != nullptr ? *groups : 0U, *frustum, value(parts), count, value(bounds),
-                  culling & 0xffU, bits(smallest)});
-  std::int32_t shown = 0;
-  for (std::uint64_t i = 0; i < count; ++i) {
-    if (Recorder::below(6) != 0) {
-      result[shown++] = static_cast<std::int32_t>(i);
-    }
-  }
-  return shown;
-}
 void orderParts(std::int32_t first, std::int32_t last, float *depths,
                 const MaterialReference *records) {
   Event event{OrderParts, static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(last),
@@ -484,11 +447,19 @@ private:
     auto &job = m_world.job;
     fill({&job.projection, 1});
     fill({&job.view, 1});
-    if (oneIn(2)) {
-      // A perspective or an orthographic projection as the game makes them.
-      const bool perspective = oneIn(2);
-      const float depth = perspective ? 0.1F : 0.0F;
-      job.projection = {{{1.2F, 0, 0, 0}, {0, 2.1F, 0, 0}, {0, 0, 0.01F, 1}, {0, 0, depth, 0}}};
+    if (!oneIn(8)) {
+      // As the game makes them, with most of the models in the view.
+      if (oneIn(2)) {
+        job.projection = {
+            {{1.2F, 0, 0, 0}, {0, 2.1F, 0, 0}, {0, 0, -1.001F, -1}, {0, 0, -0.1F, 0}}};
+      } else {
+        job.projection = {{{0.06F, 0, 0, 0}, {0, 0.06F, 0, 0}, {0, 0, -0.02F, 0}, {0, 0, 0, 1}}};
+      }
+      const float turn = number(3.0F);
+      job.view = {{{std::cos(turn), 0, -std::sin(turn), 0},
+                   {0, 1, 0, 0},
+                   {std::sin(turn), 0, std::cos(turn), 0},
+                   {number(8.0F), number(8.0F), -25 + number(10.0F), 1}}};
     }
     for (auto &entry : job.camera) {
       entry = number(20.0F);
@@ -576,6 +547,8 @@ private:
       part.node = has_node ? static_cast<std::int32_t>(m_random() % kNodes) : -1;
       part.binding = static_cast<std::int16_t>(m_random() % kParts);
       part.group = static_cast<std::int16_t>(static_cast<int>(m_random() % (kGroups + 1)) - 1);
+      part.culled_in =
+          static_cast<std::int16_t>(oneIn(2) ? -1 : static_cast<int>(m_random() % kGroups));
       part.depth_bias = number(1.0F);
       fill(data.part_bounds[i]);
       data.bindings[i] = maybe(&m_world.materials[m_random() % kMaterials], 8);
@@ -589,8 +562,8 @@ private:
   void model(ModelData &data) {
     auto *const model = data.model;
     field<void *>(model, 0xb0) = maybe(data.groups, 6);
-    field<void *>(model, 0xb8) = maybe(&m_world.data, 6);
-    field<void *>(model, 0xc0) = maybe(&m_world.data, 6);
+    field<void *>(model, 0xb8) = maybe(data.group_spans, 6);
+    field<void *>(model, 0xc0) = maybe(data.group_numbers, 6);
     field<std::uint16_t>(model, 0x4a) =
         static_cast<std::uint16_t>(field<void *>(model, 0xb0) == nullptr ? 0 : m_random() % 5);
     field<void *>(model, 0xd8) = data.nodes[1];
@@ -611,11 +584,23 @@ private:
     fill({reinterpret_cast<Matrix *>(instance + 0x140), 1});
     field<std::uint8_t>(instance, 0x23a) = static_cast<std::uint8_t>(m_random());
     for (int i = 0; i < kGroups; ++i) {
-      data.groups[i].node = static_cast<std::uint16_t>(m_random() % kNodes);
+      auto &group = data.groups[i];
+      group.radius = std::fabs(number(4.0F));
+      for (auto &side : group.half_size) {
+        side = std::fabs(number(4.0F));
+      }
+      group.scales = static_cast<std::uint8_t>(m_random() % 2);
+      group.shape = static_cast<ModelPartGroup::Shape>(m_random() % 3);
+      group.node = static_cast<std::uint16_t>(m_random() % kNodes);
+      data.group_spans[i] = {.first = static_cast<std::uint16_t>(m_random() % kGroups),
+                             .count = static_cast<std::int16_t>(m_random() % kGroups)};
       data.group_shown[i] = static_cast<std::uint8_t>(m_random() % 4);
       data.group_data[i] = maybe(&m_world.data[i]);
       data.override_counts[i] = static_cast<std::uint8_t>(m_random() % 4);
       data.overrides[i] = data.override_list;
+    }
+    for (auto &group : data.group_numbers) {
+      group = static_cast<std::int16_t>(m_random() % kGroups);
     }
     for (auto &change : data.override_list) {
       change = m_random() & 0xffff01ffffffffff;
@@ -729,10 +714,6 @@ void prepare() {
   OriginalCode::redirect(kTanStub, code(tangent));
   OriginalCode::redirect(symbols::import_process_time_counter, code(timeCounter));
   OriginalCode::redirect(symbols::import_process_time_frequency, code(timeFrequency));
-  OriginalCode::redirect(symbols::view_frustum_from_matrix, code(makeFrustum));
-  OriginalCode::redirect(symbols::view_frustum_test, code(testFrustum));
-  OriginalCode::redirect(symbols::model_part_group_test, code(testGroup));
-  OriginalCode::redirect(symbols::model_parts_select, code(selectParts));
   OriginalCode::redirect(symbols::display_list_order_parts, code(orderParts));
   OriginalCode::redirect(symbols::display_list_init, code(initList));
   OriginalCode::redirect(symbols::display_list_set_view, code(viewList));
