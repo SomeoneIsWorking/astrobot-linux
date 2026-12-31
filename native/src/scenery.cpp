@@ -1,24 +1,37 @@
 #include "scenery.h"
 
-#include "guest_memory.h"
-#include "shared_poses.h"
+#include "model_file.h"
 
 #include <algorithm>
 
 namespace astrobot {
 
-bool Scenery::has(std::string_view name) noexcept {
-  constexpr std::string_view kBeginnings[]{
-      "aerial_arch", "aerial_concrete", "aerial_decoration", "aerial_garden_", "aztek_", "beach_",
-      "fallen_leaf", "garden_",         "general_rock_",     "lake_coral",     "veg_"};
-  return std::ranges::any_of(kBeginnings, [name](std::string_view beginning) {
+bool Scenery::has(std::string_view file) noexcept {
+  // Animals too far for the player to reach are in the folder of the near ones.
+  if (file.ends_with("_far_bg.jxm")) {
+    return true;
+  }
+  constexpr std::string_view kFolder = "data/prein/bg/gfx/";
+  if (!file.starts_with(kFolder)) {
+    return false;
+  }
+  // The player uses these although the game keeps them with the scenery.
+  constexpr std::string_view kUsed[]{"artifact_",   "headbuttboard",     "secret_room",
+                                     "sound_outro", "water_garden_goal", "water_garden_jump",
+                                     "wildlife_"};
+  const auto name = file.substr(kFolder.size());
+  return std::ranges::none_of(kUsed, [name](std::string_view beginning) {
     return name.starts_with(beginning);
   });
 }
 
-bool Scenery::has(void *model) noexcept {
-  const auto *const name = guest::field<const char *>(model, Pose::kModelName);
-  return name != nullptr && has(std::string_view(name));
+bool Scenery::has(const DrawRequest &request) noexcept {
+  if (request.instance != m_instance) {
+    m_instance = request.instance;
+    const auto *const file = m_instance != nullptr ? ModelFile::of(m_instance) : nullptr;
+    m_known = file != nullptr && has(std::string_view(file));
+  }
+  return m_known;
 }
 
 } // namespace astrobot

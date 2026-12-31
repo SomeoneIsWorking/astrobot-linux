@@ -5,10 +5,10 @@
 
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "held_instance.h"
 #include "original_code.h"
 #include "recorder.h"
 #include "shared_materials.h"
-#include "shared_poses.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -26,10 +26,10 @@ using astrobot::DrawRequest;
 using astrobot::Material;
 using astrobot::MaterialSlot;
 using astrobot::ModelPart;
-using astrobot::Pose;
 using astrobot::SharedMaterials;
 using astrobot::guest::callSlot;
 using astrobot::guest::field;
+using astrobot::test::HeldInstance;
 using astrobot::test::Object;
 using astrobot::test::OriginalCode;
 using astrobot::test::slot;
@@ -45,9 +45,10 @@ constexpr std::size_t kFields = 0x9c, kFieldsEnd = 0x184, kTextureIds = 0x184, k
 enum class Kind : std::uint8_t { Grass, Scenery, Enemy };
 constexpr Kind kKinds[kModels]{Kind::Grass,   Kind::Grass,   Kind::Scenery,
                                Kind::Scenery, Kind::Scenery, Kind::Enemy};
-constexpr const char *kNames[kModels]{"veg_grass_blade_hexa_a", "veg_grass_blade_hexa_b",
-                                      "aerial_garden_panel_a",  "general_rock_s_b",
-                                      "fallen_leaf_a",          "enemy_basic"};
+constexpr const char *kFiles[kModels]{
+    "data/prein/bg/gfx/veg_grass_blade_hexa_a.jxm", "data/prein/bg/gfx/veg_grass_blade_hexa_b.jxm",
+    "data/prein/bg/gfx/aerial_garden_panel_a.jxm",  "data/prein/bg/gfx/general_rock_s_b.jxm",
+    "data/prein/bg/gfx/fallen_leaf_a.jxm",          "data/prein/characters/gfx/enemy_basic.jxm"};
 
 std::uint8_t merges(Object * /*self*/) {
   return 1;
@@ -80,7 +81,7 @@ struct World {
   Script materials[kInstances]{};
   std::byte textures[kInstances][kTextures][0x50]{};
   std::uint16_t texture_numbers[kVariants][kTextures]{};
-  Object instances[kInstances]{};
+  HeldInstance instances[kInstances]{};
   void *bindings[kInstances][1]{};
   DrawRequest requests[kInstances]{};
   int variants[kInstances]{};
@@ -101,9 +102,6 @@ struct World {
       }
       // Each differs from the others in at least one number the shaders get.
       numbers[(0x154 - kFields) / 4] = static_cast<float>(&numbers - fields);
-    }
-    for (int i = 0; i < kModels; ++i) {
-      field<const char *>(models[i], Pose::kModelName) = kNames[i];
     }
     for (int i = 0; i < kInstances; ++i) {
       const auto model = random() % kModels;
@@ -131,7 +129,8 @@ struct World {
       }
       bindings[i][0] = material;
       requests[i].model = models[model];
-      requests[i].instance = &instances[i];
+      instances[i].hold(kFiles[model]);
+      requests[i].instance = instances[i].instance();
       requests[i].parts = parts[model];
       requests[i].part_count = 1;
       requests[i].bindings = bindings[i];

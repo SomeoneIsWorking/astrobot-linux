@@ -93,9 +93,13 @@ Recording::Recording(const char *path) {
     case Chunk::Name: {
       NameHeader header{};
       take(&header, sizeof(header));
-      auto &name = names[header.model];
-      name.resize(chunk.size - sizeof(header));
-      take(name.data(), name.size());
+      std::string text(chunk.size - sizeof(header), '\0');
+      take(text.data(), text.size());
+      const std::filesystem::path file(text);
+      names[header.model] = file.has_parent_path() ? file.stem().string() : text;
+      if (file.has_parent_path()) {
+        files[header.model] = std::move(text);
+      }
       break;
     }
     case Chunk::Palette: {

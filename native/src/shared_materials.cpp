@@ -2,7 +2,6 @@
 
 #include "guest_memory.h"
 #include "guest_symbols.h"
-#include "scenery.h"
 
 #include <algorithm>
 #include <cstring>
@@ -175,7 +174,7 @@ void *SharedMaterials::of(const DrawRequest &request, const ModelPart &part, voi
   }
   const bool grass = isGrass(material);
   const bool wanted =
-      grass ? m_rules.grass : m_rules.far && share < kFarShare && Scenery::has(request.model);
+      grass ? m_rules.grass : m_rules.far && share < kFarShare && m_scenery.has(request);
   if (!wanted || callSlot<MaterialSlot::merges, std::uint8_t>(material) != 1) {
     return material;
   }

@@ -365,7 +365,12 @@ int run(const char *path, const Changes &changes, const Report &report) {
     depth =
         readDepth(recording, std::filesystem::path(path).replace_extension(".depth"), report.moved);
   }
-  Weigher weigher(changes, recording.names, depth ? &*depth : nullptr);
+  if (recording.files.empty() &&
+      (changes.trial.small_solids_below > 0 || changes.trial.far_materials_below > 0)) {
+    throw std::runtime_error("the recording is from before it held the models' files: nothing "
+                             "tells which are scenery");
+  }
+  Weigher weigher(changes, recording, depth ? &*depth : nullptr);
   for (const auto &list : recording.lists) {
     weigher.see(list.header);
   }
@@ -484,8 +489,9 @@ int main(int argc, char **argv) {
       "  --one-material P  models lower than this: one material for all copies of a mesh\n"
       "  --joined-grass    clumps of one grass mesh take one material\n"
       "  --far-materials P the same for copies of scenery lower than this\n"
-      "  --tiny-models P   scenery lower than this is left out\n"
-      "  --joined-pieces   rigid meshes that follow each other in a binding are one draw, in every list\n"
+      "  --small-solids P  scenery lower than this is left out\n"
+      "  --joined-pieces   rigid meshes that follow each other in a binding are one draw, in every "
+      "list\n"
       "  --by-material     equal material, mesh and pose follow each other\n"
       "  --without MODEL   leaves a model out of every list; may be repeated\n";
   try {
@@ -525,8 +531,8 @@ int main(int argc, char **argv) {
         changes.trial.joined_grass = true;
       } else if (argument == "--far-materials" && i + 1 < argc) {
         changes.trial.far_materials_below = std::stof(argv[++i]);
-      } else if (argument == "--tiny-models" && i + 1 < argc) {
-        changes.trial.tiny_models_below = std::stof(argv[++i]);
+      } else if (argument == "--small-solids" && i + 1 < argc) {
+        changes.trial.small_solids_below = std::stof(argv[++i]);
       } else if (argument == "--without" && i + 1 < argc) {
         changes.trial.leaves_out.emplace(argv[++i]);
       } else if (argument == "--moved" && i + 1 < argc) {

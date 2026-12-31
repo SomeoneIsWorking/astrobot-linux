@@ -1,6 +1,7 @@
 #pragma once
 
 #include "display_list_build.h"
+#include "scenery.h"
 
 #include <cstddef>
 #include <functional>
@@ -60,6 +61,7 @@ private:
   const Accepts m_accepts;
   const std::unique_ptr<Grass> m_grass;
   std::map<PartKey, Part> m_parts;
+  Scenery m_scenery;
 };
 
 } // namespace astrobot

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 // Access to the running game's memory. The Linux relink loads the PS5 image kRelinkOffset higher.
 namespace astrobot::guest {
@@ -23,6 +24,9 @@ Result callSlot(void *object, Args... args) noexcept {
   using Function = Result (*)(void *, Args...);
   return field<Function>(field<void *>(object, 0), Slot)(object, args...);
 }
+
+// Copies memory that may not be there; false when any of it is not.
+[[nodiscard]] bool read(std::uint64_t address, std::span<std::byte> target) noexcept;
 
 // Memory for `count` objects from one of the game's allocators, which free everything at once.
 template <typename T>

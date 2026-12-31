@@ -3,6 +3,8 @@
 #include "display_list.h"
 #include "model_detail.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -45,11 +47,13 @@ struct ListCuts {
   // What was hidden is known this many frames late.
   static constexpr float kFramesLate = 4;
 
+  // The solid objects as the player sees them, and their depth prepass.
+  static constexpr std::array kSolidPasses{bucketHash("Opaque"), bucketHash("Opaque2"),
+                                           bucketHash("OpaqueGrass"), bucketHash("GrassZPrepass")};
   // The passes of solid objects lose the models that are hidden (scene_depth.h). A shadow of one
   // may be seen, and other passes show some through walls.
   [[nodiscard]] static constexpr bool takesHidden(std::uint32_t bucket) noexcept {
-    return bucket == bucketHash("Opaque") || bucket == bucketHash("Opaque2") ||
-           bucket == bucketHash("OpaqueGrass") || bucket == bucketHash("GrassZPrepass");
+    return std::ranges::find(kSolidPasses, bucket) != kSolidPasses.end();
   }
 
   bool depth_prepass : 1 = false; // the solid objects write the same depth when they are drawn
@@ -60,11 +64,12 @@ struct ListCuts {
   bool sun_shadows : 1 = false;
   bool grass : 1 = false;
   bool transparents : 1 = false;
-  bool tiny_models : 1 = false; // tiny_models.h
   // Of the garden's largest meshes (shown_levels.h).
   bool leaves : 1 = false; // the small ones over the ground
   bool fine_leaves : 1 = false;
   bool fine_pillars : 1 = false;
+  // Scenery lower than this many lines of 1080 is left out (small_solids.h); 0: none.
+  std::uint8_t small_solids = 0;
 
   // `orthographic`: the list is of a sun shadow's view.
   [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;
@@ -82,8 +87,9 @@ struct alignas(std::uint64_t) ListChoices {
   // shared_materials.h
   bool joined_grass : 1 = false;
   bool far_materials : 1 = false;
-  bool joined_pieces : 1 = false;      // joined_pieces.h
-  bool no_contact_shadows : 1 = false; // contact_shadows.h
+  bool joined_pieces : 1 = false;        // joined_pieces.h
+  bool no_contact_shadows : 1 = false;   // contact_shadows.h
+  bool no_half_size_effects : 1 = false; // half_size_effects.h
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

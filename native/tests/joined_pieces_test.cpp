@@ -382,7 +382,7 @@ bool recordsBeside(World &world, Vtables &vtables) {
     recorded.built(&world.list,
                    recorded.beside(services, 7,
                                    [&](const ListChoices &, const astrobot::BuildServices &,
-                                       std::span<astrobot::TinyModels, 2>) {
+                                       astrobot::SmallSolids &) {
                                      return listed.get();
                                    }));
     InstanceBlock block{.vtable = pointer<void>(symbols::vtable_display_list_instances),

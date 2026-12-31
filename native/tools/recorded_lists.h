@@ -41,6 +41,7 @@ struct Palette {
 struct Recording {
   std::vector<RecordedList> lists;
   std::map<std::uint64_t, std::string> names;
+  std::map<std::uint64_t, std::string> files; // of the models the game keeps one for
   std::map<std::pair<std::uint32_t, std::uint64_t>, Palette> palettes; // by frame and address
 
   explicit Recording(const char *path);

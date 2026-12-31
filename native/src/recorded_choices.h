@@ -1,7 +1,7 @@
 #pragma once
 
 #include "display_list_build.h"
-#include "tiny_models.h"
+#include "small_solids.h"
 
 #include <array>
 #include <atomic>
@@ -100,9 +100,9 @@ public:
     return s_armed.get();
   }
 
-  // One more list from the same requests; its tiny models are the arm's own.
-  using Build = std::function<DisplayList *(const ListChoices &, const BuildServices &,
-                                            std::span<TinyModels, 2>)>;
+  // One more list from the same requests; what small solids it leaves out is the arm's own.
+  using Build =
+      std::function<DisplayList *(const ListChoices &, const BuildServices &, SmallSolids &)>;
   struct Lists;
   // The arms' lists, null when none is wanted. Built before the installed one, so that both find
   // the same.

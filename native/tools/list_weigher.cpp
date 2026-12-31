@@ -47,9 +47,9 @@ std::int32_t materialKey(const DisplayListItem &item) {
 
 } // namespace
 
-Weigher::Weigher(Changes changes, const std::map<std::uint64_t, std::string> &names,
-                 const SceneDepth *depth)
-    : m_changes(std::move(changes)), m_names(names), m_depth(depth) {
+Weigher::Weigher(Changes changes, const recording::Recording &recording, const SceneDepth *depth)
+    : m_changes(std::move(changes)), m_recording(recording), m_names(recording.names),
+      m_depth(depth) {
   m_mesh_slots[MeshSlot::merges / 8] = slot(merges);
   m_mesh_slots[MeshSlot::index_count / 8] = slot(indices);
   m_mesh_slots[MeshSlot::base_vertex / 8] = slot(none);
@@ -181,9 +181,12 @@ bool Weigher::sharesMaterial(const RecordedList &recorded, const DisplayListItem
   if (rules.grass || !rules.far) {
     return rules.grass;
   }
-  const auto name = m_names.find(from.model);
-  return height(item) < trial.far_materials_below && name != m_names.end() &&
-         Scenery::has(std::string_view(name->second));
+  return height(item) < trial.far_materials_below && isScenery(from);
+}
+
+bool Weigher::isScenery(const RecordedItem &item) const {
+  const auto file = m_recording.files.find(item.model);
+  return file != m_recording.files.end() && Scenery::has(std::string_view(file->second));
 }
 
 void Weigher::tryOut(const RecordedList &recorded) {
@@ -198,13 +201,9 @@ void Weigher::tryOut(const RecordedList &recorded) {
   if (!ListCuts::takesHidden(recorded.header.bucket)) {
     return;
   }
-  const bool solid = recorded.header.bucket == bucketHash("Opaque") ||
-                     recorded.header.bucket == bucketHash("Opaque2");
   std::erase_if(m_items, [&](const DisplayListItem &item) {
-    const auto name = m_names.find(recordedAs(item).model);
     return height(item) < trial.leaves_out_below ||
-           (solid && height(item) < trial.tiny_models_below && name != m_names.end() &&
-            Scenery::has(std::string_view(name->second)));
+           (height(item) < trial.small_solids_below && isScenery(recordedAs(item)));
   });
   // Where the first item with the material is: the game sorts by the material an item got.
   struct Shared {

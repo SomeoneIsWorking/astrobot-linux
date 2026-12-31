@@ -28,8 +28,7 @@ def environment(name: str) -> dict[str, str]:
 def lines(sets: dict[str, list[str]]) -> str:
     """What native/src/recorded_choices.h reads: a set's name and its choices on a line."""
     for name, choices in sets.items():
-        if unknown := set(choices) - set(native_pieces.LIGHTER):
-            raise ValueError(f"{name}: unknown {', '.join(sorted(unknown))}")
+        native_pieces.check_lighter(choices)
         if not name or len(name) > 31 or any(character.isspace() for character in name):
             raise ValueError(f"not a name for a set: {name!r}")
     return "".join(" ".join([name, *choices]) + "\n" for name, choices in sets.items())

@@ -745,7 +745,7 @@ void prepare() {
 // Builds with extra lists built after each: the installed one and all it left stay the game's.
 bool buildsBeside(World &world, Vtables &vtables, Build game) {
   const astrobot::test::RecordedRegion region(
-      "same\nlighter shared-poses no-small-shadows no-tiny-models far-materials\n");
+      "same\nlighter shared-poses no-small-shadows no-small-solids far-materials\n");
   constexpr std::uint64_t kSeeds = 3000;
   for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
     const auto capacity = Scene(world, vtables, seed).capacity();

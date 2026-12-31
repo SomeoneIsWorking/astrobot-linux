@@ -106,7 +106,7 @@ struct Trial {
   // to be unlike.
   bool joined_grass = false;
   float far_materials_below = 0;
-  float tiny_models_below = 0;
+  float small_solids_below = 0;
   // Every rigid mesh of a binding; the recording does not tell which lie in the same buffers.
   bool joined_pieces = false;
   bool by_material = false; // equal material, mesh and pose follow each other
@@ -136,8 +136,7 @@ struct Drawn {
 
 class Weigher {
 public:
-  Weigher(Changes changes, const std::map<std::uint64_t, std::string> &names,
-          const SceneDepth *depth);
+  Weigher(Changes changes, const recording::Recording &recording, const SceneDepth *depth);
 
   Weight weigh(const RecordedList &recorded, std::vector<Lent> &lent, std::vector<Drawn> &drawn);
 
@@ -151,6 +150,7 @@ private:
   void build(const RecordedList &recorded);
   void cut(const ListHeader &header);
   void tryOut(const RecordedList &recorded);
+  [[nodiscard]] bool isScenery(const RecordedItem &item) const;
   [[nodiscard]] bool sharesMaterial(const RecordedList &recorded,
                                     const DisplayListItem &item) const;
   void still();
@@ -165,6 +165,7 @@ private:
   static constexpr std::size_t kObject = 0x240;
   static constexpr std::size_t kModelBones = 0x198;
   const Changes m_changes;
+  const recording::Recording &m_recording;
   const std::map<std::uint64_t, std::string> &m_names;
   const SceneDepth *const m_depth; // null: hidden models stay
   MainView m_main_view;

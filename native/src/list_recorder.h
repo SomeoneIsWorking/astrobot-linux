@@ -59,8 +59,8 @@ private:
   std::mutex m_mutex;
   std::ofstream m_file;
   const void *m_frame = nullptr;
-  std::uint32_t m_frames = 0; // begun; the first is cut short and left out
-  std::set<const void *> m_named;
+  std::uint32_t m_frames = 0;           // begun; the first is cut short and left out
+  std::map<const void *, bool> m_named; // whether with its file
   // The bones written of each frame's palettes.
   std::map<std::pair<std::uint32_t, std::uint64_t>, std::size_t> m_palettes;
 };

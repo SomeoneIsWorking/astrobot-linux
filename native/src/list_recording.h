@@ -61,7 +61,8 @@ struct RecordedItem {
 };
 static_assert(sizeof(RecordedItem) == 0x60);
 
-// Followed by the model's name, or by the bones, 3x4 floats each; a palette that could not be read
+// Followed by the model's file (model_file.h), by its bare name where the game does not tell the
+// file, or by the bones, 3x4 floats each; a palette that could not be read
 // has none.
 struct NameHeader {
   std::uint64_t model;

@@ -7,6 +7,7 @@
 #include "frame_upscale.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
+#include "half_size_effects.h"
 #include "list_recorder.h"
 #include "lucent/log.h"
 #include "option_commands.h"
@@ -126,6 +127,21 @@ void put(const Replacement &piece) {
   }
 }
 
+bool original(const Replacement &piece) {
+  return GuestEntry(piece).state() == GuestEntry::State::Original;
+}
+
+// The effects are told apart only with all their functions.
+void putHalfSizeEffects() {
+  const auto pieces = HalfSizeEffects::replacements();
+  if (std::ranges::all_of(pieces, original)) {
+    std::ranges::for_each(pieces, put);
+  } else if (GuestEntry(pieces.front()).state() != GuestEntry::State::Absent) {
+    lucent::warn("native", "no-half-size-effects does nothing: the game's code is not the one it "
+                           "was written for");
+  }
+}
+
 // The render sizes and the upscaling come with all their functions or not at all.
 void putRenderLevels() {
   const auto pieces = RenderLevels::replacements();
@@ -134,11 +150,7 @@ void putRenderLevels() {
       })) {
     return;
   }
-  if (!std::ranges::all_of(pieces,
-                           [](const Replacement &piece) {
-                             return GuestEntry(piece).state() == GuestEntry::State::Original;
-                           }) ||
-      GuestEntry(RendererFrame::replacements().front()).state() != GuestEntry::State::Original ||
+  if (!std::ranges::all_of(pieces, original) || !original(RendererFrame::replacements().front()) ||
       !RenderLevels::known() || !FrameUpscale::known()) {
     lucent::warn("native",
                  "the render resolution and the upscaling stay as they started: the game's "
@@ -178,6 +190,9 @@ void putRenderLevels() {
     }
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);
+    }
+    if (folder != nullptr) { // only `ctl lighter` asks for it
+      putHalfSizeEffects();
     }
     // ASTROBOT_OPTIONS=<file>: the port's option values; the level's options menu has their rows.
     if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {

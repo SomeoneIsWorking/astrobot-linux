@@ -2,13 +2,12 @@
 
 #include "guest_memory.h"
 #include "lucent/log.h"
+#include "model_file.h"
 
 #include <algorithm>
 #include <cstring>
 #include <map>
 #include <string_view>
-#include <sys/uio.h>
-#include <unistd.h>
 
 namespace astrobot {
 namespace {
@@ -27,15 +26,6 @@ template <typename T> void append(std::vector<std::byte> &target, const T &value
 }
 
 // Reads memory that may be gone: false instead of a fault.
-bool readOwn(std::uint64_t address, std::span<std::byte> target) noexcept {
-  const iovec local{.iov_base = target.data(), .iov_len = target.size()};
-  const iovec remote{.iov_base =
-                         reinterpret_cast<void *>(address), // NOLINT(performance-no-int-to-ptr)
-                     .iov_len = target.size()};
-  return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) ==
-         static_cast<ssize_t>(target.size());
-}
-
 std::uint64_t address(const void *object) noexcept {
   return reinterpret_cast<std::uint64_t>(object);
 }
@@ -137,11 +127,16 @@ void ListRecorder::add(const List &list) {
                 sizeof(record.instance_bones));
     append(request_bytes, record);
     ++requests;
-    if (m_named.insert(request->model).second) {
+    const auto *const file = ModelFile::of(request->instance);
+    if (const auto [known, added] = m_named.try_emplace(request->model, false);
+        added || (file != nullptr && !known->second)) {
+      known->second = file != nullptr;
       std::vector<std::byte> name;
       append(name, recording::NameHeader{.model = address(request->model)});
       std::byte text[0x80]{};
-      if (readOwn(field<std::uint64_t>(request->model, Pose::kModelName), text)) {
+      const auto from =
+          file != nullptr ? address(file) : field<std::uint64_t>(request->model, Pose::kModelName);
+      if (guest::read(from, text)) {
         auto *const end = std::ranges::find(text, std::byte{0});
         name.insert(name.end(), std::begin(text), end);
       }
@@ -194,7 +189,7 @@ void ListRecorder::writePalettes(const List &list) {
                                              .instance = address(request->instance)});
     const auto header = payload.size();
     payload.resize(header + found->second * recording::kBoneSize);
-    if (!readOwn(pose.bones, std::span(payload).subspan(header))) {
+    if (!guest::read(pose.bones, std::span(payload).subspan(header))) {
       payload.resize(header);
     }
     write(Chunk::Palette, payload);

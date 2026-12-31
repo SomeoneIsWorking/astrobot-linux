@@ -226,7 +226,7 @@ def add_ctl(sub) -> None:
                    "(with `serve --native-control`)").add_argument("name")
     cmd.add_parser("lighter", help="what the draw lists leave out from now on, nothing without a name "
                    "(with `serve --native-control`)").add_argument("names", nargs="*",
-                                                                    choices=[*native_pieces.LIGHTER, []])
+                                                                   help=", ".join(native_pieces.LIGHTER))
     cmd.add_parser("renderer", help="set live switches of the renderer: KYTY_NAME=VALUE... "
                    "(with `serve --native-control`)").add_argument("switches", nargs="+")
     option = cmd.add_parser("option", help="set port options as the options menu does: NAME=VALUE... "

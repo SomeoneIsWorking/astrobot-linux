@@ -922,6 +922,45 @@ solid objects. All c, sums of the rows.
   outside draws and from the renderer's cost of a draw: cuts 1, 3, 4, 5 and 7 to 9 of the ranking.
 - Not looked at: any picture with these cuts, whether the game reads anything of m and n, how objects would fade in rather than appear, and other places than the start of the path.
 
+### Two of the cuts as switches, 12-31
+
+Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both off for the player, no menu row, not seen in the game yet. Counted offline (c): the list recording with
+`joined-pieces`, scaled as the table is, and three frames of `aerial-5` for the effects.
+
+| choice | draws | changes | prepass draws | thread, ms, by the table's prices |
+|---|---|---|---|---|
+| `no-small-solids` (32 lines) | 302, table 431 | 104, table 150 | 40, table 40 | 0.86 to 1.97, table 1.20 to 2.77 |
+| `no-small-solids:48` | 436 | 154 | 50 | 1.24 to 2.82 |
+| `no-half-size-effects` | 65 of 70, table 72 | 34 of 37, table 36 | | 0.20 to 0.51, table 0.22 to 0.55 |
+
+**Small solids.** `no-small-solids` and `no-tiny-models` (12 lines) are one rule with two heights (`native/src/small_solids.h`), in the G-buffer and in the prepass alike; before, `no-tiny-models` left the grass
+and the prepass alone.
+
+- What may go is no longer a list of names: each model's file lies in the game's folder of what it is, and only `bg` goes (decomp `docs/notes/model-files.md`). Coins, boxes, puzzle pieces, power-ups, ladders, balls are
+  `common`; enemies, bots and all animals `characters`. Seven beginnings of names in `bg` stay, as the player uses them (jump boards, the pearl, secret rooms and the like); names ending in `_far_bg` go from any folder.
+- The table's 431 are not reached because the game calls animals characters: the clown fish alone hold 58 draws of the recording. Fish, near flamingos, ladders, balls and parasols stay; the far flamingos go.
+- A copy leaves below 32 lines and comes back above 37 (7/6), so an unsteady camera does not make it flicker. It still appears at once.
+- Where the game does not tell a model's file, the object stays. In the garden these are the loaded prototypes and some of the level's geometry.
+- `far-materials` uses the same rule for what scenery is, so it covers more models than in the measurements above.
+
+**Half-size effects.** The 70 draws of that pass in every captured frame, two of them its own steps:
+
+| draws | what the player sees | goes |
+|---|---|---|
+| 16 | drifting mist | yes |
+| 14 | the ship's jets and wing trails | yes |
+| 12 | sand behind running enemies | yes |
+| 12 | spray of the waterfall | yes |
+| 11 | streaks of wind; the level itself lists them as background | yes |
+| 3 | sparks of the electric enemies, which warn the player | no |
+
+- 219 of the 409 loaded effects have a half-size part, enemy shots, targets and barriers among them. So only effects known to decorate go, by the beginnings of their files' names (`native/src/half_size_effects.cpp`):
+  mist, wind, dust, what feet and wheels stir up, splashes of animals, the ship's jets. An unknown one stays.
+- `ground_cloud_*`, quicksand, all shots and all power-ups stay.
+
+**Only a run of the game can show** the look, whether the distance appearing on approach disturbs, that the sparks are still there, and the real saving. `routes/cut-pictures.json` is prepared for it (one hidden
+run, nine pictures at one spot, each cut between two of the installed picture, and a new recording that holds the models' files). A walk is needed for the appearing; still pictures do not show it.
+
 ### Passes committed by several threads, 12-31
 
 A design from the code, the records and the capture `aerial-5` of `joined-pieces`; nothing built, no replay. Marks as above: **m**, **c**, **j**.
