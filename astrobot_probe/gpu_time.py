@@ -199,6 +199,12 @@ def window_report(label: str, window: dict, frames: list[dict]) -> list[str]:
     gaps = [frame["gap_ns"] / 1e6 for frame in passes]
     lines.append(f"[gpu] {label}: busy p50 {percentile(busy, 0.5):.2f} p99 {percentile(busy, 0.99):.2f} ms, "
                  f"gaps between command buffers p50 {percentile(gaps, 0.5):.2f} ms per frame")
+    sizes: dict[tuple[int, int] | None, int] = defaultdict(int)
+    for frame in frames:
+        sizes[render_size(frame)] += 1
+    lines.append(f"[gpu] {label}: rendered at " + ", ".join(
+        f"{f'{size[0]}x{size[1]}' if size else 'no G-buffer'} in {count} frames"
+        for size, count in sorted(sizes.items(), key=lambda item: -item[1])))
     per_class: dict[str, list[float]] = defaultdict(list)
     for frame in passes:
         for name, ns in frame_classes(frame).items():

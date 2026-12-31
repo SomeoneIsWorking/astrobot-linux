@@ -11,6 +11,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from . import port_settings
 from .config import GameConfig
 
 REPO = Path(__file__).resolve().parent.parent
@@ -19,6 +20,7 @@ LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
 START = "start"  # names the library reads and writes in its control folder
 RECORDING = "lists.bin"
 DEPTH = "depth.bin"  # written by the renderer (its sceneDepth.h)
+OPTIONS = "options"  # read by the library (native/src/option_commands.h)
 SWITCHES = "renderer"  # read by the renderer (its liveSwitch.h)
 LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-shadows", "no-hidden-models",
            "coarser-models", "coarsest-models",  # the game's LOD choice, one step and as far as it goes
@@ -70,6 +72,18 @@ def set_switches(folder: Path, switches: dict[str, str]) -> None:
     if wrong := [name for name in switches if not name.startswith("KYTY_")]:
         raise ValueError(f"not switches of the renderer: {', '.join(wrong)}")
     _place(folder / SWITCHES, [f"{name}={value}" for name, value in switches.items()])
+
+
+def set_options(folder: Path, options: dict[str, str]) -> None:
+    """Port options as the options menu changes them, from the next frame on; those not named keep their value."""
+    require_control(folder)
+    for name, value in options.items():
+        setting = port_settings.SETTINGS.get(name)
+        if setting is None:
+            raise ValueError(f"no option {name}; known: {', '.join(port_settings.SETTINGS)}")
+        if value not in dict(setting.choices):
+            raise ValueError(f"{name} is one of {', '.join(dict(setting.choices))}, not {value}")
+    _place(folder / OPTIONS, [f"{name}={value}" for name, value in options.items()])
 
 
 def _place(path: Path, lines: list[str]) -> None:

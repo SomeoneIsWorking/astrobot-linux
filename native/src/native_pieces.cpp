@@ -8,6 +8,7 @@
 #include "guest_symbols.h"
 #include "list_recorder.h"
 #include "lucent/log.h"
+#include "option_commands.h"
 #include "options_menu.h"
 #include "output_volumes.h"
 #include "register_writer.h"
@@ -155,8 +156,9 @@ void putRenderLevels() {
       value != nullptr && std::string_view(value) == "0") {
     return;
   }
-  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists` and `ctl lighter` work through it.
-  if (const auto *const folder = std::getenv("ASTROBOT_NATIVE_CONTROL"); folder != nullptr) {
+  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists`, `lighter` and `option` work through it.
+  const auto *const folder = std::getenv("ASTROBOT_NATIVE_CONTROL");
+  if (folder != nullptr) {
     ListRecorder::arm(folder);
     DisplayListBuild::controlledBy(folder);
   }
@@ -172,6 +174,9 @@ void putRenderLevels() {
     if (const auto *const file = std::getenv("ASTROBOT_OPTIONS"); file != nullptr) {
       auto &options = *std::make_unique<PortOptions>(file).release(); // the game's to its end
       options.start();
+      if (folder != nullptr) {
+        OptionCommands::listen(options, folder);
+      }
       const auto *const menu = std::getenv("ASTROBOT_OPTIONS_MENU");
       const bool shown = menu != nullptr && std::string_view(menu) == "1";
       if (shown) {

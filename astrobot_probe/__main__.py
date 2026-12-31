@@ -234,6 +234,9 @@ def add_ctl(sub) -> None:
                                                                     choices=[*native_pieces.LIGHTER, []])
     cmd.add_parser("renderer", help="set live switches of the renderer: KYTY_NAME=VALUE... "
                    "(with `serve --native-control`)").add_argument("switches", nargs="+")
+    option = cmd.add_parser("option", help="set port options as the options menu does: NAME=VALUE... "
+                            "(with `serve --native-control --options-menu`)")
+    option.add_argument("options", nargs="+")
     usage = cmd.add_parser("memory", help="resident and swapped memory per mapping")
     usage.add_argument("label")
     usage.add_argument("--zero-scan", help="also count zero-filled pages of this mapping name")
@@ -363,6 +366,8 @@ def ctl_step(args) -> dict:
         return {"lighter": args.names}
     if name == "renderer":
         return {"renderer": dict(switch.split("=", 1) for switch in args.switches)}
+    if name == "option":
+        return {"option": dict(option.split("=", 1) for option in args.options)}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
     if name == "wait_reads":

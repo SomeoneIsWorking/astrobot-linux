@@ -235,14 +235,14 @@ Draws / material changes a frame that each choice leaves of the recording, count
   1. The prices are from a frame of 39.2 ms on a busy PC (12-29); they were taken off a frame of 26.3 ms of another run.
   2. The recording has no scene depth, so the models that `no-hidden-models` leaves out today are still in its counts. The game drew about
      2,630 a frame in all on 12-31, and these lists alone make 2,597.
-- The run that measures the choices (`routes/lighter-lists.json`) is started with `KYTY_CP_GAP_STATS=1`: only that ledger tells whether the
-  command processor's thread works or waits, and so whether fewer draws give frames at all.
+- The run that measures the choices is described below (The next shared run); its ledger tells whether the command processor's thread works or
+  waits, and so whether fewer draws give frames at all.
 - Whether the command processor's thread limits the garden, from the data at hand:
   - 12-06, 28.0 ms a frame: yes. Its ledger had no idle time, and half the render size took 4 ms off the graphics chip and changed no frame rate.
   - 12-29, 39.2 ms on a busy PC, with most of today's cuts: not idle; 5.0 ms waiting for prepared draws, 1.0 ms starved.
-  - 12-31, 26.4 to 27.0 ms: open. 89 to 91 M instructions a frame are 17 ms at the speed of a quiet PC (5.2 M a ms) and the whole frame at 3.7,
-    2.5 ms of waiting for prepared draws aside. That run kept no ledger.
-  - The graphics chip was busy 17.9 to 18.4 ms a frame on 12-31 (median), so 60 fps needs less work there too, whatever the thread does.
+  - 12-31, 26.4 ms: open. 89 M instructions a frame are 17 ms at the speed of a quiet PC (5.2 M a ms) and the whole frame at 3.7, 2.5 ms of
+    waiting for prepared draws aside. That run kept no ledger.
+  - The graphics chip was busy 18.4 ms a frame then (median), at 2,025 MHz. At the 2,343 of the window before it, the same work is about 16.
 
 What a frame of `aerial-4` costs that thread, in instructions (profile of a replay, mean 178.8 M a frame; its late frames are at 165 to 167 M, the
 rest is warm-up). The capture is from before today's cuts:
@@ -330,9 +330,71 @@ for each choice; the first garden window fell on the flight in and is left out.
 
 - The gate had 49.0 fps with the layers alone (12-30), so the sand wall gives about 10 more. The display of the run is at 60.
 - The garden holds no window without the plant cut, so the run says nothing about its frame rate; the replay's 1.1 ms stands.
-- Far shadows: 1.7 fps in one pair of windows, too little to count without a repeat. They stay off.
+- Far shadows: 1.7 fps in one pair of windows, too little to count without a repeat. They stay off. The 5.7 ms between the two are not their
+  gain: the chip ran at 2,343 MHz in the first window and 2,025 in the second, and all shadow passes together took 0.9 ms.
 - Suspend for two minutes with the memory moved out (9,263 to 90 MB resident, 7.8 GB in swap): moving pictures at 30 to 35 a second from the
   first second after it, sound at the level of before, scene complete, no lost device. Graphics memory stays taken (7.2 GB).
 - Renderer installed for the player on 12-31; the one before it is in `build/previous/`.
 - Not controlled in this run: the size the game renders at. Its own controller moves between 1920x1080 and 3840x2160 by load, never below
   1080p, and the run did not log it. A comparison of frame rates has to state it for each window.
+
+## Where the chip's time goes in Aerial Garden
+
+Shares of the 18.4 ms of 12-31 (30 frames, medians, 2,025 MHz, far shadows drawn every frame). Today's cuts were on: shared poses, no depth
+prepass but the grass, no small or hidden models, cheaper plants, coarse transparents. The run did not log the render size, and its files are gone:
+only the eight largest parts are known. What lies inside a part comes from 12-06, before those cuts, at 1920x1080.
+
+| part | ms | share |
+|---|---|---|
+| solid objects | 4.8 | 26 % |
+| the renderer's own work: barriers, copies, tiling | 3.6 | 19 % |
+| the game's compute | 3.3 | 18 % |
+| see-through layers | 1.4 | 8 % |
+| grass prepass | 1.0 | 5 % |
+| sun shadows | 0.9 | 5 % |
+| full-screen passes at render size | 0.7 | 4 % |
+| output at 3840x2160 | 0.4 | 2 % |
+| not listed by the run | 2.4 | 13 % |
+
+What can go, all savings estimated:
+
+| cut | ms | share | what is seen |
+|---|---|---|---|
+| far shadows kept (part 4, built) | 0.3 to 0.4 | 2 % | far shadows move in steps |
+| 720p in place of 1080p (in the menu) | about 1.5 | 8 % | a softer picture |
+| fewer flowers, `--flowers 1/2` (built) | 1 at most | 5 % | half the yellow clusters at the path |
+| coarser models (part 2, built) | not known here | of 26 % | coarser shapes |
+| tiling round trips and barriers between compute that needs none | up to 1 | 5 % | nothing |
+| output and last passes at the window's size, not 4K | up to 0.5 | 3 % | nothing on a 1080p window |
+| the distortion and half-size particles left out | 0.2 to 0.4 | 2 % | no shimmer, fewer soft particles |
+
+- Half of the pairs of dispatches in a row need no barrier between them (counted, 51 %); the renderer waits between all of them today.
+- Of the compute, only two shaders are placed: 26 memory fills (0.4 ms on 12-06) and 39 small dispatches that look like skinning (0.4).
+- The far flamingos (0.4 ms) stay.
+
+## The next shared run
+
+One start for the garden, after the renderer reads index ranges and `joined-pieces` is in:
+
+```sh
+uv run --frozen python -m astrobot_probe serve --hidden --save level-20261205 --level underwater_aerial_garden \
+  --preset performance --width 1920 --height 1080 --options-menu --native-control --gpu-time alternate \
+  --env KYTY_CP_GAP_STATS 1 --env KYTY_CP_GAP_STATS_INTERVAL_MS 3000
+uv run --frozen python -m astrobot_probe ctl route routes/lighter-lists.json
+```
+
+Six choices, three windows of 370 frames each (about 30 s a choice at 37 fps), the second round in reverse order, and a fourth window of today's
+choices at the end. Hidden models are left out in every one. All are at 1080p without upscaling or generated frames, but for `720p`. Each window
+reports the size it was drawn at, the chip's clock and the ledger. Pictures of each choice are for the user to judge.
+
+A difference counts when all three windows of a choice lie outside the range of the four of `installed`.
+
+| result | what follows |
+|---|---|
+| `installed`: the thread is idle or starved less than 1 ms a frame | it is the limit: the cuts to its work go on, ranked by instructions |
+| the same, 3 ms or more | it waits: what for comes first, and fewer draws are not built further |
+| `720p` has more frames than `installed` | the chip limits, too: its cuts go first |
+| `720p` has the same frames | the chip's cuts wait until the thread is faster |
+| `three` or `pieces` has a shorter frame | it is proposed to the user with its picture; `all` tells whether the two add up |
+| fewer instructions, the same frame | kept as a choice, not installed |
+| `far-shadows` has a shorter frame, or less busy time at the same clock | proposed to the user; else it stays off |

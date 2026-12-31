@@ -3,6 +3,7 @@
 #include "frame_upscale.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "option_commands.h"
 #include "render_levels.h"
 #include "sun_shadow_size.h"
 
@@ -24,6 +25,7 @@ std::span<const Replacement> RendererFrame::replacements() noexcept {
 
 void *RendererFrame::begin(void *result, void *renderer, void *frame, void *graphics,
                            std::uint32_t flags, std::uint32_t slot) noexcept {
+  OptionCommands::take();
   constexpr std::size_t kSceneParameter = 0x120;
   constexpr std::size_t kLevel = 0x230;
   auto *const settings = &guest::field<std::byte>(frame, kSceneParameter);

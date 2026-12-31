@@ -366,6 +366,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   below 64 lines (of 1080) one material when theirs run the same shader, and `no-tiny-models` leaves out scenery below 12 lines until it is
   above 14 again. Scenery is a list of names in `native/src/scenery.cpp`. Off for the player (plan 0022, part 9).
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
+  `ctl option NAME=VALUE...` sets port options as the options menu does (`serve --options-menu`, too): `render_resolution=720p` draws smaller
+  from the next frame on. The session's own settings file keeps the change.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
   `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.
   Recordings kept for later live in gitignored `env-assets/display-lists/`: `aerial-garden.lists` (the start of the path) and
