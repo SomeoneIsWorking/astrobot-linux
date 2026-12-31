@@ -11,5 +11,5 @@
  {"screenshot": "snowy-canyon"},
  {"record_lists": "snowy-canyon"},
  {"spot": 60},
- {"capture_choices": {"same": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces"], "no-tiny-models": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces", "no-tiny-models"], "hidden-drawn": ["shared-poses", "no-depth-prepass", "no-small-shadows", "joined-pieces"], "pieces-apart": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]}}
+ {"capture_choices": {"same": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces"], "hidden-drawn": ["shared-poses", "no-depth-prepass", "no-small-shadows", "joined-pieces"], "pieces-apart": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]}}
 ]

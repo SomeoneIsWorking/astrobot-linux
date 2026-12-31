@@ -59,8 +59,7 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                    .transparents = chosen("no-transparents"),
                    .leaves = chosen("no-leaves"),
                    .fine_leaves = chosen("coarser-leaves"),
-                   .fine_pillars = chosen("coarser-pillars"),
-                   .small_solids = chosen("no-tiny-models")},
+                   .fine_pillars = chosen("coarser-pillars")},
           .detail = chosen("coarsest-models")  ? Level::Coarsest
                     : chosen("coarser-models") ? Level::Coarser
                                                : Level::Game,

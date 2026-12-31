@@ -379,12 +379,11 @@ bool recordsBeside(World &world, Vtables &vtables) {
         .mesh_picker = nullptr,
         .thread = 0};
     auto &recorded = *astrobot::RecordedChoices::armed();
-    recorded.built(&world.list,
-                   recorded.beside(services, 7,
-                                   [&](const ListChoices &, const astrobot::BuildServices &,
-                                       astrobot::SmallSolids &) {
-                                     return listed.get();
-                                   }));
+    recorded.built(
+        &world.list,
+        recorded.beside(services, 7, [&](const ListChoices &, const astrobot::BuildServices &) {
+          return listed.get();
+        }));
     InstanceBlock block{.vtable = pointer<void>(symbols::vtable_display_list_instances),
                         .arrays = {},
                         .index_list = nullptr,

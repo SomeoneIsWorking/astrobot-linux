@@ -61,7 +61,7 @@ private:
   const Accepts m_accepts;
   const std::unique_ptr<Grass> m_grass;
   std::map<PartKey, Part> m_parts;
-  SceneryOf m_scenery{Scenery::has};
+  SceneryOf m_scenery;
 };
 
 } // namespace astrobot

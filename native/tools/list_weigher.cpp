@@ -180,12 +180,12 @@ bool Weigher::sharesMaterial(const RecordedList &recorded, const DisplayListItem
   if (rules.grass || !rules.far) {
     return rules.grass;
   }
-  return height(item) < trial.far_materials_below && is(Scenery::has, from);
+  return height(item) < trial.far_materials_below && isScenery(from);
 }
 
-bool Weigher::is(SceneryOf::Kind kind, const RecordedItem &item) const {
+bool Weigher::isScenery(const RecordedItem &item) const {
   const auto file = m_recording.files.find(item.model);
-  return file != m_recording.files.end() && kind(file->second);
+  return file != m_recording.files.end() && Scenery::has(file->second);
 }
 
 void Weigher::tryOut(const RecordedList &recorded) {
@@ -201,8 +201,7 @@ void Weigher::tryOut(const RecordedList &recorded) {
     return;
   }
   std::erase_if(m_items, [&](const DisplayListItem &item) {
-    return height(item) < trial.leaves_out_below ||
-           (height(item) < trial.small_solids_below && is(Scenery::standsAlone, recordedAs(item)));
+    return height(item) < trial.leaves_out_below;
   });
   // Where the first item with the material is: the game sorts by the material an item got.
   struct Shared {

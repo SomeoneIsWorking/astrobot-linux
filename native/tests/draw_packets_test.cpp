@@ -625,12 +625,11 @@ public:
                                              .frame = &m_world.shaders[run->frame++ % 3],
                                              .mesh_picker = nullptr,
                                              .thread = 0};
-      recorded.built(list.get(),
-                     recorded.beside(services, 0,
-                                     [&](const astrobot::ListChoices &,
-                                         const astrobot::BuildServices &, astrobot::SmallSolids &) {
-                                       return list.get();
-                                     }));
+      recorded.built(list.get(), recorded.beside(services, 0,
+                                                 [&](const astrobot::ListChoices &,
+                                                     const astrobot::BuildServices &) {
+                                                   return list.get();
+                                                 }));
       recorded.walked(
           *list, static_cast<void *>(m_world.context), astrobot::recorded::Outcome::Replaceable,
           [this] {

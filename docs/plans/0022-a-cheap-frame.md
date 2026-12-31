@@ -589,7 +589,7 @@ appearance until the capture is done. Without a capture nothing of it exists.
 - The extra lists go to 401 MiB mapped for them from the game's flexible memory, of which it uses 1.5 MiB of 1 GiB; only what is written takes real
   memory. A frame of the garden's 9,792 items needs at most 2.4 MiB of arrays for each set, material data not counted, and 1.2 MiB of commands: seven sets take about 17 of 64 MiB
   and 10 of 64 MiB. A set that finds no room is left out for that list, with its count in the log; the frame goes on.
-- The route's last step takes the capture with seven sets: `same` (the control), `joined-pieces`, `materials`, `no-tiny-models`, `all`, `coarser-meshes`, and
+- The route's last step takes the capture with six sets: `same` (the control), `joined-pieces`, `materials`, `all`, `coarser-meshes`, and
   `hidden-drawn`, today's choices without the hidden-model cut, which gives that cut's share.
 - `tools/choice_capture.py` then writes each set's frames as a capture that the present replay reads (`docs/probes.md`). Each is replayed for
   instructions, chip time and the scene picture; `joined-pieces` has to match `same` exactly. Contact shadows are the renderer's and in no list: a
@@ -635,7 +635,7 @@ uv run --frozen python -m astrobot_probe ctl route routes/snowy-canyon.json
 
 - The route waits until the camera stands and the frame rate has settled, measures one window of 240 frames with the installed choices at 1080p, takes a
   picture and the display lists of two frames, and records 30 frames as the capture `snowy-1`, last.
-- Its sets: `same` (installed), `no-tiny-models`, and two that take one installed cut back to show what it is worth there: `hidden-drawn` and `pieces-apart`.
+- Its sets: `same` (installed), and two that take one installed cut back to show what it is worth there: `hidden-drawn` and `pieces-apart`.
 - What it has to show: a spot that stands still, the frame time with the thread's idle time and the chip's busy time (which of the two is the limit), and
   `[capture] snowy-1: ok`. Everything after that is replays and `weigh_lists`.
 - Not known before the run: whether the level starts by its name alone from this save, as Aerial Garden does; the first `wait_log` fails after 5 minutes if not.
@@ -979,8 +979,8 @@ Rows b with d, and h of the table of cuts, built as `ctl lighter` choices. **The
 | `no-small-solids:48` | 436 | 154 | 50 | 1.24 to 2.82 |
 | `no-half-size-effects` | 65 of 70, table 72 | 34 of 37, table 36 | | 0.20 to 0.51, table 0.22 to 0.55 |
 
-**Small solids.** `no-tiny-models` (12 lines, back above 14) keeps the rule (`native/src/small_solids.h`), in the G-buffer and in the prepass alike, for `routes/lighter-lists.json` and the recorded sets of choices; before, `no-tiny-models` left the grass
-and the prepass alone.
+**Small solids.** `no-tiny-models` was the same cut at 12 lines, back above 14, in the G-buffer and in the prepass alike; before, it left the grass and the prepass alone. It was never installed for the player. It went on 12-31 with
+the rest: nothing is left to gain from it (below), and a cut in the list build would be a second owner beside the culling. The recording `aerial-5` still replays with its set of that name, which is stored as draws; the library no longer knows the name.
 
 - What scenery is, is no list of names: each model's file lies in the game's folder of what it is, and only `bg` goes (decomp `docs/notes/model-files.md`). Coins, boxes, puzzle pieces, power-ups, ladders, balls are
   `common`; enemies, bots and all animals `characters`. Seven beginnings of names in `bg` stay, as the player uses them (jump boards, the pearl, secret rooms and the like); names ending in `_far_bg` go from any folder.
@@ -1001,10 +1001,10 @@ and the prepass alone.
 - **What a player saw at once:** the far trees lost their crowns and left bare poles, the tower its moss, vines and panels; at 48 lines a crown hung in the air without its trunk. Each model was judged by its own size, but
   a tree is a trunk and crowns, each an instance of its own, and what grows on a wall is one as well.
 - The game does not tell what belongs together: the 6,679 level objects in a capture of the garden have no field for a parent (decomp `docs/notes/model-files.md`), and trunk and crown lie in different lists, so neither knows the other's size.
-- **The rule now:** only scenery that is a whole thing by itself may go: grass, flowers, leaves, bushes, loose stones, far birds (`Scenery::standsAlone`). Every other model may be a piece of something larger and stays, trees whole
+- **The rule that was left:** only scenery that is a whole thing by itself may go: grass, flowers, leaves, bushes, loose stones, far birds. Every other model may be a piece of something larger and stays, trees whole
   and all growth, panels and clamps among them. Other levels' models that nobody has judged stay as well.
-- Test: `small_solids_test` with the recording of that run (`env-assets/display-lists/garden-files.lists`) looks at 53 crowns on trunks and 800 growths on larger things, at 32 and 48 lines then, at 12 since the drop. The old rule fails it in both ways
-  a player saw; the new one does not.
+- The test, gone with the cut, looked with the recording of that run (`env-assets/display-lists/garden-files.lists`) at 53 crowns on trunks and 800 growths on larger things, at 32 and 48 lines. The old rule failed it in both ways
+  a player saw; the new one did not.
 
 | what is left, counted in that recording with hidden models out | draws of the G-buffer | of the prepass | part of the old saving | thread, ms (c) |
 |---|---|---|---|---|

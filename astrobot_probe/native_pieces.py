@@ -29,7 +29,6 @@ LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-sha
            "kept-far-shadows",  # the far sun shadow maps drawn every second and fourth frame
            "joined-grass", "far-materials",  # copies drawn with one material: all grass, scenery below 64 lines of 1080
            "joined-pieces",  # rigid meshes of one material and buffer drawn as one draw of many index ranges
-           "no-tiny-models",  # scenery that stands alone, below 12 lines of 1080, in the picture and the depth prepass
            "no-half-size-effects",  # dust, spray, mist, wind and the ship's jets; not sparks and shots
            "coarser-leaves", "no-leaves",  # Aerial Garden's small leaves over the ground
            "coarser-pillars",  # its rock pillars one level coarser, in the picture and the sun shadows

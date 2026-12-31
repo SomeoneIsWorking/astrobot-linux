@@ -107,7 +107,6 @@ struct Trial {
   // to be unlike.
   bool joined_grass = false;
   float far_materials_below = 0;
-  float small_solids_below = 0;
   // Every rigid mesh of a binding; the recording does not tell which lie in the same buffers.
   bool joined_pieces = false;
   bool by_material = false; // equal material, mesh and pose follow each other
@@ -151,7 +150,7 @@ private:
   void build(const RecordedList &recorded);
   void cut(const ListHeader &header);
   void tryOut(const RecordedList &recorded);
-  [[nodiscard]] bool is(SceneryOf::Kind kind, const RecordedItem &item) const;
+  [[nodiscard]] bool isScenery(const RecordedItem &item) const;
   [[nodiscard]] bool sharesMaterial(const RecordedList &recorded,
                                     const DisplayListItem &item) const;
   void still();

@@ -68,7 +68,6 @@ std::byte *mapFlexible(std::size_t size) {
 struct RecordedChoices::Arm {
   std::string name;
   ListChoices choices;
-  SmallSolids small_solids;
 };
 
 // An allocator as the game's code sees one. Nothing it gives is freed by itself.
@@ -376,7 +375,7 @@ RecordedChoices::beside(const BuildServices &services, std::uint32_t bucket, con
     auto own = services;
     own.scratch = &alternative->scratch;
     own.frame = &alternative->frame;
-    alternative->list = build(arm->choices, own, arm->small_solids);
+    alternative->list = build(arm->choices, own);
     lists->arms.push_back(std::move(alternative));
   }
   {
