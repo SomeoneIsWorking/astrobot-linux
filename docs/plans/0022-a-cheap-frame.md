@@ -921,3 +921,101 @@ solid objects. All c, sums of the rows.
 - So a cheap picture alone is not the way to 60. The package worth its look is A, in the order b, e, h (o waits on what the motion vectors read), and the rest has to come from the time
   outside draws and from the renderer's cost of a draw: cuts 1, 3, 4, 5 and 7 to 9 of the ranking.
 - Not looked at: any picture with these cuts, whether the game reads anything of m and n, how objects would fade in rather than appear, and other places than the start of the path.
+
+### Passes committed by several threads, 12-31
+
+A design from the code, the records and the capture `aerial-5` of `joined-pieces`; nothing built, no replay. Marks as above: **m**, **c**, **j**.
+
+**Answer.** The sun shadows can be committed by a second thread beside the G-buffer, without guessing and without a rewrite of the caches: they write nothing
+but their own depth maps. The two halves of the G-buffer can be split only after a larger change. The passes after the shadows cannot: each reads what the one before
+drew. By the lower figures all of it leaves 19.9 ms on the busiest thread, by the upper ones 15.3.
+
+**What the passes of a frame touch** (c, six frames of the capture; shaders disassembled from one)
+
+| pass, in the guest's order | draws | writes | reads from an earlier pass of the frame |
+|---|---|---|---|
+| grass prepass | 59 | scene depth | nothing |
+| solid objects | 1,016 | five targets and scene depth; 266 draws have a vertex shader that also does `buffer_atomic_umax` | one texture drawn before the prepass |
+| sun shadows: near, middle, far | 160, 154, 114 | the map's own depth; a fill of 256 KB before each map clears that map's own depth metadata. No shader stores to memory | nothing. About 360 of 430 pixel shaders are empty; the scene depth still in their registers is never read |
+| lighting, effects, see-through, output | some 480 in 70 stretches | targets, buffers | the scene depth, the shadow maps, each other |
+
+**1. What a commit writes, and what a second thread may do**
+
+| state | owner in the code | for a pass that writes only its target | for the G-buffer's second half |
+|---|---|---|---|
+| buffer map and page table | `BufferCache`, one writer; readers have `FindBufferShared` and `ReaderEpochs` | read only; a miss goes back to the first thread | the same |
+| written pages (tracker) | `MemoryTracker`, region locks | read only through `CleanSignature`: clean is bound, anything else up to 16 KB is copied from guest memory into the thread's own ring, bits left alone; larger ones go back | the same |
+| ranges the chip wrote | `m_gpu_modified_ranges`, no lock | read through the tracker's mirror; none added | 266 draws add to them: the first thread must mark them beforehand |
+| BDA pass, dirty log | `SynchronizeBdaDirtied`, one consumer | not needed, no shadow shader reads by address | stays on the first thread, before the split |
+| use lists | `BufferCache::TouchBuffer`, `GetImage` | noted, applied at the hand-over | the same |
+| image lookup, layouts | `TextureCache` under `m_lock`; `Image::backing.state` | the map alone, settled by the first thread at the start | every texture: lookups under one lock, and `Image::binding`, a field of the shared image each draw resets and sets |
+| stream ring, descriptors | `StreamBuffer`, `DescriptorHeap`, no locks | one of each per thread | the same |
+| pipelines | `PipelineCache::m_mutex` | any thread; one not built yet goes back | the same |
+| state of the running draw | `RenderExecutor`, one object; `DynamicState`, `m_run`, `m_texture_memo` | a second object | the same |
+| recording | `CommandScheduler::Current`, one timeline; the recorder's ring has one producer | a command buffer of its own; its tick is given at the hand-over, and what it used is freed by that tick | the same, and rendering ends and starts again |
+| labels, end of pipe, waits | the packet loop | stay with the first thread, run at the hand-over in the guest's order | the same |
+
+- A fixed run of draws inside a pass is no unit: a draw that continues costs 2.2 us (m), so all 1,170 of them are 2.6 ms, and the time sits in the 820 changes that begin runs.
+- Order on the chip holds because the shadows' command buffer is submitted after the G-buffer's, as today. An upload the first thread records meanwhile lands before it.
+- About 70 shadow draws do read a texture (leaves). The first thread can draw them after the hand-over: every shadow draw tests depth (less or equal) and writes it, so the order in a map does not show.
+
+**2. One ordered step, one that only builds commands**
+
+- The code already has the line: from "Emission safe point" in `ExecutePreparedDraw` on, nothing touches guest memory or the caches, except the texture layouts in `CommitBindings`.
+- Behind it lie `CommitBindings` (1.8 ms live, layouts included, c), dynamic state and the draw commands. Before it, live (c): `PrepareBindings` 2.0 and `RebindBuffers` 1.8 in draws, `FindBuffers`
+  1.1, views 0.7, vertex and index buffers 0.7, targets 0.5, the BDA pass 0.7.
+- Handing a draw over costs 0.2 to 0.35 us (j), 0.4 to 0.7 ms a frame. So the ordered step still costs **13.4 to 14.5 of 15.1 ms** (c).
+- This is cut 3 of the ranking, not a new one. Cut 4 takes from the other side, the textures before the line. The split by passes replaces neither and is worth more than either; both then only act on the draws left on the first thread.
+- Vulkan recording is on a thread of its own already (`CommandRecorder`), about 45 % as busy as the first (m, 12-05).
+
+**3. The 8.7 ms outside draws**
+
+| part | ms | another thread? | gain, ms (j) |
+|---|---|---|---|
+| waiting for prepared draws | 1.4 | is no work; more of it if the first thread gets faster | 0 |
+| dispatches and their programs | 2.3 | bindings no: each writes ranges later draws read, `m_gpu_modified_ranges` has one writer. Programs yes: 318 of 522 dispatches are on the compute queues, which have no sequencer. For the other 204 it gave 1 % of instructions | 0.2 to 0.4 |
+| service commands | 1.2 | raising events yes (cut 5). Label writes no: the page may be protected and hold the chip's bytes, and only this thread may read those back | 0.2 to 0.5 |
+| page protection | 0.9 | mostly no: 14 of 23 calls are this thread's own writes into protected pages (m, 12-08), needed before the write | 0 to 0.1 |
+| end of pipe and other packets | 0.9 | no, they are the order | 0 |
+| texture uploads | under 0.3 | the copy could, the layout and the page watch not | 0 to 0.1 |
+| the loop, submissions, the rest | 2.0 | no | 0 |
+
+**4. What was tried**
+
+| what | result | does it speak against this |
+|---|---|---|
+| `PARALLEL-RESOLVER.md`, a runner ahead of the thread through all draws (12-08 and 12-09) | stopped after stage 1: whole stretches held in 0.2 to 0.3 %, 4 to 8 % of draws were usable; the runner had not reached most of them, and with a longer lead 40 % of those it did reach had changed | it guessed the state after draws not committed yet. Here nothing is guessed, but its lead problem comes back (risk 2) |
+| buffers and descriptors looked up by the preparing threads (built, on) | 4.2 and 1.7 % of instructions, a quarter of the forecast: the thread still checks each one | its shared reads are what the second thread uses; no check afterwards |
+| dispatches prepared by workers | 1 % | yes, for the graphics queue |
+| split by pass, prepass and G-buffer against the rest (12-31, `CP-PARALLEL-COMMIT.md`) | longer side keeps 62 to 85 % | it held every pass to be dependent and did not look at what the shadows write |
+| pages kept writable for labels | proof fails: a page cannot be the CPU's and the chip's at once | yes, for the page protection |
+
+**What it gives**, live milliseconds of the first thread (c; shares of a pass from `aerial-4`, 12.5 % for the shadows and 58 % for prepass and G-buffer, against the prices per draw and change)
+
+| step | less | left of 23.6 | fps by this thread |
+|---|---|---|---|
+| 1. shadow draws without a texture on a second thread | 1.1 to 2.1 | 22.5 to 21.5 | 44 to 47 |
+| 2. those with a texture too | 0.3 to 0.6 | 22.2 to 20.9 | 45 to 48 |
+| 3. the G-buffer's second half on a third thread | 1.5 to 3.8 | 20.7 to 17.1 | 48 to 58 |
+| 4. programs of the compute queues, events | 0.4 to 0.9 | 20.3 to 16.2 | 49 to 60 |
+| 5. commands built apart (cut 3) on what is left | 0.4 to 0.9 | **19.9 to 15.3** | **50 to 60** |
+
+- With package A and the texture table on top, less what they share (j): 18.5 ms by the lower figures, 54 fps, and about 15 in the middle of the range. So 16.7 is likely with both and certain with neither.
+- The shadows are small: 1.9 to 2.9 ms in all (c). Step 3 decides, and it is the uncertain one. The cut `kept-far-shadows` gives this thread almost nothing after step 2.
+- Memory: a stream ring of 16 MB, command pools and a longer window of prepared draws for each thread, 20 to 40 MB (j).
+
+**Risks**
+
+1. Shadow constants are read from guest memory earlier than today, while the G-buffer is still being committed. The console could read them from the moment of the submission, so the game should be done writing; it is
+   not proven. A replay cannot show it, since it writes the game's memory at the submission. A check mode must compare the copied bytes at the hand-over in the live game.
+2. The second thread can start only when the shadows' submission is parsed. The sequencer parses in order and stops when its window is full (32 draws by default, 1,024 at most), so it reaches
+   the shadows late. It needs about 2 ms of lead, some 300 draws, and a longer window made prepared draws go stale in stage 1 of 12-09.
+3. A buffer joined into a new one while the second thread holds the old one: the old one must live until the tick given at the hand-over, not until the thread leaves its scope.
+
+**Proof in the replay:** the digest of ops unchanged; the digest of resolved bindings equal with the thread on and off (it is a sum over draws, so the order does not matter); the targets of turns 25 and 60 equal,
+the three shadow maps added to them; a check mode that commits every shadow draw on the first thread as well and compares buffers, offsets and copied bytes; Vulkan validation with synchronization checks; the replay in
+a ThreadSanitizer build with no report from the new code; and, as a proof of the checks, a build that takes one wrong buffer. Milliseconds need the live game.
+
+**First step.** Before any code, one replay with `KYTY_CP_GAP_STATS=1 KYTY_CP_PASS_STATS=1` (both exist) gives the shadows' milliseconds, and a counter in the next live run says how many shadow draws bind only clean
+or small ranges and how long before their turn they are parsed. Under 1.5 ms, under 90 % of the draws or under 2 ms of lead it is not built. Then step 1 as it stands in the table: it lands alone, touches no texture
+state, and saves time by itself. Step 3 starts with `Image::binding` moved out of the image into the executor, which changes nothing by itself.
