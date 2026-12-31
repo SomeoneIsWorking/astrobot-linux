@@ -102,7 +102,12 @@ struct Trial {
   float still_below = 0;            // skinned models lower than this take their model's rest pose
   std::set<std::string> leaves_out; // models of these names, in every list
   float one_material_below = 0;     // lower than this, a mesh is drawn with one material for all
-  bool by_material = false;         // equal material, mesh and pose follow each other
+  // As the library's choices do (shared_materials.h), but for materials the recording cannot tell
+  // to be unlike.
+  bool joined_grass = false;
+  float far_materials_below = 0;
+  float tiny_models_below = 0;
+  bool by_material = false; // equal material, mesh and pose follow each other
 };
 
 struct Changes {
@@ -144,6 +149,8 @@ private:
   void build(const RecordedList &recorded);
   void cut(const ListHeader &header);
   void tryOut(const RecordedList &recorded);
+  [[nodiscard]] bool sharesMaterial(const RecordedList &recorded,
+                                    const DisplayListItem &item) const;
   void still();
   [[nodiscard]] float height(const DisplayListItem &item) const;
   // The draws the shipping code makes of the items.

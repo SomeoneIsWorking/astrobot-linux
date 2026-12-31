@@ -232,6 +232,23 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
 - Order since 12-31, each a choice of its own in `ctl lighter`, off for the player: A in all three passes; B for different materials
   below 64 px, never for characters, enemies, coins or anything to pick up or hit; the grass at any height; C at 12 px, back above 14.
   Not now: D, and leaving out single models.
+- Built 12-31, off for the player, each weighed alone against the 1,575 draws and 1,004 material changes installed (13.3 ms for the solid objects):
+
+  | choice | draws saved | material changes saved | ms |
+  |---|---|---|---|
+  | `joined-grass` | 230 | 230 | 2.5 |
+  | `far-materials` at 32, 64, 96 lines | 75, 111, 126 | 64, 94, 104 | 0.8, 1.1, 1.2 |
+  | `no-tiny-models` (12 lines) | 57 | 38 | 0.5 |
+  | all three | 385 | 348 | 4.0 |
+
+  `no-tiny-models` is worth less than C in the table above because it leaves out scenery only: grass, animals, coins, boxes and characters stay.
+- Grass joins only when the constants the game prepares for the two materials are equal in every number but the two of the pattern, and their
+  textures and state too. So its vertices are where the depth pass put them, and that pass needs nothing: its lists already have one material for a
+  mesh. `shared_materials_test` checks it with the game's own code, and that no copy changes its look while the camera moves.
+- The material is that of the copy with the lowest address in the game's memory, seen or not. The nearest one, as first planned, would
+  change while walking.
+- `far-materials` leaves the grass lists alone: other vertices there would miss their depth. Which copies really run one shader is
+  known only in the game, so its counts are upper limits.
 - Clumps of one grass mesh may look alike, whatever their size (the user, 2026-12-31). Their colours stay apart if the instance data or the
   vertex shader can carry the two numbers simply; otherwise one clump gives its colours to all, and the same one as long as it is in
   sight, so that nothing changes colour while walking. The grass depth prepass is joined the same way.

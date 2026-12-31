@@ -23,6 +23,8 @@ Facts for agents; rules live in the global instructions.
   Build beside the player's library with `tools/native_build.py --build build/native-<task>` and start it with `serve --native-file`.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`
   (`docs/probes.md`), never by game runs.
+- Focused tests of the choices that share or leave out models: `shared_materials_test <the installed executable>` and `tiny_models_test`
+  in the native build tree.
 - Focused test of `tools/grass_materials.py`: `uv run --frozen python -m unittest tests.test_grass_materials`.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is

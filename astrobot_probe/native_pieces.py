@@ -23,6 +23,8 @@ SWITCHES = "renderer"  # read by the renderer (its liveSwitch.h)
 LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-shadows", "no-hidden-models",
            "coarser-models", "coarsest-models",  # the game's LOD choice, one step and as far as it goes
            "kept-far-shadows",  # the far sun shadow maps drawn every second and fourth frame
+           "joined-grass", "far-materials",  # copies drawn with one material: all grass, scenery below 64 lines of 1080
+           "no-tiny-models",  # scenery below 12 lines of 1080
            "no-sun-shadows", "no-grass", "no-transparents")  # only to see what they cost
 
 

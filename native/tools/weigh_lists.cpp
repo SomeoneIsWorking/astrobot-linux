@@ -482,6 +482,9 @@ int main(int argc, char **argv) {
       "  --below PIXELS    models lower than this are left out\n"
       "  --still PIXELS    skinned models lower than this take their model's rest pose\n"
       "  --one-material P  models lower than this: one material for all copies of a mesh\n"
+      "  --joined-grass    clumps of one grass mesh take one material\n"
+      "  --far-materials P the same for copies of scenery lower than this\n"
+      "  --tiny-models P   scenery lower than this is left out\n"
       "  --by-material     equal material, mesh and pose follow each other\n"
       "  --without MODEL   leaves a model out of every list; may be repeated\n";
   try {
@@ -515,6 +518,12 @@ int main(int argc, char **argv) {
         changes.trial.still_below = std::stof(argv[++i]);
       } else if (argument == "--one-material" && i + 1 < argc) {
         changes.trial.one_material_below = std::stof(argv[++i]);
+      } else if (argument == "--joined-grass") {
+        changes.trial.joined_grass = true;
+      } else if (argument == "--far-materials" && i + 1 < argc) {
+        changes.trial.far_materials_below = std::stof(argv[++i]);
+      } else if (argument == "--tiny-models" && i + 1 < argc) {
+        changes.trial.tiny_models_below = std::stof(argv[++i]);
       } else if (argument == "--without" && i + 1 < argc) {
         changes.trial.leaves_out.emplace(argv[++i]);
       } else if (argument == "--moved" && i + 1 < argc) {

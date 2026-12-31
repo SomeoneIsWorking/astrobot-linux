@@ -60,6 +60,7 @@ struct ListCuts {
   bool sun_shadows : 1 = false;
   bool grass : 1 = false;
   bool transparents : 1 = false;
+  bool tiny_models : 1 = false; // tiny_models.h
 
   // `orthographic`: the list is of a sun shadow's view.
   [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;
@@ -73,7 +74,10 @@ struct ListChoices {
   bool shares_poses = false; // shared_poses.h
   ListCuts cuts;
   ModelDetail::Level detail = ModelDetail::Level::Game;
-  bool keeps_far_shadows = false; // far_shadows.h
+  bool keeps_far_shadows : 1 = false; // far_shadows.h
+  // shared_materials.h
+  bool joined_grass : 1 = false;
+  bool far_materials : 1 = false;
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

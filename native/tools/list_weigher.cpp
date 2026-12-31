@@ -1,6 +1,8 @@
 #include "list_weigher.h"
 
 #include "guest_memory.h"
+#include "scenery.h"
+#include "shared_materials.h"
 
 #include <algorithm>
 #include <cmath>
@@ -160,6 +162,27 @@ void Weigher::cut(const ListHeader &header) {
   }
 }
 
+bool Weigher::sharesMaterial(const RecordedList &recorded, const DisplayListItem &item) const {
+  const auto &trial = m_changes.trial;
+  const auto &from = recorded.items[static_cast<std::size_t>(item.data_offset)];
+  if (from.material_merges != 1) {
+    return false;
+  }
+  if (height(item) < trial.one_material_below) {
+    return true;
+  }
+  ListChoices choices;
+  choices.joined_grass = trial.joined_grass;
+  choices.far_materials = trial.far_materials_below > 0;
+  const auto rules = SharedMaterials::Rules::of(choices, recorded.header.bucket);
+  if (rules.grass || !rules.far) {
+    return rules.grass;
+  }
+  const auto name = m_names.find(from.model);
+  return height(item) < trial.far_materials_below && name != m_names.end() &&
+         Scenery::has(std::string_view(name->second));
+}
+
 void Weigher::tryOut(const RecordedList &recorded) {
   const auto &trial = m_changes.trial;
   const auto recordedAs = [&recorded](const DisplayListItem &item) -> const RecordedItem & {
@@ -172,17 +195,35 @@ void Weigher::tryOut(const RecordedList &recorded) {
   if (!ListCuts::takesHidden(recorded.header.bucket)) {
     return;
   }
+  const bool solid = recorded.header.bucket == bucketHash("Opaque") ||
+                     recorded.header.bucket == bucketHash("Opaque2");
   std::erase_if(m_items, [&](const DisplayListItem &item) {
-    return height(item) < trial.leaves_out_below;
+    const auto name = m_names.find(recordedAs(item).model);
+    return height(item) < trial.leaves_out_below ||
+           (solid && height(item) < trial.tiny_models_below && name != m_names.end() &&
+            Scenery::has(std::string_view(name->second)));
   });
-  std::map<std::tuple<void *, std::int32_t, std::uint8_t>, MaterialReference *> shared;
-  for (auto &item : m_items) {
-    if (height(item) < trial.one_material_below) {
-      item.material =
-          shared.try_emplace({item.mesh, item.material->pass, item.hook_flag}, item.material)
+  // Where the first item with the material is: the game sorts by the material an item got.
+  struct Shared {
+    MaterialReference *material;
+    std::size_t place;
+  };
+  std::map<std::tuple<void *, std::int32_t, std::uint8_t>, Shared> shared;
+  std::vector<std::pair<std::size_t, DisplayListItem>> placed;
+  for (std::size_t i = 0; i < m_items.size(); ++i) {
+    auto &item = m_items[i];
+    auto place = i;
+    if (sharesMaterial(recorded, item)) {
+      const auto &first =
+          shared.try_emplace({item.mesh, item.material->pass, item.hook_flag}, item.material, i)
               .first->second;
+      item.material = first.material;
+      place = first.place;
     }
+    placed.emplace_back(place, item);
   }
+  std::ranges::stable_sort(placed, {}, &std::pair<std::size_t, DisplayListItem>::first);
+  std::ranges::transform(placed, m_items.begin(), &std::pair<std::size_t, DisplayListItem>::second);
   if (trial.by_material) {
     // Each material, mesh and pose where its first item was.
     using Key = std::tuple<std::int32_t, std::int32_t, std::uint8_t>;

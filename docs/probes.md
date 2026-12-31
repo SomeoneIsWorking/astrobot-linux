@@ -362,6 +362,9 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   are those of the player's game. `coarser-models` and `coarsest-models` set the game's LOD biases, and `no-sun-shadows`,
   `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost; `no-transparents` knows the list `Transparent` only, not the dust layers of `rocket_hourglass`.
   `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.
+  `joined-grass` gives clumps of one grass mesh that differ only in their colour pattern one pattern, `far-materials` gives copies of scenery
+  below 64 lines (of 1080) one material when theirs run the same shader, and `no-tiny-models` leaves out scenery below 12 lines until it is
+  above 14 again. Scenery is a list of names in `native/src/scenery.cpp`. Off for the player (plan 0022, part 9).
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   The renderer saves the depth of the solid objects beside it as `NAME.depth` (`KYTY_SCENE_DEPTH`, the fork's
   `sceneDepth.h`), of a frame near the two recorded: the camera has to stand still.
@@ -379,7 +382,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `--draws FILE` writes every item with its draw, model, mesh, material, pose, height and distance as a table.
 - Trials on the solid objects' lists, not in the library: `--below PX` leaves out lower models, `--still PX` gives lower skinned
   models their rest pose, `--one-material PX` gives all copies of a mesh one material, `--by-material` puts equal material, mesh
-  and pose together, `--without MODEL` leaves a model out.
+  and pose together, `--without MODEL` leaves a model out. As the library's choices do: `--joined-grass`, `--far-materials PX` and
+  `--tiny-models PX`; a recording does not hold what makes two materials unlike, so the first two count at most what the game would save.
 - Prices of the command processor, an estimate for ranking: a draw of a solid object that binds another material than the one before
   it costs 11 us, one that follows with the same material 4; a sun shadow draw 2.9, a depth prepass draw 4.9. From the ledgers of
   two Aerial Garden runs of 2026-12-29 (one a side, busy PC): with the recording's 1,004 material changes in both, they give
