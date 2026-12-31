@@ -7,6 +7,9 @@ created: 2026-12-31
 
 # Back into the level after a restart
 
+The user, 12-31 (device not noted): if nothing closer can be had, resuming from the checkpoint will do. So the last checkpoint is the accepted result, for a restart and as the game's suspend in openSU alike;
+the start of the level is only the step before it.
+
 The user's wish of 12-06 (plan 0001): a restart goes straight back into the level, at its last checkpoint, without menus. It was never built.
 
 openSU offers Suspend game only for games that can do it themselves (the user's decision of 12-31, passed on by the openSU session; contract in its `sdk/port/README.md`, item 8). Astro Bot cannot yet, so it
