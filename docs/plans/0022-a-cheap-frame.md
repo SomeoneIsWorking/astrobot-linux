@@ -1019,3 +1019,37 @@ a ThreadSanitizer build with no report from the new code; and, as a proof of the
 **First step.** Before any code, one replay with `KYTY_CP_GAP_STATS=1 KYTY_CP_PASS_STATS=1` (both exist) gives the shadows' milliseconds, and a counter in the next live run says how many shadow draws bind only clean
 or small ranges and how long before their turn they are parsed. Under 1.5 ms, under 90 % of the draws or under 2 ms of lead it is not built. Then step 1 as it stands in the table: it lands alone, touches no texture
 state, and saves time by itself. Step 3 starts with `Image::binding` moved out of the image into the executor, which changes nothing by itself.
+
+**The counter for the first step, 12-31.** Built (fork d122b931, `CpLead:` lines, `docs/probes.md`), tested in `draw_prep_tests` and with two depth-only draws through the engine in
+`shader_recompiler_compute_tests`; no replay and no game yet. It answers the three stop conditions and tests risk 1:
+
+| question | field of the `2048x2048` line | not built if |
+|---|---|---|
+| what the shadows cost | `commit_ms` | under 1.5 |
+| draws with only clean or small ranges | `eligible_pct`; `eligible_plain_pct` without the textured ones; the rest under `back:` by reason | `eligible_pct` under 90 |
+| how early | `lead_prepared_ms` (could start), `lead_parsed_ms`, `lead_admitted_ms` (the game's submission, the most any parser could get) | `lead_prepared_ms` under 2 |
+| do constants change | `changed_draws`, live only | above 0 |
+| what the thread saves | `saved_plain_ms` (step 1), `saved_ms` (steps 1 and 2) | under 1 |
+
+- The last row is the better judge of the lead: it plays the second thread through with each draw's own preparation time and cost, so a short lead for the first draw or a late last one shows as less saved. It leaves out what the
+  hand-over costs and that later draws would then be prepared at other times.
+- The usual window of 32 draws caps the lead at about 32 draws, whatever the game does. So the replays run with 32 and with 1,024; `lead_admitted_ms` shows the limit in both.
+- The hash is taken when a worker has prepared the draw, since the addresses of the constants are known only then, and again at the commit. A change before the first or after the second is not seen, and with a window of 32
+  the time between them (`checked_age_ms`) is short. A live run with 1,024 tests the span a second thread would really use.
+
+**What moving `Image::binding` out of the shared image touches** (c, fork 0611129a; read, no code). The struct has seven fields, used on 54 lines in 25 functions of four files, and on 39 lines of
+`ShaderRecompilerComputeTests.cpp`. It is not one state but three:
+
+| fields | what they are | where |
+|---|---|---|
+| `attachment_layout`, `attachment_access`, `force_general`, `shader_write` | notes of the running draw | written in `AcquireRenderTargets`, `BindImage`, `DrawRunMarkBindings`; read in `CommitBindings` |
+| `is_bound`, `is_target` | in use by the running draw | written in `BindImage`, `BindRenderTarget`, `DrawRunMarkBindings`; read there, in `AcquireRenderTargets` and `CommitBindings`, **and by the cache**: `RetireIdlePartialImages`, `IdleRetirable`, `KeepOverlappedImage`, `ResolveDepthOverlap`, `ResolveOverlap`, `ExpandImage` |
+| `needs_rebind` | the cache replaced this image, look it up again | set by the cache in `ResolveDepthOverlap`, `ResolveOverlap`, `ExpandImage`; read by `FindTexture`, `FindRenderTarget`, `FindDepthTarget`, six functions of `TextureBindingMemo`, `RebindImages`, `PrepareGraphicsBindings`, `AcquireRenderTargets`, `DrawRunImageChange`, `DrawRunRecordDraw` |
+
+- The first group moves into a small table of `RenderExecutor`, one entry for each image of the draw, in place of `m_bound_images`. Four functions, no other owner involved.
+- The second moves with it, but the cache's six functions ask "does any running draw use it", which with two threads means both tables. The cleanest is a count of users on the image, raised when a draw takes it and lowered in
+  `ResetBindings`, under the cache's lock. `ResolveOverlap` also copies `is_target` to the merged image, that is, it writes a draw's note from the cache: that has to become a message to the executor.
+- The third stays on the image. Today `ResetBindings` clears it at the end of the draw that used the image, so with two threads one draw could clear what the other has not seen yet. A number that only counts up, compared by each draw
+  with the one it saw at its lookup, has no such reset; all its readers change with it.
+- Order: first group, second, third, each its own commit with the replay's digest of ops unchanged. `ResetBindings` keeps its 22 calls in `renderDraw.cpp` and `renderCompute.cpp`; dispatches use the same table.
+- What it can cost: `BindImage` runs for every texture of a draw that begins a run, and the fields are now beside others it loads anyway. A table adds a search or an index for each. To be weighed on the CP bench before the first commit stays.

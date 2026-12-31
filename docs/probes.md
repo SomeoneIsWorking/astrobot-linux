@@ -303,7 +303,10 @@ Game facts the routes rely on:
 - `[kyty]` lines are the renderer's own periodic stats logged during the window: fault cost
   (write-tracking faults per frame and handler time), submit waits, DrawPrep, DispatchOverlap, and
   the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`,
-  and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too.
+  and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too. The same two switches print a
+  `CpLead:` line for each size of depth-only pass (the sun shadows are `2048x2048`): which of its draws a second thread could commit and why
+  not the others, how early they are prepared, parsed and submitted, and constants that changed in between (fields: fork
+  `docs/CP-PARALLEL-COMMIT.md`, Checking it). The lines come every 10 s; `KYTY_CP_GAP_STATS_INTERVAL_MS=2000` gets several into one window.
   `DrawResolve` lines are the draw-resolve census (fork `docs/DRAW-RESOLVE.md`) with
   `KYTY_DRAW_RESOLVE_CENSUS=1`.
 - Overhead: perf counts in the kernel (counting mode, no sampling), so the game's own
