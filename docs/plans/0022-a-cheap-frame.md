@@ -1003,7 +1003,7 @@ and the prepass alone.
 - The game does not tell what belongs together: the 6,679 level objects in a capture of the garden have no field for a parent (decomp `docs/notes/model-files.md`), and trunk and crown lie in different lists, so neither knows the other's size.
 - **The rule now:** only scenery that is a whole thing by itself may go: grass, flowers, leaves, bushes, loose stones, far birds (`Scenery::standsAlone`). Every other model may be a piece of something larger and stays, trees whole
   and all growth, panels and clamps among them. Other levels' models that nobody has judged stay as well.
-- Test: `small_solids_test` with the recording of that run (`env-assets/display-lists/garden-files.lists`) looks at 53 crowns on trunks and 800 growths on larger things, at 32 and 48 lines. The old rule fails it in both ways
+- Test: `small_solids_test` with the recording of that run (`env-assets/display-lists/garden-files.lists`) looks at 53 crowns on trunks and 800 growths on larger things, at 32 and 48 lines then, at 12 since the drop. The old rule fails it in both ways
   a player saw; the new one does not.
 
 | what is left, counted in that recording with hidden models out | draws of the G-buffer | of the prepass | part of the old saving | thread, ms (c) |

@@ -1,7 +1,6 @@
 #include "list_cuts.h"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <initializer_list>
 
@@ -49,21 +48,6 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
   const auto chosen = [names](std::string_view name) {
     return std::ranges::find(names, name) != names.end();
   };
-  // `name:LINES` chooses another height than the name alone.
-  const auto lines = [names](std::string_view name, std::uint8_t usual) -> std::uint8_t {
-    for (const auto text : names) {
-      if (text == name) {
-        return usual;
-      }
-      std::uint8_t height = 0;
-      if (text.starts_with(name) && text.substr(name.size()).starts_with(':') &&
-          std::from_chars(text.data() + name.size() + 1, text.data() + text.size(), height).ptr ==
-              text.data() + text.size()) {
-        return height;
-      }
-    }
-    return 0;
-  };
   using Level = ModelDetail::Level;
   return {.shares_poses = chosen("shared-poses"),
           .cuts = {.depth_prepass = chosen("no-depth-prepass"),
@@ -76,8 +60,7 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                    .leaves = chosen("no-leaves"),
                    .fine_leaves = chosen("coarser-leaves"),
                    .fine_pillars = chosen("coarser-pillars"),
-                   .small_solids =
-                       chosen("no-tiny-models") ? std::uint8_t{12} : lines("no-small-solids", 32)},
+                   .small_solids = chosen("no-tiny-models")},
           .detail = chosen("coarsest-models")  ? Level::Coarsest
                     : chosen("coarser-models") ? Level::Coarser
                                                : Level::Game,

@@ -68,8 +68,7 @@ struct ListCuts {
   bool leaves : 1 = false; // the small ones over the ground
   bool fine_leaves : 1 = false;
   bool fine_pillars : 1 = false;
-  // Scenery that stands alone, lower than this many lines of 1080, is left out (small_solids.h); 0: none.
-  std::uint8_t small_solids = 0;
+  bool small_solids : 1 = false; // scenery that stands alone, low on the screen (small_solids.h)
 
   // `orthographic`: the list is of a sun shadow's view.
   [[nodiscard]] bool leavesOut(std::uint32_t bucket, bool orthographic) const noexcept;

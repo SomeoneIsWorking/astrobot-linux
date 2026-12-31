@@ -926,8 +926,8 @@ DisplayList *DisplayListBuild::build(BuildJob *job, const BuildServices *service
       });
     }
     std::optional<SmallSolids::List> small_solids;
-    if (choices.cuts.small_solids != 0 && !orthographic && ListCuts::takesHidden(bucket)) {
-      small_solids.emplace(solids, choices.cuts, bucket);
+    if (choices.cuts.small_solids && !orthographic && ListCuts::takesHidden(bucket)) {
+      small_solids.emplace(solids, bucket);
     }
     Builder builder(*job, allocators, *filter, capacity, storage,
                     orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, choices.cuts,

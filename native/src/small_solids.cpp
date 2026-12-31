@@ -4,11 +4,10 @@
 
 namespace astrobot {
 
-SmallSolids::List::List(SmallSolids &solids, const ListCuts &cuts, std::uint32_t bucket)
+SmallSolids::List::List(SmallSolids &solids, std::uint32_t bucket)
     : m_solids(solids),
       m_pass(static_cast<std::size_t>(std::ranges::find(ListCuts::kSolidPasses, bucket) -
-                                      ListCuts::kSolidPasses.begin())),
-      m_gone_below(static_cast<float>(cuts.small_solids) / kPictureLines) {
+                                      ListCuts::kSolidPasses.begin())) {
   const std::scoped_lock lock(solids.m_mutex);
   m_before = solids.m_left_out.at(m_pass);
 }
@@ -20,11 +19,11 @@ SmallSolids::List::~List() {
 }
 
 bool SmallSolids::List::leavesOut(float share, const DrawRequest &request, std::uint32_t copy) {
-  if (!(share < m_gone_below * kBackAt) || !m_scenery.has(request)) {
+  if (!(share < kGoneBelow * kBackAt) || !m_scenery.has(request)) {
     return false;
   }
   const std::pair<const void *, std::uint32_t> key{request.instance, copy};
-  if (!(share < m_gone_below) && !std::ranges::binary_search(m_before, key)) {
+  if (!(share < kGoneBelow) && !std::ranges::binary_search(m_before, key)) {
     return false;
   }
   m_now.push_back(key);

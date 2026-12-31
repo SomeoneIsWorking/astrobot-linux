@@ -25,7 +25,6 @@ namespace {
 
 using astrobot::bucketHash;
 using astrobot::DrawRequest;
-using astrobot::ListChoices;
 using astrobot::ListCuts;
 using astrobot::SmallSolids;
 using astrobot::test::HeldInstance;
@@ -49,7 +48,7 @@ DrawRequest of(const HeldInstance &held) {
 
 bool leavesOut(const DrawRequest &request) {
   SmallSolids solids;
-  SmallSolids::List list(solids, {.small_solids = 32}, bucketHash("Opaque"));
+  SmallSolids::List list(solids, bucketHash("Opaque"));
   return list.leavesOut(1.0F / SmallSolids::kPictureLines, request, 0);
 }
 
@@ -87,12 +86,12 @@ int whatGoes() {
   return failed;
 }
 
-int walk(const ListCuts &cuts, unsigned seed) {
+int walk(unsigned seed) {
   HeldInstance rock;
   rock.hold("data/prein/bg/gfx/general_rock_s_b.jxm");
   const auto rocks = of(rock);
-  const auto gone_below = static_cast<float>(cuts.small_solids);
-  const float back_above = gone_below * SmallSolids::kBackAt;
+  constexpr float gone_below = SmallSolids::kGoneBelow * SmallSolids::kPictureLines;
+  constexpr float back_above = gone_below * SmallSolids::kBackAt;
   std::mt19937 random(seed);
   std::uniform_real_distribution<float> shake(-0.7F, 0.7F); // pixels
   SmallSolids solids;
@@ -105,8 +104,8 @@ int walk(const ListCuts &cuts, unsigned seed) {
     height = std::uniform_real_distribution<float>(0.5F, 1.6F)(random) * gone_below;
   }
   for (int frame = 0; frame < kFrames; ++frame) {
-    SmallSolids::List picture(solids, cuts, bucketHash("OpaqueGrass"));
-    SmallSolids::List depth(solids, cuts, bucketHash("GrassZPrepass"));
+    SmallSolids::List picture(solids, bucketHash("OpaqueGrass"));
+    SmallSolids::List depth(solids, bucketHash("GrassZPrepass"));
     // From three times the limit down to the copy's smallest height and back.
     const float way = std::fabs(2 * static_cast<float>(frame) / kFrames - 1);
     for (int i = 0; i < kCopies; ++i) {
@@ -123,8 +122,7 @@ int walk(const ListCuts &cuts, unsigned seed) {
   const auto left_once = std::ranges::count_if(changes, [](int count) {
     return count != 0;
   });
-  std::printf("%u lines: %td of %d copies went and came back, each once\n", cuts.small_solids,
-              left_once, kCopies);
+  std::printf("%td of %d copies went and came back, each once\n", left_once, kCopies);
   return check(!wrong_size, "a model was gone above the upper limit or drawn below the lower") +
          check(!depth_differs, "the prepass and the picture differ") +
          check(std::ranges::max(changes) <= 2, "a model flickered") +
@@ -152,7 +150,7 @@ struct Thing {
   }
 };
 
-std::vector<Thing> thingsIn(const astrobot::recording::Recording &garden, const ListCuts &cuts) {
+std::vector<Thing> thingsIn(const astrobot::recording::Recording &garden) {
   std::vector<Thing> result;
   std::set<std::tuple<std::uint64_t, float, float, float>> known;
   for (const auto &list : garden.lists) {
@@ -168,7 +166,7 @@ std::vector<Thing> thingsIn(const astrobot::recording::Recording &garden, const 
       HeldInstance held;
       held.hold(file->second.c_str());
       SmallSolids solids;
-      SmallSolids::List cut(solids, cuts, list.header.bucket);
+      SmallSolids::List cut(solids, list.header.bucket);
       result.push_back({.name = garden.name(item.model),
                         .center = item.center,
                         .half_size = item.half_size,
@@ -178,8 +176,8 @@ std::vector<Thing> thingsIn(const astrobot::recording::Recording &garden, const 
   return result;
 }
 
-int inTheGarden(const astrobot::recording::Recording &garden, const ListCuts &cuts) {
-  const auto things = thingsIn(garden, cuts);
+int inTheGarden(const astrobot::recording::Recording &garden) {
+  const auto things = thingsIn(garden);
   int failed = 0;
   int trees = 0;
   int grown = 0;
@@ -203,34 +201,20 @@ int inTheGarden(const astrobot::recording::Recording &garden, const ListCuts &cu
     }
   }
   const auto gone = std::ranges::count(things, true, &Thing::gone);
-  std::printf("%u lines in the garden: %td of %zu go; %d crowns on trunks, %d growths on larger "
+  std::printf("in the garden %td of %zu go; %d crowns on trunks, %d growths on larger "
               "things looked at\n",
-              cuts.small_solids, gone, things.size(), trees, grown);
+              gone, things.size(), trees, grown);
   return failed + check(gone > 0 && trees > 0 && grown > 0, "nothing to look at in the recording");
-}
-
-int byName() {
-  const auto lines = [](std::string_view name) {
-    return int{ListChoices::named({&name, 1}).cuts.small_solids};
-  };
-  return check(lines("no-small-solids") == 32 && lines("no-small-solids:48") == 48 &&
-                   lines("no-tiny-models") == 12,
-               "a height by its name") +
-         check(lines("no-small-solids:") == 0 && lines("no-small-solids:4x") == 0 &&
-                   lines("no-small-solids:300") == 0 &&
-                   astrobot::kInstalledChoices.cuts.small_solids == 0,
-               "something goes unasked");
 }
 
 } // namespace
 
 int main(int argc, char **argv) {
   constexpr unsigned seed = 2; // the same walk every time
-  int failed =
-      whatGoes() + walk({.small_solids = 12}, seed) + walk({.small_solids = 32}, seed) + byName();
+  int failed = whatGoes() + walk(seed);
   if (argc > 2) {
     const astrobot::recording::Recording garden(argv[2]);
-    failed += inTheGarden(garden, {.small_solids = 32}) + inTheGarden(garden, {.small_solids = 48});
+    failed += inTheGarden(garden);
   }
   return failed == 0 ? 0 : 1;
 }

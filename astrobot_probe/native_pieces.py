@@ -29,8 +29,7 @@ LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-sha
            "kept-far-shadows",  # the far sun shadow maps drawn every second and fourth frame
            "joined-grass", "far-materials",  # copies drawn with one material: all grass, scenery below 64 lines of 1080
            "joined-pieces",  # rigid meshes of one material and buffer drawn as one draw of many index ranges
-           "no-tiny-models",  # scenery below 12 lines of 1080, in the picture and the depth prepass
-           "no-small-solids",  # the same below 32 lines, or `no-small-solids:48`
+           "no-tiny-models",  # scenery that stands alone, below 12 lines of 1080, in the picture and the depth prepass
            "no-half-size-effects",  # dust, spray, mist, wind and the ship's jets; not sparks and shots
            "coarser-leaves", "no-leaves",  # Aerial Garden's small leaves over the ground
            "coarser-pillars",  # its rock pillars one level coarser, in the picture and the sun shadows
@@ -38,16 +37,11 @@ LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-sha
            "no-sun-shadows", "no-grass", "no-transparents")  # only to see what they cost
 
 
-WITH_LINES = {"no-small-solids"}  # may name a height, 1 to 255 lines
-
-
 def check_lighter(names: Iterable[str]) -> None:
     """Refuses a name that the library would pass over."""
     for name in names:
-        choice, colon, lines = name.partition(":")
-        if choice not in LIGHTER or colon and not (choice in WITH_LINES and lines.isdecimal() and 0 < int(lines) < 256):
-            raise ValueError(f"unknown: {name}; known: {', '.join(LIGHTER)}; "
-                             f"with a height as `NAME:LINES`: {', '.join(sorted(WITH_LINES))}")
+        if name not in LIGHTER:
+            raise ValueError(f"unknown: {name}; known: {', '.join(LIGHTER)}")
 
 
 def preload(config: GameConfig, library: Path = LIBRARY) -> GameConfig:

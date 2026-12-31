@@ -17,13 +17,14 @@ namespace astrobot {
 class SmallSolids {
 public:
   static constexpr float kPictureLines = 1080;
-  static constexpr float kBackAt = 7.0F / 6.0F; // times the height at which it went
+  static constexpr float kGoneBelow = 12.0F / kPictureLines; // shares of the view's height
+  static constexpr float kBackAt = 7.0F / 6.0F;              // times the height at which it went
 
   // One list; the next one of its bucket goes by what it left out.
   class List {
   public:
     // `bucket` is one of ListCuts::kSolidPasses.
-    List(SmallSolids &solids, const ListCuts &cuts, std::uint32_t bucket);
+    List(SmallSolids &solids, std::uint32_t bucket);
     ~List();
     List(const List &) = delete;
     List &operator=(const List &) = delete;
@@ -36,7 +37,6 @@ public:
 
     SmallSolids &m_solids;
     const std::size_t m_pass;
-    const float m_gone_below; // shares of the view's height
     SceneryOf m_scenery{Scenery::standsAlone};
     Copies m_before;
     Copies m_now;
