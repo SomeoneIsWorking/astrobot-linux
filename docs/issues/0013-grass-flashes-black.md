@@ -217,5 +217,4 @@ fps and CP instructions are inside the spread (1.5%, 1.2%).
 sites patched in its memory, the sync counters advancing on the title screen at 60 fps, and the
 root's `_sd_mem`, `_trophy` and `_HangTrace` linked to the install's; the root went when it ended.
 
-Separate and older: the landing banners ("LET'S GO!", "RESCUE TIME") have their right part drawn
-as a black box, with the fix (`fix1/black-2382.png`) and before it (`diag13/black-2412.png`).
+Separate and older: the black box in the landing banners, issue 0021.

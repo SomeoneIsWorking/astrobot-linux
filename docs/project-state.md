@@ -62,10 +62,7 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
    -17 % draws) is the default for `play` and the shortcuts (user, 2026-12-06).
    GPU time per pass (plan 0001 step 2): with the preset the GPU is busy 21.6 ms of a 30 ms frame
    and waits for the CP the rest; the G-buffer (6.6 ms) is geometry-bound, the flowers cost 2.4 ms.
-5. The "RESCUE TIME" / "LET'S GO!" banner shows a solid black block mid-animation (issue 0013's
-   captures, `scratch/grass-flash/fix1/black-2382.png`). The user, 2026-12-06, Fedora: "I don't know
-   if it's what I think it is but that might be vanilla". Unconfirmed either way; not worked on until
-   the user says it differs from the PS5.
+5. The landing banners show a solid black block mid-animation: issue 0021, not worked on until the user says it differs from the PS5.
 
 ## Baseline (1920x1080, NonRT-SoftAssert, 60 fps cap, `crashsite-idle`, 2026-12-04)
 
