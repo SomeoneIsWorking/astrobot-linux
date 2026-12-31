@@ -21,6 +21,8 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the options menu (plan 0019): `uv run --frozen python -m unittest tests.test_options_menu`, and
   `options_menu_test`, `output_volumes_test` and `sound_categories_test` in the native build (the sound goes to a file).
   Build beside the player's library with `tools/native_build.py --build build/native-<task>` and start it with `serve --native-file`.
+- Focused tests of how a scene reaches the draw layer: `draw_requests_test`, `pass_jobs_test`, `stage_jobs_test` and `display_list_walk_test`, each with the path of the
+  installed executable (`native/src/draw_requests.*`, `pass_jobs.*`, `stage_jobs.*`, `pass_end.*`, `display_list_run.*`).
 - Focused tests of the way into a level (`native/src/level_choice.*`): `level_choice_test`; of checkpoints and deaths (`respawn.*`, `checkpoint_state.*`,
   `coin_counter.*`): `respawn_test`; of the way back after a restart (`level_resume.*`, `checkpoint_note.*`): `level_resume_test`; all in the native build, with the installed executable.
 - Before any run with new native pieces: `serve --check-start` with that run's switches (`docs/probes.md`), three seconds, no game.

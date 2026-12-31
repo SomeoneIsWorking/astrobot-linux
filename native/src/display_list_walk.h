@@ -21,7 +21,7 @@ struct WalkStatistics {
 };
 static_assert(sizeof(WalkStatistics) == 0x28);
 
-// The two entries, with the calling convention of the functions they replace.
+// The entries, with the calling convention of the functions they replace.
 class DisplayListWalk {
 public:
   static WalkStatistics *draw(WalkStatistics *statistics, DisplayList *list, void *context,
@@ -29,6 +29,12 @@ public:
                               std::uint64_t value_0, std::uint64_t value_1,
                               const GuestHook *binding_hook, std::uint64_t binding_value,
                               void *listener, void *pass_override) noexcept;
+  // The entry display_list_instances: draws a list with its own arrays.
+  static WalkStatistics *drawOwn(WalkStatistics *statistics, DisplayList *list, void *context,
+                                 const GuestHook *material_hook, std::uint64_t value_0,
+                                 std::uint64_t value_1, const GuestHook *binding_hook,
+                                 std::uint64_t binding_value, void *listener,
+                                 void *pass_override) noexcept;
   static WalkStatistics *drawCulled(WalkStatistics *statistics, DisplayList *list, void *context,
                                     const GuestHook *material_hook, std::uint64_t value_0,
                                     std::uint64_t value_1, const GuestHook *binding_hook,

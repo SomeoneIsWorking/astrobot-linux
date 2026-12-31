@@ -18,14 +18,16 @@ struct State {
                                index_list_buffer = 0x364e, dirty = 0x6070, dirty_rest = 0x6078,
                                viewports_changed = 0x60b8, scissors_changed = 0x60ba,
                                targets = 0x60c0, wanted_masks = 0x62a8, allowed_masks = 0x62ac,
-                               masks = 0x62b0, viewports = 0x6378, stencil_on = 0x6618,
-                               depth_write = 0x6619, stencil_test = 0x6620, stencil_front = 0x6624,
-                               stencil_back = 0x6634, stencil_values_front = 0x6658,
-                               stencil_values_back = 0x665c, vertex_buffer = 0x6690,
-                               vertex_mode = 0x66a0, vertex_layout = 0x70a8,
-                               vertex_streams_set = 0x70aa, blending = 0x7178,
-                               primitive_type = 0x8cd0, primitive_type_wanted = 0x8cd4,
-                               instances = 0x8cd8, first_vertex = 0x8cdc, culled_drawn = 0x8d00;
+                               masks = 0x62b0, viewports = 0x6378, unread_switches = 0x6604,
+                               unread_values = 0x660c, stencil_on = 0x6618, depth_write = 0x6619,
+                               depth_function = 0x661c, stencil_test = 0x6620,
+                               stencil_front = 0x6624, stencil_back = 0x6634,
+                               stencil_values_front = 0x6658, stencil_values_back = 0x665c,
+                               vertex_buffer = 0x6690, vertex_mode = 0x66a0, vertex_layout = 0x70a8,
+                               vertex_streams_set = 0x70aa, blending_on = 0x7170, blending = 0x7178,
+                               alpha_to_coverage = 0x7198, primitive_type = 0x8cd0,
+                               primitive_type_wanted = 0x8cd4, instances = 0x8cd8,
+                               first_vertex = 0x8cdc, culled_drawn = 0x8d00;
 };
 
 [[nodiscard]] constexpr std::uint64_t bit(unsigned number) noexcept {
@@ -34,11 +36,11 @@ struct State {
 
 // Bits of State::dirty.
 struct Dirty {
-  static constexpr std::uint64_t render_targets = 0x7ff, viewports = 0x7800, index_count = bit(15),
-                                 index_size = bit(16), index_buffer = bit(17),
-                                 depth_control = bit(18), stencil_values = bit(19),
-                                 stencil_operations = bit(20), vertices = bit(21),
-                                 blending = bit(22), blend_constant = bit(30),
+  static constexpr std::uint64_t render_targets = 0x7ff, viewports = 0x7800, unread = bit(14),
+                                 index_count = bit(15), index_size = bit(16),
+                                 index_buffer = bit(17), depth_control = bit(18),
+                                 stencil_values = bit(19), stencil_operations = bit(20),
+                                 vertices = bit(21), blending = bit(22), blend_constant = bit(30),
                                  alpha_to_coverage = bit(31), samplers = 0xfff00000000,
                                  pipeline = bit(44), index_list = bit(45),
                                  resources = 0x7e00000000000, writables = bit(51),

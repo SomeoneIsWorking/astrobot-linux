@@ -33,7 +33,6 @@ static_assert(sizeof(ViewportState) == 0x28c);
 constexpr std::uint64_t kSizeChanged = bit(11);
 constexpr std::uint64_t kViewportsChanged = bit(12);
 constexpr std::uint64_t kScissorsChanged = bit(13);
-constexpr std::uint64_t kUnused = bit(14);
 
 std::uint32_t corner(std::uint32_t x, std::uint32_t y) noexcept {
   return (x & 0x7fffu) | (y << 16u & 0x7fff0000u);
@@ -69,7 +68,7 @@ public:
     writeChanged(m_scissors_changed, kScissorsChanged, [this](std::uint32_t index) {
       return scissor(index);
     });
-    m_dirty &= ~kUnused;
+    m_dirty &= ~Dirty::unread;
   }
 
 private:

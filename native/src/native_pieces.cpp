@@ -4,8 +4,11 @@
 #include "contact_shadows.h"
 #include "display_list_arrays.h"
 #include "display_list_build.h"
+#include "display_list_run.h"
 #include "display_list_walk.h"
+#include "draw_buckets.h"
 #include "draw_calls.h"
+#include "draw_requests.h"
 #include "far_shadows.h"
 #include "frame_upscale.h"
 #include "guest_entry.h"
@@ -18,12 +21,15 @@
 #include "option_commands.h"
 #include "options_menu.h"
 #include "output_volumes.h"
+#include "pass_end.h"
+#include "pass_jobs.h"
 #include "recorded_choices.h"
 #include "register_writer.h"
 #include "render_levels.h"
 #include "renderer_frame.h"
 #include "respawn.h"
 #include "sound_categories.h"
+#include "stage_jobs.h"
 #include "state_flush.h"
 
 #include <algorithm>
@@ -115,6 +121,76 @@ const Replacement kPieces[]{
      .size = 0x143,
      .hash = 0x6196fd5f9cf69653,
      .native = reinterpret_cast<void (*)()>(&RegisterWriter::putUserConfig)},
+    {.name = "draw_request_submit",
+     .entry = guest_symbols::draw_request_submit,
+     .size = 0x11a6,
+     .hash = 0x1ee783d911bf9892,
+     .native = reinterpret_cast<void (*)()>(&DrawRequests::submit)},
+    {.name = "pass_job_init",
+     .entry = guest_symbols::pass_job_init,
+     .size = 0x2bf,
+     .hash = 0x36328941f5a2f711,
+     .native = reinterpret_cast<void (*)()>(&PassJobs::init)},
+    {.name = "pass_job_list_push",
+     .entry = guest_symbols::pass_job_list_push,
+     .size = 0x28e,
+     .hash = 0xdc53a49ae7baae4e,
+     .native = reinterpret_cast<void (*)()>(&PassJobs::push)},
+    {.name = "pass_job_list_build",
+     .entry = guest_symbols::pass_job_list_build,
+     .size = 0x931,
+     .hash = 0x69c975e7ae665bc8,
+     .native = reinterpret_cast<void (*)()>(&PassJobs::build)},
+    {.name = "display_list_build_named",
+     .entry = guest_symbols::display_list_build_named,
+     .size = 0x19d,
+     .hash = 0xa0793a629efe0fa0,
+     .native = reinterpret_cast<void (*)()>(&DrawBuckets::build)},
+    {.name = "pass_job_list_prepare",
+     .entry = guest_symbols::pass_job_list_prepare,
+     .size = 0x14c,
+     .hash = 0x27993e4efdd56c2c,
+     .native = reinterpret_cast<void (*)()>(&PassJobs::prepare)},
+    {.name = "display_list_run",
+     .entry = guest_symbols::display_list_run,
+     .size = 0x202,
+     .hash = 0x9ea007b00d45ebc0,
+     .native = reinterpret_cast<void (*)()>(&DisplayListRun::run)},
+    {.name = "display_list_execute",
+     .entry = guest_symbols::display_list_execute,
+     .size = 0x192,
+     .hash = 0x49045227b84180ef,
+     .native = reinterpret_cast<void (*)()>(&DisplayListRun::execute)},
+    {.name = "display_list_instances",
+     .entry = guest_symbols::display_list_instances,
+     .size = 0x1c4,
+     .hash = 0x519d0e347397a8ac,
+     .native = reinterpret_cast<void (*)()>(&DisplayListWalk::drawOwn)},
+    {.name = "stage_prepare_job",
+     .entry = guest_symbols::stage_prepare_job,
+     .size = 0x142,
+     .hash = 0xdfee9484a039cc1e,
+     .native = reinterpret_cast<void (*)()>(&StageJobs::prepareJob)},
+    {.name = "stage_prepare_run",
+     .entry = guest_symbols::stage_prepare_run,
+     .size = 0x150,
+     .hash = 0x7d005a11b8b8db4e,
+     .native = reinterpret_cast<void (*)()>(&StageJobs::prepare)},
+    {.name = "render_stage_run",
+     .entry = guest_symbols::render_stage_run,
+     .size = 0x1d,
+     .hash = 0xee8b8efea764fad0,
+     .native = reinterpret_cast<void (*)()>(&StageJobs::draw)},
+    {.name = "gfx_pass_end",
+     .entry = guest_symbols::gfx_pass_end,
+     .size = 0x20c,
+     .hash = 0xf70cfc1a26a37db8,
+     .native = reinterpret_cast<void (*)()>(&PassEnd::end)},
+    {.name = "gfx_depth_write_mask_set",
+     .entry = guest_symbols::gfx_depth_write_mask_set,
+     .size = 0x78,
+     .hash = 0x384a06d27f797a83,
+     .native = reinterpret_cast<void (*)()>(&PassEnd::writeDepth)},
 };
 
 void put(const Replacement &piece) {

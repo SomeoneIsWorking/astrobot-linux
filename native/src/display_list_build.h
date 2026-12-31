@@ -21,9 +21,9 @@ struct ModelPart {
   std::int16_t group;
   std::byte unknown_12[0x6];
   float depth_bias;
-  std::byte unknown_1c[0x4];
+  std::uint32_t bucket_name; // FNV-1a
 };
-static_assert(sizeof(ModelPart) == 0x20 && offsetof(ModelPart, depth_bias) == 0x18);
+static_assert(sizeof(ModelPart) == 0x20 && offsetof(ModelPart, bucket_name) == 0x1c);
 
 // Parts that are culled together.
 struct ModelPartGroup {
@@ -44,31 +44,34 @@ struct DrawRequest {
   const Matrix *previous_copies;
   const std::byte (*copy_data)[0x10];
   const std::uint8_t *copy_flags;
-  std::byte unknown_50[0x8];
+  std::byte *part_values;
   void *const *bindings; // each part's material by ModelPart::binding
   const void *const *part_data;
   std::uint64_t listener_value;
   Bounds bounds;
   std::uint32_t copy_count; // 0: the model itself
   std::uint16_t part_count;
-  std::byte unknown_96[0x4];
+  std::uint16_t unknown_96;
+  std::uint16_t unknown_98;
   std::uint8_t options; // Options
   std::uint8_t culling; // Culling
+  std::uint32_t unknown_9c;
 
   struct Options {
-    static constexpr std::uint8_t one_depth = 0x1, no_bounds = 0x2;
+    static constexpr std::uint8_t one_depth = 0x1, no_bounds = 0x2, single_part = 0x4;
   };
   struct Culling {
     static constexpr std::uint8_t view = 0x1, per_part = 0x2, size = 0x4, group_size = 0x8,
                                   filter = 0x10, for_copies = 0xf5;
   };
 };
-static_assert(offsetof(DrawRequest, bindings) == 0x58 && offsetof(DrawRequest, bounds) == 0x70 &&
-              offsetof(DrawRequest, options) == 0x9a);
+static_assert(sizeof(DrawRequest) == 0xa0 && offsetof(DrawRequest, bindings) == 0x58 &&
+              offsetof(DrawRequest, bounds) == 0x70 && offsetof(DrawRequest, options) == 0x9a);
 
-// One pass's view and what it wants of its list.
-struct PassJob {
-  std::byte unknown_00[0x10];
+// One list's view and what it wants of its list.
+struct BuildJob {
+  void *vtable;
+  std::byte unknown_08[0x8];
   Matrix projection;
   Matrix view;
   float camera[4];
@@ -80,12 +83,13 @@ struct PassJob {
   std::uint64_t ended;
   std::uint64_t took;
   std::uint32_t wants; // DisplayListArrays::Wants
-  std::byte unknown_cc[0x4];
+  std::uint32_t index; // the pass job's
   std::uint8_t sorts_parts;
   std::uint8_t gpu_culled;
+  std::byte unknown_d2[0x6];
 };
-static_assert(offsetof(PassJob, camera) == 0x90 && offsetof(PassJob, started) == 0xb0 &&
-              offsetof(PassJob, wants) == 0xc8 && offsetof(PassJob, gpu_culled) == 0xd1);
+static_assert(offsetof(BuildJob, camera) == 0x90 && offsetof(BuildJob, started) == 0xb0 &&
+              offsetof(BuildJob, wants) == 0xc8 && offsetof(BuildJob, gpu_culled) == 0xd1);
 
 struct BuildServices {
   void *scratch; // allocators
@@ -102,6 +106,28 @@ struct BuildFilter {
 
 class DisplayListBuild {
 public:
+  // Names the bucket, by the hash of its name, of the lists built on this thread while it lives.
+  class OfBucket {
+  public:
+    explicit OfBucket(std::uint32_t name) noexcept {
+      s_name = name;
+    }
+    ~OfBucket() {
+      s_name = 0;
+    }
+    OfBucket(const OfBucket &) = delete;
+    OfBucket &operator=(const OfBucket &) = delete;
+    OfBucket(OfBucket &&) = delete;
+    OfBucket &operator=(OfBucket &&) = delete;
+
+    [[nodiscard]] static std::uint32_t name() noexcept {
+      return s_name;
+    }
+
+  private:
+    static inline thread_local std::uint32_t s_name = 0;
+  };
+
   // Other choices than the installed ones, from the next list on; {} builds the lists of the game.
   static void choose(const ListChoices &choices) noexcept;
 
@@ -113,7 +139,7 @@ public:
   [[nodiscard]] static ListChoices choices();
 
   // The entry, with the calling convention of the function it replaces.
-  static DisplayList *build(PassJob *job, const BuildServices *services,
+  static DisplayList *build(BuildJob *job, const BuildServices *services,
                             const DrawRequest *const *const *requests, BuildFilter *filter,
                             std::int32_t capacity, std::int32_t request_count,
                             const GuestHook *sort_key) noexcept;

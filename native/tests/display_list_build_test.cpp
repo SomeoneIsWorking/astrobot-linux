@@ -27,6 +27,7 @@ namespace {
 namespace symbols = astrobot::guest_symbols;
 using astrobot::Bounds;
 using astrobot::BuildFilter;
+using astrobot::BuildJob;
 using astrobot::BuildServices;
 using astrobot::DisplayList;
 using astrobot::DisplayListArrays;
@@ -39,7 +40,6 @@ using astrobot::MaterialReference;
 using astrobot::Matrix;
 using astrobot::ModelPart;
 using astrobot::ModelPartGroup;
-using astrobot::PassJob;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
 using astrobot::test::code;
@@ -108,7 +108,7 @@ struct ModelData {
 
 // Everything the build reads or writes but for the allocators' memory.
 struct World {
-  PassJob job;
+  BuildJob job;
   BuildServices services;
   BuildFilter filter;
   Arena scratch;

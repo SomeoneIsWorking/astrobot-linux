@@ -511,6 +511,17 @@ WalkStatistics *DisplayListWalk::draw(WalkStatistics *statistics, DisplayList *l
   return statistics;
 }
 
+WalkStatistics *DisplayListWalk::drawOwn(WalkStatistics *statistics, DisplayList *list,
+                                         void *context, const GuestHook *material_hook,
+                                         std::uint64_t value_0, std::uint64_t value_1,
+                                         const GuestHook *binding_hook, std::uint64_t binding_value,
+                                         void *listener, void *pass_override) noexcept {
+  InstanceBlock instances(*list);
+  return draw(statistics, list, context, &instances, material_hook, value_0,
+              value_1 != 0 ? value_1 : value_0, binding_hook, binding_value, listener,
+              pass_override);
+}
+
 WalkStatistics *DisplayListWalk::drawCulled(WalkStatistics *statistics, DisplayList *list,
                                             void *context, const GuestHook *material_hook,
                                             std::uint64_t value_0, std::uint64_t value_1,

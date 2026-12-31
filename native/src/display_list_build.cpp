@@ -209,7 +209,7 @@ bool isOrthographic(const Matrix &projection) noexcept {
 // What the pass's view leaves out.
 class ViewCulling {
 public:
-  explicit ViewCulling(const PassJob &job) noexcept
+  explicit ViewCulling(const BuildJob &job) noexcept
       : m_job(job), m_view_projection(multiply(job.view, job.projection)),
         m_orthographic(isOrthographic(job.projection)) {
     pointer<void(void *, const Matrix *)>(guest_symbols::view_frustum_from_matrix)(
@@ -279,7 +279,7 @@ public:
   }
 
 private:
-  const PassJob &m_job;
+  const BuildJob &m_job;
   const Matrix m_view_projection;
   const bool m_orthographic;
   float m_near = 0;
@@ -357,7 +357,7 @@ struct Storage {
 
 class Builder {
 public:
-  Builder(PassJob &job, const BuildServices &services, BuildFilter &filter, std::int32_t capacity,
+  Builder(BuildJob &job, const BuildServices &services, BuildFilter &filter, std::int32_t capacity,
           const Storage &storage, const MainView *shadows_for, const Sight *sight,
           const ListCuts &cuts, SharedMaterials *shared_materials, SmallSolids::List *small_solids,
           bool clears_names) noexcept
@@ -810,7 +810,7 @@ private:
                             data_size, m_storage.data, &m_job.view, &camera_axes, m_job.gpu_culled);
   }
 
-  PassJob &m_job;
+  BuildJob &m_job;
   const BuildServices &m_services;
   BuildFilter &m_filter;
   const std::int32_t m_capacity;
@@ -839,24 +839,6 @@ private:
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
 };
-
-// The bucket whose list is built: a local of the game's function two calls up, 0 for another
-// caller.
-std::uint32_t callersBucket(void *frame) noexcept {
-  constexpr std::size_t kBucket = 0xa0;
-  constexpr std::uint64_t kCallSize = 5;
-  const auto returnsTo = [](void *of, std::uint64_t address) {
-    return field<void *>(of, sizeof(void *)) == pointer<void>(address + kCallSize);
-  };
-  if (!returnsTo(frame, guest_symbols::display_list_build_named_call)) {
-    return 0;
-  }
-  auto *const named = field<void *>(frame, 0);
-  if (!returnsTo(named, guest_symbols::pass_job_list_build_call)) {
-    return 0;
-  }
-  return field<std::uint32_t>(field<std::byte *>(named, 0) - kBucket, 0);
-}
 
 template <typename T> std::size_t bytes(std::size_t count) noexcept {
   return std::max<std::size_t>(count, 1) * sizeof(T);
@@ -894,7 +876,7 @@ ListChoices DisplayListBuild::choices() {
   return ListChoices::named(views);
 }
 
-DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services,
+DisplayList *DisplayListBuild::build(BuildJob *job, const BuildServices *services,
                                      const DrawRequest *const *const *requests, BuildFilter *filter,
                                      std::int32_t capacity, std::int32_t request_count,
                                      const GuestHook *sort_key) noexcept {
@@ -914,7 +896,7 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
       .depths = static_cast<float *>(__builtin_alloca(bytes<float>(items))),
       .data = static_cast<const void **>(__builtin_alloca(bytes<void *>(items))),
       .parts = static_cast<std::int32_t *>(__builtin_alloca(bytes<std::int32_t>(most_parts + 1)))};
-  const auto bucket = callersBucket(__builtin_frame_address(0));
+  const auto bucket = OfBucket::name();
   const auto chosen = choices();
   detail(chosen.detail);
   ContactShadows::choose(!chosen.no_contact_shadows);

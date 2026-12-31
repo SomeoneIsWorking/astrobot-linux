@@ -180,7 +180,8 @@ private:
     value |= std::uint32_t{at<std::uint8_t>(State::stencil_on)} << 1u;
     value |= std::uint32_t{at<std::uint8_t>(State::depth_write)} << 2u;
     value |= std::uint32_t{at<std::uint8_t>(0x6621)} << 3u;
-    value |= bits(symbols::table_depth_function, at<std::uint32_t>(0x661c)) & 0xfffff8f2;
+    value |=
+        bits(symbols::table_depth_function, at<std::uint32_t>(State::depth_function)) & 0xfffff8f2;
     value |= at<std::uint8_t>(State::stencil_test);
     value |= bits(symbols::table_stencil_function_front, at<std::uint32_t>(0x6630));
     value &= 0xff8fffff;
@@ -229,8 +230,8 @@ private:
     if (dirty(Dirty::alpha_to_coverage)) {
       constexpr std::size_t kAlphaToCoverage = 0x719c;
       auto &value = at<RegisterEntry>(kAlphaToCoverage).value;
-      value =
-          at<std::uint8_t>(0x7198) == 0 ? value & 0xfffefffeu : (value & 0xfffe00feu) | 0x1e401u;
+      value = at<std::uint8_t>(State::alpha_to_coverage) == 0 ? value & 0xfffefffeu
+                                                              : (value & 0xfffe00feu) | 0x1e401u;
       putAt(kAlphaToCoverage);
     }
   }

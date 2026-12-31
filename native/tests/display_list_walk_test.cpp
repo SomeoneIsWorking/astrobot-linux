@@ -2,6 +2,7 @@
 // every call they make, the statistics and all memory they leave. Usage: display_list_walk_test
 // <the installed game executable>
 
+#include "display_list_run.h"
 #include "display_list_walk.h"
 #include "graphics_state.h"
 #include "guest_memory.h"
@@ -9,6 +10,7 @@
 #include "original_code.h"
 #include "recorder.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,10 +21,14 @@
 
 namespace {
 
+namespace symbols = astrobot::guest_symbols;
 using astrobot::DisplayList;
 using astrobot::DisplayListItem;
+using astrobot::DisplayListRun;
 using astrobot::DisplayListWalk;
 using astrobot::GuestHook;
+using astrobot::ListEntry;
+using astrobot::ListHooks;
 using astrobot::MaterialReference;
 using astrobot::WalkStatistics;
 using astrobot::guest::field;
@@ -78,8 +84,9 @@ struct World {
   Object pass_override;
   Object instances;
   Hook heap_hooks[2];
-  GuestHook material_hook;
-  GuestHook binding_hook;
+  ListHooks hooks;
+  ListEntry entry;
+  WalkStatistics placed;
   Buffer buffers[kBuffers];
   ResourceSlot slots[kBuffers];
   std::byte table[0x300];
@@ -91,10 +98,14 @@ struct World {
   std::uint64_t bind_value[4];
 };
 
+enum class Entry : std::uint8_t { Draw, Culled, Own, Run };
+
 struct Case {
-  bool culled;
+  Entry entry;
   bool with_listener;
   bool with_override;
+  bool with_hooks; // these two are Run's
+  bool with_statistics;
   std::uint64_t values[3];
 };
 
@@ -121,6 +132,7 @@ enum Call : std::uint8_t {
   Constants,
   StateApply,
   RegistersPut,
+  StatisticsPlace,
 };
 
 // Answers of an object's queries follow from the object alone; those of draws are random but repeat
@@ -146,8 +158,7 @@ std::uint8_t materialDraw(Object *self, void *context, void *mesh, std::int32_t 
 }
 std::uint8_t materialDrawIndirect(Object *self, void *context, void *mesh, std::uint32_t buffer,
                                   std::uint32_t offset, std::uint32_t zero, std::int32_t count) {
-  auto *const table =
-      field<void *>(*pointer<void *>(astrobot::guest_symbols::gpu_resource_registry), 0x8);
+  auto *const table = field<void *>(*pointer<void *>(symbols::gpu_resource_registry), 0x8);
   std::uint64_t base = 0;
   std::uint64_t size = 0;
   if (buffer < kBuffers) {
@@ -242,6 +253,12 @@ void stateApply(Object *material, void *context) {
 void registersPut(void *writer, const std::uint64_t *entries, std::uint32_t count) {
   Recorder::note({RegistersPut, value(writer), entries[0], entries[1], entries[2], count});
 }
+World *s_world = nullptr;
+
+WalkStatistics *statisticsPlace(void *map, const ListEntry *entry) {
+  Recorder::note({StatisticsPlace, value(map), value(entry)});
+  return &s_world->placed;
+}
 std::uint64_t timeCounter() {
   return 5;
 }
@@ -286,11 +303,18 @@ public:
     list();
   }
 
-  Case walkCase(bool culled) {
-    return {.culled = culled,
-            .with_listener = oneIn(4),
-            .with_override = !culled && oneIn(4),
-            .values = {maybe(0x111), maybe(0x222), maybe(0x333)}};
+  Case walkCase(Entry entry) {
+    auto &hooks = m_world.hooks;
+    const Case walk_case{.entry = entry,
+                         .with_listener = entry != Entry::Run && oneIn(4),
+                         .with_override = (entry == Entry::Draw || entry == Entry::Own) && oneIn(4),
+                         .with_hooks = !oneIn(3),
+                         .with_statistics = oneIn(2),
+                         .values = {maybe(0x111), maybe(0x222), maybe(0x333)}};
+    std::ranges::copy_n(walk_case.values, 2, hooks.material_values);
+    hooks.binding_value = walk_case.values[2];
+    m_world.entry = {.key = 0x777, .list = oneIn(10) ? nullptr : &m_world.list};
+    return walk_case;
   }
 
 private:
@@ -318,8 +342,8 @@ private:
     m_world.listener.vtable = &m_vtables.listener;
     m_world.pass_override.vtable = &m_vtables.pass_override;
     m_world.instances.vtable = &m_vtables.instances;
-    hook(m_world.material_hook, 1);
-    hook(m_world.binding_hook, 2);
+    hook(m_world.hooks.material, 1);
+    hook(m_world.hooks.binding, 2);
     m_world.context[0] = m_world.state;
     field<void *>(m_world.state, 0x8) = &m_vtables.constants;
     field<std::uint16_t>(m_world.state, 0x70a8) = static_cast<std::uint16_t>(oneIn(2) ? 0xffff : 3);
@@ -415,34 +439,78 @@ struct Outcome {
 };
 
 using PlainWalk = decltype(&DisplayListWalk::draw);
-using CulledWalk = decltype(&DisplayListWalk::drawCulled);
+
+// Either the game's own functions or the native ones.
+struct Entries {
+  PlainWalk draw;
+  decltype(&DisplayListWalk::drawCulled) culled;
+  decltype(&DisplayListWalk::drawOwn) own;
+  decltype(&DisplayListRun::run) run;
+};
+constexpr Entries kNative{.draw = &DisplayListWalk::draw,
+                          .culled = &DisplayListWalk::drawCulled,
+                          .own = &DisplayListWalk::drawOwn,
+                          .run = &DisplayListRun::run};
+
+// The game copies the hooks at each step down to the walk, the native code once.
+void dropHookCopies(std::vector<Event> &events) {
+  std::int64_t alive = 0;
+  std::erase_if(events, [&alive](const Event &event) {
+    alive += event[0] == HookClone ? 1 : 0;
+    alive -= event[0] == HookDestroy ? 1 : 0;
+    return event[0] == HookClone || event[0] == HookDestroy;
+  });
+  if (alive != 0) {
+    throw std::runtime_error("a copy of a hook was not destroyed once");
+  }
+}
 
 Outcome run(World &world, const std::vector<std::byte> &start, const Case &walk_case,
-            std::uint64_t seed, PlainWalk plain, CulledWalk culled) {
+            std::uint64_t seed, const Entries &entries) {
   std::memcpy(static_cast<void *>(&world), start.data(), start.size());
-  astrobot::boundBones() = 9;
+  constexpr std::uint64_t kBefore = 9;
+  astrobot::boundBones() = kBefore;
   Recorder::begin(seed);
   WalkStatistics statistics{.items = -1};
+  auto *const context = static_cast<void *>(world.context);
   void *const listener = walk_case.with_listener ? &world.listener : nullptr;
-  WalkStatistics *returned = nullptr;
-  if (walk_case.culled) {
-    returned = culled(&statistics, &world.list, static_cast<void *>(world.context),
-                      &world.material_hook, walk_case.values[0], walk_case.values[1],
-                      &world.binding_hook, walk_case.values[2], listener);
-  } else {
-    returned = plain(&statistics, &world.list, static_cast<void *>(world.context), &world.instances,
-                     &world.material_hook, walk_case.values[0], walk_case.values[1],
-                     &world.binding_hook, walk_case.values[2], listener,
-                     walk_case.with_override ? &world.pass_override : nullptr);
+  void *const pass_override = walk_case.with_override ? &world.pass_override : nullptr;
+  const auto &hooks = world.hooks;
+  const auto &values = walk_case.values;
+  WalkStatistics *returned = &statistics;
+  switch (walk_case.entry) {
+  case Entry::Draw:
+    returned =
+        entries.draw(&statistics, &world.list, context, &world.instances, &hooks.material,
+                     values[0], values[1], &hooks.binding, values[2], listener, pass_override);
+    break;
+  case Entry::Culled:
+    returned = entries.culled(&statistics, &world.list, context, &hooks.material, values[0],
+                              values[1], &hooks.binding, values[2], listener);
+    break;
+  case Entry::Own:
+    returned = entries.own(&statistics, &world.list, context, &hooks.material, values[0], values[1],
+                           &hooks.binding, values[2], listener, pass_override);
+    break;
+  case Entry::Run:
+    entries.run(context, &world.entry, walk_case.with_hooks ? &hooks : nullptr,
+                walk_case.with_statistics ? &world.table : nullptr);
+    break;
   }
-  if (returned != &statistics || astrobot::boundBones() != 0) {
+  const bool nothing = walk_case.entry == Entry::Run && world.entry.list == nullptr;
+  if (returned != &statistics || astrobot::boundBones() != (nothing ? kBefore : 0)) {
     throw std::runtime_error("the walk returned something else or left the thread's word set");
   }
   statistics.microseconds = 0;
+  world.placed.microseconds = 0;
   const auto *const bytes = reinterpret_cast<const std::byte *>(&world);
-  return {.events = Recorder::take(),
-          .statistics = statistics,
-          .memory = {bytes, bytes + sizeof(world)}};
+  Outcome outcome{.events = Recorder::take(),
+                  .statistics = statistics,
+                  .memory = {bytes, bytes + sizeof(world)}};
+  if (walk_case.entry == Entry::Own || walk_case.entry == Entry::Run) {
+    dropHookCopies(outcome.events);
+  }
+  return outcome;
 }
 
 bool same(const Outcome &original, const Outcome &native, std::uint64_t seed) {
@@ -471,7 +539,7 @@ std::size_t count(const Outcome &outcome, Call call) {
 }
 
 // Items in one pose: the original draws each alone, the native walk 64 at a time.
-bool sharesDraws(World &world, Vtables &vtables, PlainWalk plain) {
+bool sharesDraws(World &world, Vtables &vtables, const Entries &theirs) {
   const Scene scene(world, vtables, 11);
   constexpr int kPosed = 150;
   world.list.count = kPosed;
@@ -492,13 +560,12 @@ bool sharesDraws(World &world, Vtables &vtables, PlainWalk plain) {
     item.bone_flag = 0;
     item.hook_flag = 0;
   }
-  const Case walk_case{
-      .culled = false, .with_listener = false, .with_override = false, .values = {}};
+  const Case walk_case{};
   const auto *const bytes = reinterpret_cast<const std::byte *>(&world);
   const std::vector<std::byte> start(bytes, bytes + sizeof(World));
   // The fake mesh sometimes names a missing buffer, so the original loses a few of the items.
-  const auto alone = run(world, start, walk_case, 0, plain, nullptr);
-  const auto shared = run(world, start, walk_case, 0, &DisplayListWalk::draw, nullptr);
+  const auto alone = run(world, start, walk_case, 0, theirs);
+  const auto shared = run(world, start, walk_case, 0, kNative);
   std::vector<std::uint64_t> instances;
   std::vector<std::uint64_t> poses;
   for (const auto &event : shared.events) {
@@ -518,44 +585,47 @@ int test(const char *executable) {
   const OriginalCode original(executable);
   OriginalCode::redirect(kTimeCounterStub, code(timeCounter));
   OriginalCode::redirect(kTimeFrequencyStub, code(timeFrequency));
-  OriginalCode::redirect(astrobot::guest_symbols::material_state_apply, code(stateApply));
-  OriginalCode::redirect(astrobot::guest_symbols::register_writer_put, code(registersPut));
+  OriginalCode::redirect(symbols::material_state_apply, code(stateApply));
+  OriginalCode::redirect(symbols::register_writer_put, code(registersPut));
   std::uint64_t guard = 0x5a5a5a5a;
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
-  field<void *>(pointer<void>(astrobot::guest_symbols::vtable_display_list_instances), 0x10) =
-      slot(instancesBind);
-  std::memset(pointer<void>(astrobot::guest_symbols::walk_stencil_registers), 0xff, 24);
+  field<void *>(pointer<void>(symbols::vtable_display_list_instances), 0x10) = slot(instancesBind);
+  std::memset(pointer<void>(symbols::walk_stencil_registers), 0xff, 24);
+  OriginalCode::redirect(symbols::list_statistics_place, code(statisticsPlace));
 
   const auto world = std::make_unique<World>();
   const auto vtables = std::make_unique<Vtables>();
-  *pointer<void *>(astrobot::guest_symbols::gpu_resource_registry) =
-      static_cast<void *>(world->registry);
-  auto *const plain =
-      pointer<std::remove_pointer_t<PlainWalk>>(astrobot::guest_symbols::display_list_draw_items);
-  auto *const culled = pointer<std::remove_pointer_t<CulledWalk>>(
-      astrobot::guest_symbols::display_list_draw_items_culled);
+  *pointer<void *>(symbols::gpu_resource_registry) = static_cast<void *>(world->registry);
+  s_world = world.get();
+  const Entries theirs{
+      .draw = pointer<std::remove_pointer_t<PlainWalk>>(symbols::display_list_draw_items),
+      .culled =
+          pointer<decltype(DisplayListWalk::drawCulled)>(symbols::display_list_draw_items_culled),
+      .own = pointer<decltype(DisplayListWalk::drawOwn)>(symbols::display_list_instances),
+      .run = pointer<decltype(DisplayListRun::run)>(symbols::display_list_run)};
 
-  std::size_t draws[2]{};
+  std::size_t draws[4]{};
   std::size_t calls = 0;
-  constexpr std::uint64_t kSeeds = 20000;
+  constexpr std::uint64_t kSeeds = 40000;
   for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
-    const bool culls = seed % 2 != 0;
-    const auto walk_case = Scene(*world, *vtables, seed).walkCase(culls);
+    const auto entry = static_cast<Entry>(seed % std::size(draws));
+    const auto walk_case = Scene(*world, *vtables, seed).walkCase(entry);
     const auto *const bytes = reinterpret_cast<const std::byte *>(world.get());
     const std::vector<std::byte> start(bytes, bytes + sizeof(World));
-    const auto expected = run(*world, start, walk_case, seed, plain, culled);
-    const auto actual =
-        run(*world, start, walk_case, seed, &DisplayListWalk::draw, &DisplayListWalk::drawCulled);
+    const auto expected = run(*world, start, walk_case, seed, theirs);
+    const auto actual = run(*world, start, walk_case, seed, kNative);
     if (!same(expected, actual, seed)) {
       return 1;
     }
     calls += expected.events.size();
-    draws[culls ? 1 : 0] += count(expected, culls ? MaterialDrawIndirect : MaterialDraw);
+    draws[seed % std::size(draws)] +=
+        count(expected, entry == Entry::Culled ? MaterialDrawIndirect : MaterialDraw);
   }
-  std::printf("%lu lists: %zu plain draws, %zu culled draws, %zu calls the same\n", kSeeds,
-              draws[0], draws[1], calls);
+  std::printf("%lu lists: %zu plain draws, %zu culled, %zu with the list's arrays, %zu of a stage; "
+              "%zu calls the same\n",
+              kSeeds, draws[0], draws[1], draws[2], draws[3], calls);
 
-  if (!sharesDraws(*world, *vtables, plain)) {
+  if (!sharesDraws(*world, *vtables, theirs)) {
     return 1;
   }
 
@@ -564,12 +634,12 @@ int test(const char *executable) {
   Scene scene(*world, *vtables, 7);
   world->list.count = 100;
   world->list.draw_arguments = 0;
-  const Case refused{.culled = true, .with_listener = false, .with_override = false, .values = {}};
+  Case refused{};
+  refused.entry = Entry::Culled;
   const auto *const bytes = reinterpret_cast<const std::byte *>(world.get());
   const std::vector<std::byte> start(bytes, bytes + sizeof(World));
-  const auto bad = run(*world, start, refused, 7, plain, culled);
-  const auto good =
-      run(*world, start, refused, 7, &DisplayListWalk::draw, &DisplayListWalk::drawCulled);
+  const auto bad = run(*world, start, refused, 7, theirs);
+  const auto good = run(*world, start, refused, 7, kNative);
   std::printf("no argument address: original %zu draws, native %zu\n",
               count(bad, MaterialDrawIndirect), count(good, MaterialDrawIndirect));
   return count(bad, MaterialDrawIndirect) != 0 && count(good, MaterialDrawIndirect) == 0 ? 0 : 1;

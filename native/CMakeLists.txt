@@ -23,7 +23,12 @@ add_custom_command(
           display_list_build display_list_init display_list_set_view display_list_order_parts view_frustum_from_matrix
           view_frustum_test vtable_jsa_grass model_instance_level_show model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
           vtable_sort_key_function import_process_time_counter import_process_time_frequency
-          display_list_build_named_call pass_job_list_build_call g_gfx_settings vtable_model_holder
+          g_gfx_settings vtable_model_holder
+          draw_request_submit g_bucket_registry material_base_find display_list_build_named pass_job_init pass_job_list_push
+          pass_job_list_build pass_job_list_prepare g_container_allocate vtable_list_filter vtable_list_filter_hooks
+          vtable_list_filter_region vtable_list_build_job g_thread_count list_registry_place list_statistics_place
+          display_list_run display_list_execute display_list_instances stage_prepare_job stage_prepare_run render_stage_run
+          stage_debug_text sdk_error_report import_delete gfx_pass_end gfx_depth_write_mask_set g_app_config g_app_config_made
           effect_load effect_material_create effect_pass_draw effect_part_queue
           dir_shadow_stage_draw dir_shadow_cascades_fit frustum_planes_from_matrix gfx_depth_target_clear
           gfx_draw_indexed_indirect gfx_draw_indexed_instanced gfx_primitive_type_set
@@ -92,9 +97,9 @@ add_custom_command(
 add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gline-tables-only -gz=zstd)
 
 # The console's CPU has both; the game's own code uses them throughout.
-set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
+set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp src/pass_jobs.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/checkpoint_command.cpp src/checkpoint_note.cpp src/checkpoint_state.cpp src/coin_counter.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/guest_property.cpp src/guest_string.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/level_choice.cpp src/level_resume.cpp src/list_cuts.cpp src/list_recorder.cpp src/made_once.cpp src/model_detail.cpp src/model_file.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/player_save.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/respawn.cpp src/running_level.cpp src/scene_depth.cpp src/scenery.cpp src/sequence_globals.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/checkpoint_command.cpp src/checkpoint_note.cpp src/checkpoint_state.cpp src/coin_counter.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_run.cpp src/display_list_walk.cpp src/draw_buckets.cpp src/draw_calls.cpp src/draw_packets.cpp src/draw_requests.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/guest_property.cpp src/guest_string.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/level_choice.cpp src/level_resume.cpp src/list_cuts.cpp src/list_recorder.cpp src/made_once.cpp src/model_detail.cpp src/model_file.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/pass_end.cpp src/pass_jobs.cpp src/player_save.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/respawn.cpp src/running_level.cpp src/scene_depth.cpp src/scenery.cpp src/sequence_globals.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/stage_jobs.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -111,7 +116,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows half_size_effects joined_pieces level_choice level_resume list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages respawn scene_depth shared_materials shared_poses shown_levels sound_categories small_solids sun_shadow_size)
+foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets draw_requests far_shadows half_size_effects joined_pieces level_choice level_resume list_choices menu_pages option_commands options_menu output_volumes pass_jobs render_levels render_stages respawn scene_depth shared_materials shared_poses shown_levels small_solids sound_categories stage_jobs sun_shadow_size)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
