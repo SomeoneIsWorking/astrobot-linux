@@ -193,6 +193,7 @@ void saved(int) {
 }
 bool stateSet(void *manager, std::uint32_t state, bool) {
   g_seen.states.push_back(state);
+  field<std::uint32_t>(manager, RespawnManager::kState) = state;
   g_seen.place = field<std::array<float, 16>>(manager, RespawnManager::kPlace);
   return true;
 }
@@ -435,12 +436,22 @@ void checkWayBack(float angle) {
   LevelResume::update(g_game.manager, 1);
   check(g_seen.states.empty(), "nothing is put back while the player still comes in");
   state = 0;
+  LevelResume::update(g_game.manager, 1);
+  check(g_seen.states == std::vector<std::uint32_t>{1} && g_seen.applied[0].empty(),
+        "the way back begins where a death does, with the picture going dark");
+  LevelResume::checkpoint(g_game.manager, false);
+  LevelResume::update(g_game.manager, 1);
+  state = 2;
+  LevelResume::update(g_game.manager, 1);
+  check(g_seen.states.size() == 1 && g_seen.applied[0].empty(),
+        "nothing is put back before the game has taken the player out");
+  state = 3;
   field<bool>(g_game.context, 0xfcc) = true;
-  LevelResume::update(g_game.manager, 1);
-  check(g_seen.states.empty(), "nothing is put back while the level loads");
+  check(!LevelResume::putBack(g_game.manager) && g_seen.applied[0].empty(),
+        "nothing is put back while the level loads");
   field<bool>(g_game.context, 0xfcc) = false;
-  LevelResume::update(g_game.manager, 1);
-  check(g_seen.states == std::vector<std::uint32_t>{3}, "the way back is that after a death");
+  check(LevelResume::putBack(g_game.manager) && g_seen.states == std::vector<std::uint32_t>{1, 3},
+        "the checkpoint is put back where the game restores its own after a death");
   check(g_seen.applied[0] == note.records && g_seen.applied[1] == note.records,
         "the music and the objects are those of the checkpoint");
   bool same = true;
@@ -455,8 +466,9 @@ void checkWayBack(float angle) {
             field<bool>(g_game.manager, RespawnManager::kRestores),
         "the player comes back at the checkpoint");
   field<bool>(g_game.manager, RespawnManager::kRestores) = false;
+  state = 0;
   LevelResume::update(g_game.manager, 1);
-  check(g_seen.states.size() == 1, "once only");
+  check(LevelResume::putBack(g_game.manager) && g_seen.states.size() == 2, "once only");
   playIn("sky_aztec", 220);
   LevelResume::checkpoint(g_game.manager, true);
   playIn("sky_aztec", 210);
@@ -484,7 +496,9 @@ void checkOnTheWay(std::uint32_t start, std::uint32_t next, const char *what) {
   standAtMarker(start);
   LevelResume::checkpoint(g_game.manager, true);
   LevelResume::update(g_game.manager, 1);
+  check(LevelResume::putBack(g_game.manager), "the checkpoint is put back");
   field<bool>(g_game.manager, RespawnManager::kRestores) = false;
+  field<std::uint32_t>(g_game.manager, RespawnManager::kState) = 0;
   standAtMarker(next);
   playIn("sky_aztec", 240);
   LevelResume::checkpoint(g_game.manager, true);
@@ -550,6 +564,7 @@ void checkCommand() {
   CheckpointCommand::update(g_game.manager);
   check(!asked, "its checkpoint is not asked for on the way");
   field<bool>(g_game.manager, RespawnManager::kRestores) = false;
+  field<std::uint32_t>(g_game.manager, RespawnManager::kState) = 0;
   CheckpointCommand::update(g_game.manager);
   check(asked && RunningLevel::marker(g_game.manager) == kNext,
         "there the game is asked for the marker's checkpoint");

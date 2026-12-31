@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_memory.h"
+#include "guest_symbols.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -10,7 +11,7 @@ namespace astrobot {
 // The fields of the game's RespawnManager (decomp docs/notes/level-flow.md).
 struct RespawnManager {
   // NOLINTNEXTLINE(performance-enum-size): the game's field
-  enum class State : std::uint32_t { Plays = 0, PutBack = 3, Placed = 4 };
+  enum class State : std::uint32_t { Plays = 0, Fades = 1, PutBack = 3, Placed = 4 };
 
   static constexpr std::size_t kState = 0x18;
   static constexpr std::size_t kFramesInARow = 0xbc; // with a checkpoint in each
@@ -25,6 +26,10 @@ struct RespawnManager {
   [[nodiscard]] static bool plays(void *manager) noexcept {
     return guest::field<State>(manager, kState) == State::Plays &&
            !guest::field<bool>(manager, kRestores);
+  }
+  static void enter(void *manager, State state) noexcept {
+    guest::pointer<bool(void *, State, bool)>(guest_symbols::respawn_set_state)(manager, state,
+                                                                                true);
   }
 };
 

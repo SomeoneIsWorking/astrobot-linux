@@ -28,17 +28,19 @@ public:
   static void checkpoint(void *manager, bool saves) noexcept;
   // Once a frame, after the respawn manager's own update.
   static void update(void *manager, float seconds) noexcept;
+  // Where the game restores its own checkpoint after a death: the noted one goes in instead, once.
+  // False while that has to wait.
+  [[nodiscard]] static bool putBack(void *manager) noexcept;
 
 private:
   LevelResume(std::filesystem::path file, std::filesystem::path saves);
-  // On the way back: the level's own first checkpoint comes before the noted one can be put back;
-  // `Back` until the player has played there for a moment.
-  enum class Way : std::uint8_t { None, Starts, Started, Back };
+  // On the way back: the level's own first checkpoint comes before the player is taken out as after
+  // a death; `Back` until the player has played at the noted one for a moment.
+  enum class Way : std::uint8_t { None, Starts, Started, Leaves, Back };
 
   std::optional<std::string> level();
   void leave() noexcept;
   void keep(void *manager) noexcept;
-  void putBack(void *manager) noexcept;
   void arrive(float seconds) noexcept;
 
   static std::atomic<LevelResume *> s_resume;

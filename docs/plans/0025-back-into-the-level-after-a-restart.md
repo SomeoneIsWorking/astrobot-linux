@@ -42,12 +42,19 @@ Built on 12-31 (`native/src/level_resume.*`, on with `ASTROBOT_RESUME=<file>`, w
   middle leaves a whole one. A thread of the port's own then flushes save and journal to the drive and after that writes the note (level, marker, game mode, place, coins, music, changed objects) as a new file renamed over
   the old, flushed too. No frame waits for it. A power cut costs the last checkpoint; between the library's write and the flush the save's file is not protected against one.
 - **At the next start** the game goes straight into that level, without logos, title or map, if the save names the same level and has at least the noted coins; otherwise it starts as always. A boot argument that names a part of the
-  game wins. The level comes in at its start; once its own first checkpoint is taken and the player plays, `checkpoint_restore` puts the noted one back, as after a death.
+  game wins. The level comes in at its start; once its own first checkpoint is taken and the player plays, the port starts the game's way back after a death, and where that restores its own checkpoint `checkpoint_restore` puts the noted one in.
 - **Found in the first hidden session** (12-31): `LevelResume::checkpoint` in `native/src/level_resume.cpp` took every checkpoint in the level's state of the game for one of the level, but the game also takes one in the empty room
   that stands in while the level loads. So the first note was (0, 0, 0) for four seconds, and the way back would have been tried in that room. Now a checkpoint counts only once the room's document has its name (`RunningLevel::isIn`);
   a crash before that leaves the last note, or none after the map. The level's start is taken twice, three seconds apart; the second does not replace the note on the way back.
 - **Second hidden session** (12-31): the repair holds, nothing was noted in the empty room and the level's start and the landing were. `ctl checkpoint` found no marker: `RunningLevel::object` looked in the room's map of what the level's file
   says of its objects (+0x448) in place of the map of their handles (+0x1f0). Corrected, and the test's room is laid out as the game showed it. The resume was not reached.
+- **Third and fourth hidden sessions** (12-31, both under `--memory 4500`): the start came back at the landing and at the second checkpoint of `natural_cave`, a death there too, and `ctl checkpoint` works. Two faults: rocks and ground
+  stayed coarse for as long as was looked (36 s) until the first death, and the ship's flight showed for a moment.
+  - Cause of the second, and a fault in itself: `LevelResume::putBack` in `native/src/level_resume.cpp` called `checkpoint_restore` while the player still played, which starts at state 3 of the way back. States 1 and 2 were left out: the
+    picture goes dark, the room waits until nothing loads, the players are taken out. Now the way back is entered at state 1, as by a death.
+  - The coarse rocks are not explained yet. The game fetches only the coarse levels of a texture while its pool of 4608 MB is more than nine tenths full, and none while the streamer is paused. Both coarse starts were also the only ones with
+    the memory limit and through the title, so the next session reads the streamer's state and compares with a start without a note.
+  - The pause menu's Restart, Leave planet and Title want the button held (0.7 s by the settings; a press of 1.2 s was not enough), so leaving a level that was come back to is still to be seen.
 - **A note is tried once.** It is marked on the disk before the level is loaded and cleared after three seconds of play at the checkpoint, so one that led to a crash or a level that did not load gives a normal start the next time.
 - **The note goes** when the title, the map, the hub or the final stage is reached. The pause menu keeps it, so a player who is stuck leaves the level there.
 - `level_resume_test` runs it with the game's own `checkpoint_restore`: order of save and note, notes cut off anywhere, saves that do not fit, the way back in three directions.
@@ -58,6 +65,6 @@ Steps:
 1. Done 12-31: `ActivateCheckPoint` with its callers, and what the save file holds of a level under way.
 2. Done 12-31, in one hidden run (save and note were both there after the game was killed at a checkpoint; the fault above was found there, and its repair has not been run): while playing, write level, checkpoint and the object records to a file of the port's own at each checkpoint (after `checkpoint_activate`), so that it is there however the game ends. It goes when the level is left or
    finished.
-3. Built 12-31, not yet seen in the game, without a question, as the user's wish of 12-06 has it: at the next start, go on in that level at that checkpoint. If the file does not fit the save, start normally.
-4. Open: hidden starts with a copy of the save, never the player's own: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back.
+3. Built and seen in two hidden runs on 12-31, with the faults above, without a question, as the user's wish of 12-06 has it: at the next start, go on in that level at that checkpoint. If the file does not fit the save, start normally.
+4. Hidden starts with a copy of the save, never the player's own. Seen 12-31: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back. Open: sharp rocks after it, no flight showing, and leaving through the pause menu.
 5. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.

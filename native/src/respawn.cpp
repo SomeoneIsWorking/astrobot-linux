@@ -244,13 +244,13 @@ void Respawn::restore(void *manager, float seconds) noexcept {
     return;
   }
   void *const main = gameMain();
-  if (!canReset(field<void *>(main, GameMain::kRoom))) {
+  if (!canReset(field<void *>(main, GameMain::kRoom)) || !LevelResume::putBack(manager)) {
     return;
   }
   CheckpointState::restoreProgress(GameMain::part<GameMain::kProgress>());
   CheckpointState::restoreLevel(field<void *>(main, GameMain::kRoom));
   CoinCounter::dropPending(GameMain::part<GameMain::kCoins>());
-  pointer<bool(void *, State, bool)>(symbols::respawn_set_state)(manager, State::Placed, true);
+  Manager::enter(manager, State::Placed);
 }
 
 } // namespace astrobot
