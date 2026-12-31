@@ -27,7 +27,7 @@ FSR's "Quality", since there is no quality to choose.
   raises the game's own flag for a new size. The renderer has a context for each size already and keeps up to four, so a window that is made smaller holds
   the memory of both until FSR goes off.
 - Test: `render_stages_test` moves the window between five sizes while FSR and the render level change.
-- Only the game can show the picture and the time. One start with FSR on and Auto, window 1920x1080, standing in Aerial Garden: the log says
+- Only the game can show the picture and the time. It goes into the next start made for something else, none of its own: FSR on and Auto, window 1920x1080, standing in Aerial Garden. The log says
   `FSR: upscaler ... -> 2432x1368`, the picture is as sharp as before, and `serve --gpu-time passes` gives the time; then the window at
   3840x2160, where the log says `-> 3840x2160` and nothing else changes. The arm before is the same start with `--native-file` of an older library.
 

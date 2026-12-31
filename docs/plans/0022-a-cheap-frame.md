@@ -495,7 +495,7 @@ for on in 0 1; do
 done
 ```
 
-The build is kept in `build/wt-window-build` until then. The pass of 3840x2160 has to fall from about 0.4 ms and the rest to stay; `frame-00.png` to `frame-03.png` are compared at 1920x1080.
+**Left off, no more work** (12-31): at 3840x2160, the window it is played in, it changes nothing, and in a small one it costs sharpness. The two arms run at the end of the next replay. The pass of 3840x2160 has to fall from about 0.4 ms and the rest to stay; `frame-00.png` to `frame-03.png` are compared at 1920x1080.
 
 ## The shared run of the garden's cuts, 12-31
 
@@ -554,8 +554,8 @@ windows whose median clocks are within 3 %; others are given with their clock an
 - The pictures with all cuts: the petals on the pond lose their mix of colours, one patch turns from pink to purple between two pictures at one
   spot, and the tall grass loses its yellow clumps. That is `joined-grass` and `far-materials`. Both are out of the package unless the replays
   below show them to be worth more than 0.5 ms together.
-- The chip's 12.9 to 14.8 ms of the windows with all eight cuts are medians of partial frames, and not of the installed files. For those files about 16.5 ms
-  a frame holds (last section).
+- The chip's 12.9 to 14.8 ms of the windows with all eight cuts are medians of partial frames, and not of the installed files. For those files
+  17.8 ms a frame (16.9 to 18.8) holds (last section).
 
 - The savings of the thread's instructions add up: alone, `joined-pieces` saves 11.3 M, `kept-far-shadows` 4.7, `joined-grass` 1.5, `no-tiny-models`
   1.1 and the others nothing; together 18.6, and all eight cuts save 19.2. So the two material cuts carry about 1.5 M of it, some 0.2 to 0.3 ms at
@@ -773,7 +773,7 @@ Nothing is left without a name. Missing are the time of each kind of service com
   reachable; with the overlap about 3.5 is a fair guess. The maxima must not be added at all.
 - **These cuts do not reach 6 ms together.** Those that leave the game's draws alone (3, 4, 5, 7, 8, 9) are expected to give 3 ms before overlap.
 - What 6 ms need is not in the list: even every cut to the changes, in every pass (820 to 435), is worth 1.2 to 3.9 ms, and leaving out effect layers about 0.5.
-- The thread is not the only limit: the chip takes about 16.5 ms in the garden (15 to 18, last section), so 60 frames need its cuts as well.
+- The thread is not the only limit: the chip takes 17.8 ms (16.9 to 18.8) in the garden (last section): 53 to 59 fps as it is, about 60 with all 1.2 ms of the list there.
 
 **Proof in the replay**, for all: same digest, targets of turns 25 and 60 equal, instructions of the thread against the base in pairs. Cuts 2 and 6
 change the lists and need a new recorded set; 5 shows only live, since a replay has no game threads to wake. A replay cannot prove milliseconds for 5 and 9.
@@ -870,6 +870,7 @@ for a pass. The chip times quoted from windows above (18.4, 12.7, 12.9 to 14.8, 
 captures, brought to the draws of a whole frame, can be (issue 0010).
 
 **1. The chip's frame by pass.** The player's installed files, 1080p, about 2,370 MHz, means of 74 captures (m); whole frame (c).
+The sum of the rows was corrected on 12-31 from whole frames (last section): 17.8, with 3.5 for the renderer's own work and 3.1 for compute.
 
 | pass | mean, ms | whole frame, ms |
 |---|---|---|
@@ -885,7 +886,7 @@ captures, brought to the draws of a whole frame, can be (issue 0010).
 | a pass with two targets | 0.36 | 0.36 |
 | half-size effects | 0.19 | 0.19 |
 | distortion 0.14, forty passes of 480x270 0.07, three targets 0.05, others 0.33 | 0.59 | 0.59 |
-| all | 15.7 (14.2 to 17.3) | **about 16.5 (15 to 18)** |
+| all | 15.7 (14.2 to 17.3) | **17.8 (16.9 to 18.8), m** |
 
 - The kernel's gauge gives 81 to 83 % of 23.5 ms, 19 ms, with every other program on the PC in it (m).
 - Cut since these profiles: nothing. They are of today's files, with the contact shadows out, the see-through layers shaded coarsely, the hidden and small
@@ -918,21 +919,21 @@ all at rock's 0.18 ns, or plants at 0.85.
 - Chip only: `coarser-leaves` 0.7, the output pass at the window's size 0.3, images not read back 0.2 (c, sections above). The thread gains nothing.
 - Time saved in draws shows in the frame only in part: `joined-pieces` took 1.4 ms from the draws and 1.1 from the frame (m).
 
-**3. Packages.** From 23.6 ms on the thread and 16.5 on the chip. The texture table (0.75 to 2.5 alone) is scaled to the changes a package leaves in the
+**3. Packages.** From 23.6 ms on the thread and 17.8 on the chip. The texture table (0.75 to 2.5 alone) is scaled to the changes a package leaves in the
 solid objects. All c, sums of the rows.
 
 | package | thread less, ms | thread left | fps by the thread | chip less, ms | chip left |
 |---|---|---|---|---|---|
-| A: b, d, e, h, o | 1.72 to 4.37 | 21.9 to 19.2 | 46 to 52 | 1.35 to 2.96 | 15.2 to 13.5 |
+| A: b, d, e, h, o | 1.72 to 4.37 | 21.9 to 19.2 | 46 to 52 | 1.35 to 2.96 | 16.5 to 14.8 |
 | A and the texture table | 2.18 to 5.89 | 21.4 to 17.7 | **47** to 56 | the same | the same |
-| B: c, d, f, h, k, l, m, n, o | 3.16 to 8.33 | 20.4 to 15.3 | 49 to 60 | 2.7 to 4.7 | 13.8 to 11.8 |
+| B: c, d, f, h, k, l, m, n, o | 3.16 to 8.33 | 20.4 to 15.3 | 49 to 60 | 2.7 to 4.7 | 15.1 to 13.1 |
 | B and the texture table | 3.52 to 9.51 | 20.1 to 14.1 | **50** to 60 | the same | the same |
-| B with g for f and all see-through objects out, and the table | 4.28 to 11.4 | 19.3 to 12.2 | **52** to 60 | 3.5 to 5.5 | 13.0 to 11.0 |
+| B with g for f and all see-through objects out, and the table | 4.28 to 11.4 | 19.3 to 12.2 | **52** to 60 | 3.5 to 5.5 | 14.3 to 12.3 |
 
 - **No package reaches 16.7 ms on the thread by the lower figures.** The best one gives about 52 fps and is no longer the game's picture; B gives 50, A with the
   table 47. In the middle of the range A with the table gives about 51 and B with it about 58.
-- **The chip reaches it.** At 16.5 it is just below by itself; A takes it to 15.2 by the lower figures. If the frame is really 18, A and the three chip-only cuts
-  (1.2 together) bring it to 15.5. The 19 of the gauge become 16.5.
+- **The chip reaches it only with cuts.** As it is, 17.8 ms are 56 fps (53 to 59); A takes it to 16.5 by the lower figures, just enough. At the upper end, 18.8, A and the three
+  chip-only cuts (1.2 together) bring it to 16.3.
 - Why the thread does not: 8.7 ms of its frame lie outside draws, and the cuts touch only the dispatches of it. Were it left as it is, the draws would have to go from
   15 ms to 8, about half of all draws and changes.
 - So a cheap picture alone is not the way to 60. The package worth its look is A, in the order b, e, h (o waits on what the motion vectors read), and the rest has to come from the time
@@ -1203,4 +1204,4 @@ by the seven captures stamped by pass. With a stamp after every operation the tw
 
 - Not in the list: half of the barriers between dispatches (0.26 c), for the driver reset; skinning of models no list draws (up to some tenths, j), which needs the 39 meshes matched to the
   lists of a frame first.
-- Against the 16.5 ms the chip is thought to need, 17.8 is the number to plan with; the list brings it to about 16.6.
+- What 17.8 ms mean: 53 to 59 fps by the chip as it is, and about 60 with all 1.2 ms of the list (16.6 ms).

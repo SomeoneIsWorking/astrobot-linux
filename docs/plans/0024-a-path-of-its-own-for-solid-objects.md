@@ -121,10 +121,10 @@ waits inside the pass; with any, `open` looks better than it is.
 
 ## The chip
 
-It takes about 16.5 ms (15 to 18) and becomes the limit, so 60 fps needs it below that as well.
+It takes 17.8 ms (16.9 to 18.8) (plan 0022, last section) and becomes the limit: 53 to 59 fps as it is, about 60 with all 1.2 ms of the cuts listed there.
 
 - **The path itself saves little.** The same draws reach the chip. Models hidden whole are left out already. The builder may sort the block's draws from front to back, since their order does not show; the solid objects take 4.1 to 4.8 ms and the
   part spent on covered pixels is not known. To be tried when step 2 stands (j: 0 to 0.4 ms).
 - **Belong to this work:** images not read back just before they are overwritten (0.2 to 0.3 c): the block settles its targets once and knows they are overwritten.
 - **Next to it, not part of it:** the output pass at the window's size (0.3 c). Coarser leaves gained nothing live and stay out.
-- Together 0.5 to 1.0 ms: about 15.7 in the middle, 64 fps, and 58 at the upper end.
+- Together 0.5 to 1.0 ms: about 17 in the middle, 59 fps, and 55 at the upper end. The images not read back are among the 1.2 ms already.
