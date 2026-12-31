@@ -74,4 +74,6 @@ Steps:
    finished.
 3. Built and seen in two hidden runs on 12-31, with the faults above, without a question, as the user's wish of 12-06 has it: at the next start, go on in that level at that checkpoint. If the file does not fit the save, start normally.
 4. Hidden starts with a copy of the save, never the player's own. Seen 12-31: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back (by the way of the fourth session; the present one has only been seen in the test). Open: sharp rocks after it, no flight showing, and leaving through the pause menu.
-5. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.
+5. Port what the way back still only relies on as read: first the circle around the respawn manager with the room's reset, then the texture streamer; the streamer first if the starts of step 4 show that the game lacks the fine levels (plan
+   0003, main part 2).
+6. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.

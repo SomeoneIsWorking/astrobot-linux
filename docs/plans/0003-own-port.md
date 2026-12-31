@@ -159,6 +159,11 @@ on it, not by what it saves. Two parts at a time, one a helper:
    b. **native**: the respawn manager (`respawn.*`): `checkpoint_request`, `checkpoint_request_at`, `pickup_checkpoint`, `checkpoint_activate`, `respawn_update`, `respawn_restore`; what a checkpoint keeps
       (`checkpoint_state.*`): `checkpoint_store_level`, `checkpoint_restore_level`, `checkpoint_store_progress`, `checkpoint_restore_progress`; and `coins_drop_pending`. `respawn_test` runs 110,000 made-up
       checkpoints and deaths through both: the same calls and memory. `respawn_set_state` stays the game's, as it is its general state machine. One hidden run of one level had them (12-31);
+      Next, before c, since the user finds that everything gets more possible the more of the game is ported (12-31), and since a resume hung on a part that had only been read:
+      - the whole circle around the way back: `respawn_state_update` and `respawn_set_state` with what the states do on entering and while they last, the room's reset (`m_ResetState`, 0x105bc70 and what it waits for), what counts as
+        "nothing loads any more", and `checkpoint_restore`. After it no step of the way back is only read;
+      - the texture streamer (decomp `docs/notes/texture-streaming.md`): which level is wanted, the pool, the pause, the requests. It comes before the circle if the hidden starts of plan 0025 show that the game does not hold the
+        fine levels of the coarse rocks;
    c. `sequence_update` state by state with `start_level`, beginning with the short ones (2, 4, 7, 0xb, 0x10, 0x13), the map (6, 8) last: 59 KB of the game's code, much of it settings read in line.
 
 After these: animation and skinning, then the player and the controls. Each part keeps the way of the pieces before it: a note in the decomp, native code that does the same, a test against the game's own code on the
