@@ -27,6 +27,7 @@ class Setting:
     help: str
     choices: tuple[tuple[str, str], ...]  # value and what the menu calls it, left to right
     default: str
+    may_lack: bool = False  # the renderer cannot everywhere; the menu then shows it as unavailable
 
 
 @dataclass(frozen=True)
@@ -49,8 +50,9 @@ PAGES = (
         Setting("fullscreen", "Fullscreen", "Fills the whole screen.", ON_OFF, "on"),
         Setting("render_resolution", "Render Resolution", "Resolution the picture is drawn at before upscaling.",
                 (("720p", "720p"), ("900p", "900p"), ("1080p", "1080p"), ("dynamic", "Dynamic")), "dynamic"),
-        Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off"),
-        Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on"))),
+        Setting("fsr_upscaling", "FSR Upscaling", "Upscales the picture to 4K with AMD FSR.", ON_OFF, "off", may_lack=True),
+        Setting("frame_generation", "Frame Generation", "Adds a generated frame between two drawn ones.", ON_OFF, "on",
+                may_lack=True))),
     Page("audio", "AUDIO", (
         Setting("volume", "Volume", "Loudness of all sound.", LEVELS, "100"),
         Setting("music_volume", "Music", "Loudness of the music.", LEVELS, "100"),

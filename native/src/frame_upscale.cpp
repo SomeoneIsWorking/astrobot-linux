@@ -82,7 +82,7 @@ void FrameUpscale::extend() {
 
 bool FrameUpscale::take() noexcept {
   const auto before = s_next;
-  s_next = s_chosen.load(std::memory_order_relaxed);
+  s_next = s_chosen.load(std::memory_order_relaxed) && RendererOptions::canUpscale();
   return s_next != before;
 }
 

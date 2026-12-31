@@ -20,13 +20,26 @@ bool tell(std::uint32_t option, bool &chosen, bool value) noexcept {
   }
   const auto set = renderer<decltype(&KytyGpuSetOption)>("KytyGpuSetOption");
   if (set == nullptr || set(option, value ? 1 : 0) == 0) {
-    lucent::warn("options", "this renderer changes option {} at the next start only", option);
+    lucent::warn("options", "the renderer does not take option {}", option);
     return false;
   }
   return true;
 }
 
+bool available(std::uint32_t option) noexcept {
+  const auto ask = renderer<decltype(&KytyGpuOptionAvailable)>("KytyGpuOptionAvailable");
+  return ask == nullptr || ask(option) != 0;
+}
+
 } // namespace
+
+bool RendererOptions::canUpscale() noexcept {
+  return available(KYTY_GPU_OPTION_FSR_UPSCALING);
+}
+
+bool RendererOptions::canGenerateFrames() noexcept {
+  return available(KYTY_GPU_OPTION_FRAME_GENERATION);
+}
 
 void RendererOptions::start(const Choices &choices) noexcept {
   s_chosen = choices;
@@ -44,7 +57,7 @@ bool RendererOptions::chooseUpscaling(bool on) noexcept {
 
 void RendererOptions::upscaleFrom(std::uint32_t frame, bool on) noexcept {
   const auto from = renderer<decltype(&KytyGpuUpscaleFrom)>("KytyGpuUpscaleFrom");
-  if (from == nullptr || from(frame, on ? 1 : 0) == 0) {
+  if ((from == nullptr || from(frame, on ? 1 : 0) == 0) && canUpscale()) {
     lucent::warn("options", "this renderer keeps its upscaling");
   }
 }

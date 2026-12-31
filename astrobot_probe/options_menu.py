@@ -43,6 +43,9 @@ MARK = "nx_ui_guide_tub_item~~collectible_1"
 MARKS, BAR_HALF, SHORT_BAR_HALF, BAR_GAP, BUTTON_GAP = 5, 3.2, 2.4, 0.1, 0.9
 BAR_ANIMATIONS, MARK_ANIMATIONS = ("idle", "in_vertical", "out"), ("idle", "in", "out")
 
+# The one value of the row that stands in for a setting the renderer cannot offer (native/src/options_menu.h).
+UNAVAILABLE = ("unavailable", "Unavailable")
+
 NAMESPACE = uuid.UUID("5d0b7f0e-6d0c-4c43-9b51-3c1a3a0f8a55")
 
 
@@ -66,6 +69,7 @@ def texts() -> dict[str, tuple[str, str]]:
             for value, label in setting.choices:
                 if value not in ("on", "off"):
                     result[choice_text(value, label)] = ("nx_option_item", label)
+    result[choice_text(*UNAVAILABLE)] = ("nx_option_item", UNAVAILABLE[1])
     return result
 
 
@@ -162,21 +166,23 @@ def set_values(row: ElementTree.Element, values: list[tuple[str, str, str]]) -> 
     selections[-1].tail = last_tail
 
 
-def add_row(level: Level, page: Page, setting: Setting, height: float) -> str:
+def add_row(level: Level, page: Page, setting: Setting, height: float, *, available: bool = True) -> str:
     page_name = f"|port_options_{page.name}"
-    row, *rest = level.clone([level.named(ROW), *level.below(ROW)], ROW, f"{page_name}|port_option_{setting.name}")
+    name, choices = (setting.name, setting.choices) if available else (f"{setting.name}_unavailable", (UNAVAILABLE,))
+    row, *rest = level.clone([level.named(ROW), *level.below(ROW)], ROW, f"{page_name}|port_option_{name}")
     parts = by_ending(rest)
     row.find("Parent").text = identity(level.named(page_name))
     set_height(row, height)
-    attribute(row, "Id").text = setting.name
+    attribute(row, "Id").text = name
     attribute(parts["ui_localized_text_title1_2"], "DefinitionName").text = text_name(setting.name)
     attribute(parts["ui_localized_text_description1_2"], "DefinitionName").text = text_name(setting.name, "help")
 
-    scale = 2 / len(setting.choices)
+    scale = min(2 / len(choices), 1)
+    left = LEFT + (2 - len(choices) * scale) * WIDTH / 2
     labels, values = [], []
-    for index, (value, label) in enumerate(setting.choices):
-        middle = LEFT + (index + 0.5) * WIDTH * scale
-        art = GRAY if value == "off" else BLUE
+    for index, (value, label) in enumerate(choices):
+        middle = left + (index + 0.5) * WIDTH * scale
+        art = GRAY if value in ("off", "unavailable") else BLUE
         highlight, = level.clone([parts[art]], art, f"highlight_{index}")
         move(highlight, middle - CENTRE * scale)
         if scale != 1:
@@ -201,7 +207,12 @@ def add_page(level: Level, page: Page) -> str:
     attribute(by_ending(items)["ui_localized_text_2"], "DefinitionName").text = text_name(page.name)
     if len(page.settings) > len(ROW_HEIGHTS):
         raise ValueError(f"page {page.name}: only {len(ROW_HEIGHTS)} rows fit")
-    rows = [add_row(level, page, *row) for row in zip(page.settings, ROW_HEIGHTS, strict=False)]
+    rows = []
+    for setting, height in zip(page.settings, ROW_HEIGHTS, strict=False):
+        if setting.may_lack:
+            # Above the row it stands in for: the game's cursor goes up from a row that is taken away.
+            rows.append(add_row(level, page, setting, height, available=False))
+        rows.append(add_row(level, page, setting, height))
     attribute(items[0], "Items").text = ",".join(rows)
     # A page's banner is shown by the first row.
     first = next(item for item in level.objects if identity(item) == rows[0])

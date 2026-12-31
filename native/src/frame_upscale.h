@@ -26,7 +26,8 @@ public:
   // Before the game runs: its jitter follows the choice.
   static void extend();
 
-  // The world begins a frame; true when it is the first with another choice.
+  // The world begins a frame, the game's own where the renderer cannot upscale; true when it is the
+  // first with another choice.
   [[nodiscard]] static bool take() noexcept;
   // The choice of the frame the world is at.
   [[nodiscard]] static bool next() noexcept {

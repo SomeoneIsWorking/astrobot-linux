@@ -92,6 +92,15 @@ patches it, as before.
   stage, the jitter's reach and phases, the flag and the renderer's switch agree in every frame. The three stages have 15.4, 15.2
   and 15.1 MiB of their own, fill no shared block further than the levels do, and lie on none of their level's other textures
   that the game's level 2 does not lie on.
+- Where the renderer cannot run FSR, the FSR Upscaling and Frame Generation rows read "Unavailable": on a graphics device that lacks what the
+  shaders need, after FSR's setup has failed, and beside DLSS. The renderer answers for each option (`KytyGpuOptionAvailable`), at any
+  time; the open menu follows, no frame is prepared for FSR then, a start with it on included, and the saved choice stays. The level has a second row at the same place, and the game's
+  own calls make one of the two usable (`OptionsMenu::offer`). `options_menu_test`, `live_option_tests --device-without-fsr`.
+- Fixed 12-31, before anyone played with it: the renderer's module did not export `KytyGpuUpscaleFrom`, so FSR chosen in the menu would not have reached it. The tests link a
+  stand-in and could not see it. The module's list now comes from its public headers. The switch from the menu into the real renderer has still run nowhere.
+- Switched every 8 frames in replays under the validation layer, FSR alone and together with frame generation: frames went on after each
+  change, no kind of error beyond the steady runs', the renderer's images back at 2871.6 MiB each time. FSR off costs what it did (149.8 and 149.1 M instructions
+  a frame against 149.9 and 153.2) and draws the same targets.
 - Graphics memory over changes of size and of FSR: the fork's `shader_recompiler_compute_tests --render-size-changes-only` changes
   between six sets of targets in the same guest memory 24 times; the images held go through the same 11 to 22 MiB in
   every round, so what a size leaves behind goes with the next changes.
@@ -134,7 +143,9 @@ Everything the tests cannot show, for one run with `--options-menu`:
 - Frame Generation switched on and off a few times: the picture goes on through each change. The replays' window
   is hidden, so only a shown one covers the swapchain's change of present mode and the wait for the generated frames still queued.
 - FSR Upscaling switched on and off in a level, at 1080p and at Dynamic: the picture gets sharper and back, with no smear, jump or
-  shimmer at the change, and the log has `FSR: upscaling is off, its memory is freed`.
+  shimmer at the change, and the log has `FSR: upscaling is off, its memory is freed`. It needs a renderer with the fork's `d34433e4`.
+- The upscaled and the generated frames themselves, with FSR Upscaling and Frame Generation on while the camera moves: no wrong colours, smears or
+  holes, above all behind moving things. FSR's shaders were changed on 12-31 and nobody has seen their picture (issue 0020).
 - Render Resolution in a level, each of 720p, 900p, 1080p and Dynamic: the size of the `[game]` line and the frame rate. The
   three sizes hold whatever the load, Dynamic still moves, and nothing smears at a change.
 - The renderer's graphics memory before and after about ten changes of the size and of FSR: it has to level off.

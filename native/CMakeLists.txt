@@ -42,8 +42,8 @@ add_custom_command(
           table_stencil_depth_fail_back table_stencil_depth_fail_front table_stencil_fail_back
           table_stencil_fail_front table_stencil_function_back table_stencil_function_front table_stencil_pass_back
           table_stencil_pass_front tables_blend_target_0 tables_blend_targets
-          handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_find_row
-          ui_plain_list_find_row ui_plain_row_next ui_plain_row_select ui_plain_row_show
+          handle_free handle_release std_function_swap ui_page_options_bind ui_toggle_list_disable_row ui_toggle_list_enable_row ui_toggle_list_find_row
+          ui_plain_list_disable_row ui_plain_list_enable_row ui_plain_list_find_row ui_plain_row_next ui_plain_row_select ui_plain_row_show
           ui_scroller_hide ui_scroller_open_first ui_scroller_page_next ui_scroller_page_previous ui_scroller_show
           ui_scroller_turn_end ui_scroller_turn_update ui_scroller_update renderer_begin_frame dir_shadow_texture_for_size
           ui_toggle_row_next ui_toggle_row_previous ui_toggle_row_select ui_toggle_row_show
@@ -94,6 +94,7 @@ target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
 # In place of the renderer's functions.
 target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption
+                    -Wl,--export-dynamic-symbol=KytyGpuOptionAvailable
                     -Wl,--export-dynamic-symbol=KytyGpuListenOptions)
 # In place of the pad library's function.
 target_link_options(output_volumes_test PRIVATE -Wl,--export-dynamic-symbol=HtGQaPsMZ4o)

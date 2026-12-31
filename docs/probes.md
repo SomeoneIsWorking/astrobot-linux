@@ -424,8 +424,9 @@ completed what it had in the game, or earlier when a queue waits on an address t
 feed, which writes rewritten-unchanged pages again with their own bytes, and leaves bytes a later
 interval's command-processor write covers when they already hold that write (a label the replay
 completed sooner than the game). A replay still running after `--timeout-s` (300) is killed; a
-failed feed ends the replay at once with its results written. `--set KYTY_CP_REPLAY_OPTION=<option>@<frames>` switches an option of the
-fork's `hybrid/kytyGpuOptions.h` on and off every so many frames, and `--set KYTY_CP_REPLAY_MARKS=1` prints each frame with the presents
+failed feed ends the replay at once with its results written. `--set KYTY_CP_REPLAY_OPTION=<option>@<frames>[:<first>],...` switches options of the
+fork's `hybrid/kytyGpuOptions.h` (`fsr` for the upscaling) off and on every so many frames, on first with `:1`; with `--set KYTY_VRAM_STATS=1`
+each change says what the renderer's images hold, FSR's own not among them. The last switch needs about four recorded frames after it to show. And `--set KYTY_CP_REPLAY_MARKS=1` prints each frame with the presents
 so far, to place what else is logged. Each run writes `replay-<feed>-<n>/frames.csv` and
 `replay.json` (the op digest: every op the command processors executed, with each draw's register
 state). `--label L` names the runs `replay-L-<n>` so two builds sit side by side; `--profile` records

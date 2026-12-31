@@ -62,6 +62,17 @@ class MenuTest(FolderCase):
         for setting in SETTINGS.values():
             self.assertEqual(rows[setting.name], [value for value, _ in setting.choices])
 
+    def test_a_setting_the_renderer_may_lack_has_a_row_that_says_so(self) -> None:
+        for setting in (setting for setting in SETTINGS.values() if setting.may_lack):
+            page = next(rows for rows in map(self.rows, self.lists())
+                        if setting.name in [row.findtext("Attributes/Id") for row in rows])
+            row, instead = (next(row for row in page if row.findtext("Attributes/Id") == name)
+                            for name in (setting.name, f"{setting.name}_unavailable"))
+            self.assertEqual(instead.findtext("Attributes/Position"), row.findtext("Attributes/Position"))
+            shown = [self.objects[text].findtext("Attributes/DefinitionName")
+                     for text in instead.findtext("Attributes/SectionTexts").split(",")]
+            self.assertEqual(shown, ["port_options_value_unavailable"])
+
     def test_no_page_or_row_of_the_game_is_lost(self) -> None:
         game = options_menu.Level(self.run_folder / options_menu.LEVEL)
         for item in game.objects:

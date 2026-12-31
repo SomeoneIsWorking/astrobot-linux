@@ -12,6 +12,7 @@
 #include <new>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace astrobot {
 namespace {
@@ -61,14 +62,20 @@ struct ListKind {
   std::size_t in_page;
   std::uint64_t find_row;
   std::uint64_t select;
+  std::uint64_t enable_row;
+  std::uint64_t disable_row;
 };
 constexpr ListKind kLists[]{
     {.in_page = 0x110,
      .find_row = symbols::ui_toggle_list_find_row,
-     .select = symbols::ui_toggle_row_select},
+     .select = symbols::ui_toggle_row_select,
+     .enable_row = symbols::ui_toggle_list_enable_row,
+     .disable_row = symbols::ui_toggle_list_disable_row},
     {.in_page = 0x118,
      .find_row = symbols::ui_plain_list_find_row,
-     .select = symbols::ui_plain_row_select},
+     .select = symbols::ui_plain_row_select,
+     .enable_row = symbols::ui_plain_list_enable_row,
+     .disable_row = symbols::ui_plain_list_disable_row},
 };
 
 // A row of a page's list, kept while this lives.
@@ -215,6 +222,34 @@ void OptionsMenu::show(PortOptions &options) noexcept {
   RendererOptions::listen(&OptionsMenu::fullscreenChanged);
 }
 
+OptionsMenu::Offered OptionsMenu::offered() noexcept {
+  return {RendererOptions::canUpscale(), RendererOptions::canGenerateFrames()};
+}
+
+void OptionsMenu::offer(void *page, const Offered &offered) noexcept {
+  static constexpr std::array<std::string_view, 2> kRows{"fsr_upscaling", "frame_generation"};
+  constexpr std::size_t kHidden = 0x2a0;
+  for (const auto &kind : kLists) {
+    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
+    if (list == nullptr) {
+      continue;
+    }
+    const bool shown = !guest::callSlot<kHidden, bool>(list);
+    const auto change = [list, shown](std::uint64_t function, const std::string &name) {
+      const GuestString id(name);
+      guest::pointer<void(void *, const GuestString *, bool, bool, bool)>(function)(
+          list, &id, shown, shown, true);
+    };
+    for (std::size_t index = 0; index < kRows.size(); ++index) {
+      const std::string row(kRows[index]);
+      const auto instead = row + "_unavailable";
+      // The cursor leaves a row for the one above, so that one is there first.
+      change(kind.enable_row, offered[index] ? row : instead);
+      change(kind.disable_row, offered[index] ? instead : row);
+    }
+  }
+}
+
 void OptionsMenu::bind(void *page) noexcept {
   reinterpret_cast<decltype(&bind)>(s_bind)(page);
   if (s_options == nullptr) {
@@ -224,6 +259,7 @@ void OptionsMenu::bind(void *page) noexcept {
     select(row, kind, s_options->value(name));
     install(row, ValueChanged(*s_options, name));
   });
+  offer(page, offered());
 }
 
 void OptionsMenu::fullscreenChanged(bool fullscreen) noexcept {
@@ -236,13 +272,21 @@ void OptionsMenu::fullscreenChanged(bool fullscreen) noexcept {
 
 void OptionsMenu::update(void *scroller, float seconds) noexcept {
   reinterpret_cast<decltype(&update)>(s_update)(scroller, seconds);
-  if (s_options == nullptr || s_shown == s_options->followed()) {
+  if (s_options == nullptr) {
+    return;
+  }
+  const auto now = offered();
+  if (s_shown == s_options->followed() && s_offered == now) {
     return;
   }
   s_shown = s_options->followed();
+  const bool other = std::exchange(s_offered, now) != now;
   constexpr std::size_t kPages = 0x788;
   void *const *const end = guest::field<void **>(scroller, kPages + sizeof(void *));
   for (void *const *page = guest::field<void **>(scroller, kPages); page != end; ++page) {
+    if (other) {
+      offer(*page, now);
+    }
     forRows(*page, *s_options, [](void *row, const ListKind &kind, const std::string &name) {
       select(row, kind, s_options->value(name));
     });

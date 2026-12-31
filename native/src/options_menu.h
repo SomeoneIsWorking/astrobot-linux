@@ -26,10 +26,16 @@ public:
 private:
   static const std::array<Replacement, 2> s_replacements;
   static void fullscreenChanged(bool fullscreen) noexcept;
+  // Which of the rows that may be unavailable are not.
+  using Offered = std::array<bool, 2>;
+  [[nodiscard]] static Offered offered() noexcept;
+  // On this page, each of them or the row "<option>_unavailable" at its place.
+  static void offer(void *page, const Offered &offered) noexcept;
 
   static inline void (*s_bind)() = nullptr;
   static inline void (*s_update)() = nullptr;
   static inline unsigned s_shown = 0; // of the changes past the menu
+  static inline Offered s_offered{};
   static inline PortOptions *s_options = nullptr;
 };
 

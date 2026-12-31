@@ -18,6 +18,11 @@ public:
   static void start(const Choices &choices) noexcept;
   static void choose(const Choices &choices) noexcept;
 
+  // Whether the renderer can: not on every graphics device, nor beside DLSS, and no longer once FSR
+  // has failed. Known by the game's first frame; it may change while the game runs.
+  [[nodiscard]] static bool canUpscale() noexcept;
+  [[nodiscard]] static bool canGenerateFrames() noexcept;
+
   // FSR's upscaling follows the frames (frame_upscale.h), so it is told apart: true for a change
   // the renderer is ready for.
   [[nodiscard]] static bool chooseUpscaling(bool on) noexcept;

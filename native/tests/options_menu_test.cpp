@@ -20,6 +20,7 @@
 #include <initializer_list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,7 +68,7 @@ struct Handle {
 };
 
 // An object of the game, zeroed but for what a test writes.
-using Object = std::array<std::byte, 0x900>;
+using Object = std::array<std::byte, 0xc00>;
 
 // The game's string: up to 15 characters in place, longer ones elsewhere; `text` is a literal.
 void write(Object &object, std::size_t offset, std::string_view text) {
@@ -86,9 +87,13 @@ template <typename T> void range(Object &object, std::size_t offset, std::vector
   field<T *>(object.data(), offset + 0x8) = items.data() + items.size();
 }
 
+using Table = std::array<void (*)(), 0x60>;
+
 class Row {
 public:
   Row(std::string_view id, std::initializer_list<std::string_view> values) {
+    field<const Table *>(m_object.data(), 0) = &m_table;
+    field<bool>(m_object.data(), kUsable) = true;
     write(m_object, 0x700, id);
     for (const auto value : values) {
       m_selections.push_back(std::make_unique<Object>());
@@ -109,8 +114,29 @@ public:
   void step(std::uint64_t function) {
     pointer<void(void *)>(function)(m_object.data());
   }
+  // Whether the player can choose it, and whether it was drawn or taken away in an open menu.
+  [[nodiscard]] bool usable() {
+    return field<bool>(m_object.data(), kUsable);
+  }
+  [[nodiscard]] int drawn() {
+    return field<int>(m_object.data(), kDrawn);
+  }
 
 private:
+  static constexpr std::size_t kDrawn = 0x10; // the test's own
+  static constexpr std::size_t kUsable = 0x641;
+  static void show(void *row, bool) {
+    field<int>(row, kDrawn) = 1;
+  }
+  static void hide(void *row, bool) {
+    field<int>(row, kDrawn) = -1;
+  }
+  const Table m_table = [] {
+    Table table{};
+    table[0x288 / 8] = code(show);
+    table[0x290 / 8] = code(hide);
+    return table;
+  }();
   alignas(16) Object m_object{};
   std::vector<std::unique_ptr<Object>> m_selections;
   std::vector<Object *> m_pointers;
@@ -125,6 +151,7 @@ public:
     for (auto *const row : rows) {
       m_rows.push_back(row->handle());
     }
+    field<const Table *>(m_list.data(), 0) = &m_table;
     range(m_list, 0x700, m_rows);
     field<std::uint8_t>(m_list.data(), 0x718) = 1;
     m_handle.object = m_list.data();
@@ -133,12 +160,28 @@ public:
   [[nodiscard]] void *slot() {
     return m_slot.data();
   }
+  void appear(bool shown) {
+    constexpr int kShown = 3;
+    field<int>(m_list.data(), kState) = shown ? kShown : 0;
+  }
+  [[nodiscard]] std::int32_t &cursor() {
+    return field<std::int32_t>(m_list.data(), 0x71c);
+  }
   // As the game does each time the menu opens.
   void open() {
     pointer<void(void *)>(symbols::ui_page_options_bind)(m_slot.data());
   }
 
 private:
+  static constexpr std::size_t kState = 0x658;
+  static bool hidden(void *list) {
+    return field<int>(list, kState) == 0;
+  }
+  const Table m_table = [] {
+    Table table{};
+    table[0x2a0 / 8] = code(hidden);
+    return table;
+  }();
   alignas(16) Object m_list{};
   alignas(16) Object m_slot{};
   std::vector<Handle *> m_rows;
@@ -172,6 +215,7 @@ private:
 // The renderer, as far as the options reach it.
 struct Renderer {
   std::map<std::uint32_t, std::uint32_t> told;
+  std::set<std::uint32_t> cannot;
   KytyGpuOptionListener listener = nullptr;
   int takes = 1;
 };
@@ -180,6 +224,72 @@ Renderer g_renderer;
 std::string saved(const std::filesystem::path &file) {
   std::ifstream stream(file);
   return {std::istreambuf_iterator<char>(stream), {}};
+}
+
+// FSR fails in the game, or was never there: the row says so, the choice is kept, and the frames
+// are the game's own.
+int withoutFsr(const std::filesystem::path &file) {
+  int failed = 0;
+  Row fullscreen("fullscreen", {"off", "on"});
+  Row upscaling("fsr_upscaling", {"off", "on"});
+  Row no_upscaling("fsr_upscaling_unavailable", {"unavailable"});
+  Row generation("frame_generation", {"off", "on"});
+  Row no_generation("frame_generation_unavailable", {"unavailable"});
+  Page page({&fullscreen, &no_upscaling, &upscaling, &no_generation, &generation});
+  Scroller scroller({&page});
+  const auto shows = [&](bool upscale, bool generate) {
+    return upscaling.usable() == upscale && no_upscaling.usable() != upscale &&
+           generation.usable() == generate && no_generation.usable() != generate;
+  };
+  page.open();
+  page.appear(true);
+  scroller.frame();
+  failed += check(shows(true, true), "both rows can be chosen");
+  if (upscaling.shown() == "off") {
+    upscaling.step(symbols::ui_toggle_row_next);
+  }
+  (void)FrameUpscale::take();
+  failed += check(FrameUpscale::next(), "FSR upscales");
+
+  page.cursor() = 2;
+  g_renderer.cannot = {KYTY_GPU_OPTION_FSR_UPSCALING};
+  failed += check(FrameUpscale::take() && !FrameUpscale::next(),
+                  "once FSR has failed the next frame is the game's own");
+  scroller.frame();
+  failed += check(shows(false, true) && upscaling.drawn() == -1 && no_upscaling.drawn() == 1,
+                  "the open menu shows it");
+  failed += check(page.cursor() == 1 && no_upscaling.shown() == "unavailable",
+                  "with the cursor still at its place");
+  const auto before = saved(file);
+  const auto told = g_renderer.told;
+  no_upscaling.step(symbols::ui_toggle_row_next);
+  no_upscaling.step(symbols::ui_toggle_row_previous);
+  failed += check(saved(file) == before && g_renderer.told == told && !FrameUpscale::take(),
+                  "stepping that row changes nothing");
+  failed += check(PortOptions(file).values().at("fsr_upscaling") == "on", "the choice is kept");
+  g_renderer.cannot.clear();
+  scroller.frame();
+  failed += check(shows(true, true) && upscaling.shown() == "on" && FrameUpscale::take() &&
+                      FrameUpscale::next(),
+                  "and holds again where FSR can run");
+
+  page.appear(false);
+  const int drawn = no_generation.drawn();
+  g_renderer.cannot = {KYTY_GPU_OPTION_FRAME_GENERATION, KYTY_GPU_OPTION_FSR_UPSCALING};
+  scroller.frame();
+  failed += check(shows(false, false) && no_generation.drawn() == drawn,
+                  "a closed menu draws nothing of it");
+  FrameUpscale::start(true);
+  failed += check(FrameUpscale::take() && !FrameUpscale::next(),
+                  "a start with FSR on such a device has the game's own frames");
+  Row later("fsr_upscaling", {"off", "on"});
+  Row instead("fsr_upscaling_unavailable", {"unavailable"});
+  Page first({&instead, &later});
+  first.open();
+  failed +=
+      check(!later.usable() && instead.usable(), "and its menu opens with the row that says so");
+  g_renderer.cannot.clear();
+  return failed;
 }
 
 int menu(const std::filesystem::path &file) {
@@ -278,7 +388,7 @@ int menu(const std::filesystem::path &file) {
   fullscreen.step(symbols::ui_toggle_row_previous);
   failed += check(fullscreen.shown() == "off" && g_renderer.told[KYTY_GPU_OPTION_FULLSCREEN] == 0,
                   "the row still works after F11");
-  return failed;
+  return failed + withoutFsr(file);
 }
 
 } // namespace
@@ -286,6 +396,9 @@ int menu(const std::filesystem::path &file) {
 extern "C" int KytyGpuSetOption(std::uint32_t option, std::uint32_t value) {
   g_renderer.told[option] = value;
   return g_renderer.takes;
+}
+extern "C" int KytyGpuOptionAvailable(std::uint32_t option) {
+  return g_renderer.cannot.contains(option) ? 0 : 1;
 }
 extern "C" void KytyGpuListenOptions(KytyGpuOptionListener listener) {
   g_renderer.listener = listener;
