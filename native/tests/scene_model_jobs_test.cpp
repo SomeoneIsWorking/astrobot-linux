@@ -6,6 +6,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "model_levels.h"
+#include "cost.h"
 #include "original_code.h"
 #include "recorder.h"
 #include "scene_model.h"
@@ -18,6 +19,7 @@
 #include <memory>
 #include <random>
 #include <vector>
+#include <string_view>
 
 namespace {
 
@@ -506,11 +508,92 @@ bool sameWhenCoarser(World &world, Vtables &vtables, std::byte *settings) {
   return true;
 }
 
+// Many threads file one scene: its renderer, list sets and settings are shared.
+void compareCosts(std::byte *settings) {
+  constexpr std::size_t kTasks = 0x60; // the game stops at 0x400 attachments
+  constexpr std::size_t kTurns = 1;
+  constexpr std::size_t kListed = 0x61028;
+  constexpr std::size_t kMost = kTasks * kModels * kTurns;
+  constexpr auto answersNothing = [](void *, std::uint32_t) -> std::int32_t {
+    return 0;
+  };
+  static constexpr auto kNothing = [] {
+  };
+  using Nothing = void();
+  Nothing *const nothing = kNothing;
+  for (const auto stub : {symbols::draw_request_submit, symbols::scene_model_lights_submit,
+                          symbols::scene_attachment_submit, symbols::deformer_shapes_set}) {
+    OriginalCode::redirect(stub, nothing);
+  }
+  using Count = std::int32_t(void *, std::uint32_t);
+  Count *const none = answersNothing;
+  OriginalCode::redirect(symbols::scene_model_components_count, code(none));
+  Vtables vtables;
+  vtables.model.slots[2] = vtables.attachment.slots[2] = slot(nothing);
+  std::vector<std::unique_ptr<World>> worlds;
+  std::vector<void *> tasks;
+  std::size_t models = 0;
+  for (std::size_t i = 0; i < kTasks; ++i) {
+    worlds.push_back(std::make_unique<World>());
+    tasks.push_back(Scene(*worlds.back(), vtables, settings, i).task());
+  }
+  std::vector<std::byte> renderer(kListed + kMost * sizeof(void *));
+  std::memcpy(renderer.data(), worlds[0]->renderer, kListed);
+  for (void *const job : tasks) {
+    auto &task = *static_cast<RangeTask<DrawWork> *>(job);
+    task.grain = 0x20;
+    task.work.renderer = renderer.data();
+    task.work.listener = {.function = reinterpret_cast<std::uint64_t>(nothing), .offset = 0};
+    models += static_cast<std::size_t>(task.end - task.begin) * kTurns;
+  }
+  const auto begin = [&] {
+    for (const std::size_t counter : {0x2058, 0x4060, 0x61020}) {
+      field<std::int32_t>(renderer.data(), counter) = 0;
+    }
+  };
+  const struct {
+    const char *name;
+    std::uint64_t game;
+    Job *native;
+  } jobs[]{{"model_lod_job_a, per model", symbols::model_lod_job_a,
+            reinterpret_cast<Job *>(&SceneModelJobs::fileThirdSet)},
+           {"model_lod_job_b, per model", symbols::model_lod_job_b,
+            reinterpret_cast<Job *>(&SceneModelJobs::fileViews)}};
+  for (const unsigned threads : {1U, 6U, 12U}) {
+    for (const auto &job : jobs) {
+      const auto all = [&](Job *run) {
+        return [&, run](unsigned thread) {
+          for (std::size_t i = thread; i < kTasks * kTurns; i += threads) {
+            run(tasks[i % kTasks]);
+          }
+        };
+      };
+      astrobot::test::compareCost(job.name, models, threads, all(pointer<Job>(job.game)),
+                                  all(job.native), begin);
+    }
+  }
+  using Select = std::int32_t(void *, void *);
+  const auto select = [&](Select *run) {
+    return [&, run](unsigned) {
+      for (const auto &world : worlds) {
+        for (auto &placed : world->placed) {
+          run(renderer.data(), placed.model);
+        }
+      }
+    };
+  };
+  astrobot::test::compareCost("lod_select", kTasks * kModels, 1,
+                              select(pointer<Select>(symbols::lod_select)),
+                              select(&ModelLevels::select), begin);
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: scene_model_jobs_test <the installed game's executable>\n");
+  const bool costs = argc == 3 && std::string_view(argv[2]) == "--cost";
+  if (argc != 2 && !costs) {
+    std::fprintf(stderr, "usage: scene_model_jobs_test <the installed game's executable> [--cost]\n"
+                         "--cost: what a call takes instead, native and the game's own\n");
     return 2;
   }
   const OriginalCode original(argv[1]);
@@ -527,6 +610,10 @@ int main(int argc, char **argv) {
   OriginalCode::redirect(symbols::tbb_allocate_continuation, code(allocateTask));
   OriginalCode::redirect(symbols::tbb_allocate_child, code(allocateTask));
 
+  if (costs) {
+    compareCosts(settings.data());
+    return 0;
+  }
   const auto world = std::make_unique<World>();
   s_world = world.get();
   Vtables vtables;

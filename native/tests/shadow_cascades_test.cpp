@@ -4,6 +4,7 @@
 #include "display_list.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "cost.h"
 #include "original_code.h"
 #include "recorder.h"
 #include "shadow_cascades.h"
@@ -17,6 +18,8 @@
 #include <iterator>
 #include <memory>
 #include <random>
+#include <string_view>
+#include <vector>
 
 namespace {
 
@@ -242,6 +245,33 @@ bool sameFits(Counts &counts) {
   return true;
 }
 
+void compareCosts() {
+  using Fit = void(void *, const void *, const float *, const void *, std::uint32_t, std::uint32_t);
+  constexpr std::size_t kCalls = 400;
+  std::vector<Input> inputs;
+  std::vector<World> starts(kCalls);
+  for (std::size_t i = 0; i < kCalls; ++i) {
+    Random random(i);
+    inputs.push_back(inputOf(random));
+    begin(random, starts[i]);
+  }
+  auto worlds = starts;
+  const auto all = [&](Fit *fit) {
+    return [&, fit](unsigned) {
+      for (std::size_t i = 0; i < kCalls; ++i) {
+        const auto &input = inputs[i];
+        fit(worlds[i].setup, input.camera.data(), input.sun.data(), input.light.data(), input.flags,
+            input.also);
+      }
+    };
+  };
+  astrobot::test::compareCost("dir_shadow_cascades_fit", kCalls, 1,
+                              all(pointer<Fit>(symbols::dir_shadow_cascades_fit)),
+                              all(&ShadowCascades::fit), [&] {
+                                worlds = starts;
+                              });
+}
+
 float power(float base, float exponent) {
   return std::pow(base, exponent);
 }
@@ -249,14 +279,20 @@ float power(float base, float exponent) {
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: shadow_cascades_test <the installed game's executable>\n");
+  const bool costs = argc == 3 && std::string_view(argv[2]) == "--cost";
+  if (argc != 2 && !costs) {
+    std::fprintf(stderr, "usage: shadow_cascades_test <the installed game's executable> [--cost]\n"
+                         "--cost: what a call takes instead, native and the game's own\n");
     return 2;
   }
   const OriginalCode original(argv[1]);
   std::uint64_t guard = 0x1234;
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
   OriginalCode::redirect(symbols::import_powf, code(power));
+  if (costs) {
+    compareCosts();
+    return 0;
+  }
   Counts counts;
   const bool same = sameFits(counts);
   std::printf("200000 cameras: %d maps, %d of them warped, %d without numbers: %s\n", counts.maps,

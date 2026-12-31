@@ -4,6 +4,7 @@
 
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "cost.h"
 #include "original_code.h"
 #include "recorder.h"
 #include "view_setup.h"
@@ -15,6 +16,7 @@
 #include <memory>
 #include <random>
 #include <vector>
+#include <string_view>
 
 namespace {
 
@@ -228,6 +230,28 @@ bool sameViews(std::uint64_t seeds, Counts &counts) {
   return true;
 }
 
+void compareCosts() {
+  using Set = decltype(ViewSetup::set);
+  constexpr std::size_t kCalls = 400;
+  std::vector<std::unique_ptr<Scene>> scenes;
+  std::vector<World> worlds(kCalls);
+  Random random(1);
+  for (auto &world : worlds) {
+    scenes.push_back(std::make_unique<Scene>());
+    scenes.back()->begin(random, world);
+  }
+  const auto all = [&](Set *set) {
+    return [&, set](unsigned) {
+      for (std::size_t i = 0; i < kCalls; ++i) {
+        scenes[i]->run(set, worlds[i]);
+      }
+    };
+  };
+  astrobot::test::compareCost("view_setup", kCalls, 1, all(pointer<Set>(symbols::view_setup)),
+                              all(&ViewSetup::set), [] {
+                              });
+}
+
 void assignNothing() {
 }
 
@@ -244,8 +268,10 @@ float tangent(float angle) {
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: view_setup_test <the installed game's executable>\n");
+  const bool costs = argc == 3 && std::string_view(argv[2]) == "--cost";
+  if (argc != 2 && !costs) {
+    std::fprintf(stderr, "usage: view_setup_test <the installed game's executable> [--cost]\n"
+                         "--cost: what a call takes instead, native and the game's own\n");
     return 2;
   }
   const OriginalCode original(argv[1]);
@@ -256,6 +282,10 @@ int main(int argc, char **argv) {
   OriginalCode::redirect(symbols::import_cxa_guard_acquire, code(acquire));
   OriginalCode::redirect(symbols::import_cxa_guard_release, code(release));
   OriginalCode::redirect(symbols::import_tanf, code(tangent));
+  if (costs) {
+    compareCosts();
+    return 0;
+  }
   constexpr std::uint64_t kSeeds = 200000;
   Counts counts;
   const bool same = sameViews(kSeeds, counts);

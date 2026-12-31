@@ -5,6 +5,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "model_parts.h"
+#include "cost.h"
 #include "original_code.h"
 #include "view_frustum.h"
 #include "view_volume.h"
@@ -19,6 +20,9 @@
 #include <random>
 #include <string>
 #include <type_traits>
+#include <string_view>
+#include <vector>
+#include <memory>
 
 namespace {
 
@@ -97,6 +101,9 @@ public:
       }
       return any;
     }
+    if (oneIn(8)) { // whose sides whole boxes touch
+      return {{{0.125F, 0, 0, 0}, {0, 0.125F, 0, 0}, {0, 0, -0.125F, 0}, {0, 0, 0, 1}}};
+    }
     constexpr float kNear = 0.1F;
     const float far = 20 + std::fabs(number(100.0F));
     const Matrix flat{{{0.1F, 0, 0, 0}, {0, 0.1F, 0, 0}, {0, 0, -1 / far, 0}, {0, 0, 0, 1}}};
@@ -110,9 +117,14 @@ public:
   Bounds box() {
     Bounds bounds{};
     const float limit = oneIn(2) ? 1.0F : 12.0F;
+    const bool whole = oneIn(4);
     for (int i = 0; i < 4; ++i) {
       bounds.center[i] = number(20.0F);
       bounds.half_size[i] = size(limit);
+      if (whole) {
+        bounds.center[i] = std::round(bounds.center[i]);
+        bounds.half_size[i] = std::round(bounds.half_size[i]);
+      }
     }
     return bounds;
   }
@@ -304,16 +316,107 @@ void compare(std::uint64_t seed, Comparison &comparison) {
   compareParts(game, random, seed, comparison);
 }
 
+void compareCosts() {
+  using astrobot::test::compareCost;
+  constexpr std::size_t kShapes = 0x400;
+  constexpr std::size_t kTurns = 20;
+  constexpr std::size_t kCalls = kShapes * kTurns;
+  Random random(1);
+  std::vector<Bounds> boxes;
+  std::vector<TurnedBox> turned;
+  std::vector<Matrix> matrices;
+  std::vector<ViewVolume> volumes;
+  std::vector<Model> models;
+  for (std::size_t i = 0; i < kShapes; ++i) {
+    boxes.push_back(random.box());
+    turned.push_back({.from_world = random.placed(10.0F), .half_size = {}});
+    std::memcpy(turned.back().half_size, boxes.back().half_size, sizeof(turned[0].half_size));
+    matrices.push_back(random.view());
+    volumes.push_back(random.volume());
+    models.push_back(random.model());
+  }
+  const auto frustums = std::make_unique<std::array<ViewFrustum, kShapes>>();
+  for (std::size_t i = 0; i < kShapes; ++i) {
+    ViewFrustum::make(&(*frustums)[i], &matrices[i]);
+  }
+  const auto nothing = [] {
+  };
+  const auto compareAll = [&](const char *name, auto *game, auto *native, unsigned threads,
+                              const auto &call) {
+    const auto each = [&](auto *run) {
+      return [&, run](unsigned thread) {
+        for (std::size_t turn = 0; turn < kTurns; ++turn) {
+          for (std::size_t i = 0; i < kShapes; ++i) {
+            call(run, i, thread);
+          }
+        }
+      };
+    };
+    compareCost(name, kCalls * threads, threads, each(game), each(native), nothing);
+  };
+  for (const unsigned threads : {1U, 6U}) {
+    std::vector<std::array<std::uint32_t, 0x20>> crosses(threads);
+    using TestBox = std::remove_pointer_t<decltype(&ViewFrustum::testBox)>;
+    compareAll("view_frustum_test", pointer<TestBox>(symbols::view_frustum_test),
+               &ViewFrustum::testBox, threads, [&](auto *run, std::size_t i, unsigned thread) {
+                 run(&(*frustums)[i % 7], &boxes[i], crosses[thread].data());
+               });
+    using TestTurned = std::remove_pointer_t<decltype(&ViewFrustum::testTurnedBox)>;
+    compareAll("view_frustum_test_turned", pointer<TestTurned>(symbols::view_frustum_test_turned),
+               &ViewFrustum::testTurnedBox, threads, [&](auto *run, std::size_t i, unsigned) {
+                 run(&(*frustums)[i % 7], &turned[i]);
+               });
+    using Volume = std::remove_pointer_t<decltype(&ViewVolume::isOutside)>;
+    const auto volume = [&](auto *run, std::size_t i, unsigned) {
+      const auto &one = volumes[i % 7];
+      run(one.planes, one.corners, boxes[i].center, boxes[i].half_size);
+    };
+    compareAll("view_volume_outside_test", pointer<Volume>(symbols::view_volume_outside_test),
+               &ViewVolume::isOutside, threads, volume);
+    compareAll("view_volume_inside_test", pointer<Volume>(symbols::view_volume_inside_test),
+               &ViewVolume::isInside, threads, volume);
+    using Select = std::remove_pointer_t<decltype(&PartSelection::run)>;
+    const struct {
+      const char *name;
+      std::int32_t parts;
+    } selections[]{{"model_parts_select, 1 part", 1},
+                   {"model_parts_select, 3 parts", 3},
+                   {"model_parts_select, 12 parts", kParts}};
+    for (const auto &[name, parts] : selections) {
+      compareAll(name, pointer<Select>(symbols::model_parts_select), &PartSelection::run, threads,
+                 [&, parts = parts](auto *run, std::size_t i, unsigned) {
+                   std::array<std::int32_t, kParts> shown;
+                   const auto &model = models[i];
+                   run(shown.data(), 1, static_cast<std::uint8_t>(i % 2), model.spans,
+                       model.numbers, model.seen, &(*frustums)[i % 7], model.parts, parts,
+                       model.bounds, 0xa, 0.1F);
+                 });
+    }
+  }
+  std::vector<ViewFrustum> made(1);
+  using Make = std::remove_pointer_t<decltype(&ViewFrustum::make)>;
+  compareAll("view_frustum_from_matrix", pointer<Make>(symbols::view_frustum_from_matrix),
+             &ViewFrustum::make, 1, [&](auto *run, std::size_t i, unsigned) {
+               run(made.data(), &matrices[i]);
+             });
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) {
-    std::fprintf(stderr, "usage: view_frustum_test <the installed game's executable>\n");
+  const bool costs = argc == 3 && std::string_view(argv[2]) == "--cost";
+  if (argc != 2 && !costs) {
+    std::fprintf(stderr, "usage: view_frustum_test <the installed game's executable> [--cost]\n"
+                         "--cost: what a call takes instead, native and the game's own\n");
     return 2;
   }
   const OriginalCode original(argv[1]);
   std::uint64_t guard = 0x1234;
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
+  if (costs) {
+    compareCosts();
+    return 0;
+  }
   constexpr std::uint64_t kSeeds = 200000;
   constexpr std::size_t kAnswers = 3 + 2 + 2 + 2 + 2 + (kParts + 1);
   Comparison comparison;

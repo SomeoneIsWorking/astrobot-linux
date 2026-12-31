@@ -1,8 +1,10 @@
 #include "model_parts.h"
 
+#include "frustum_sides.h"
 #include "guest_math.h"
 
 #include <algorithm>
+#include <optional>
 
 namespace astrobot {
 namespace {
@@ -24,6 +26,15 @@ TurnedBox boxAt(const Matrix &place, __m128 half_size) noexcept {
                 combine(lane<0>(back), lane<1>(back), lane<2>(back), {.x = x, .y = y, .z = z}));
   _mm_storeu_ps(box.half_size, half_size);
   return box;
+}
+
+bool anySeen(const PartSelection::Groups &groups, const PartGroupSpan &span) noexcept {
+  for (int i = 0; i < span.count; ++i) {
+    if (groups.seen[groups.numbers[span.first + i]] != 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 } // namespace
@@ -65,28 +76,35 @@ std::int32_t PartSelection::select(std::int32_t *shown, bool crosses, bool by_gr
                                    const Groups &groups, std::span<const ModelPart> parts,
                                    const Bounds *bounds) const noexcept {
   const bool by_place = bounds != nullptr && m_by_place && crosses;
-  const bool grouped = by_place && by_group && groups.spans != nullptr && groups.numbers != nullptr;
-  const auto sees = [&](std::size_t index) {
-    if (const auto span_index = parts[index].culled_in; grouped && span_index >= 0) {
-      const auto &span = groups.spans[span_index];
-      const auto *const first = groups.numbers + span.first;
-      return std::any_of(first, first + std::max<std::int16_t>(span.count, 0),
-                         [&groups](std::int16_t group) {
-                           return groups.seen[group] != 0;
-                         });
+  const auto *const spans =
+      by_place && by_group && groups.numbers != nullptr ? groups.spans : nullptr;
+  std::optional<FrustumSides> sides; // made for the first part that needs them
+  const auto inView = [&](const Bounds &part) {
+    if (!sides) {
+      sides.emplace(m_frustum);
     }
-    return bounds == nullptr || (largeEnough(bounds[index]) &&
-                                 (!by_place || !m_by_view || m_frustum.sees(bounds[index])));
+    return sides->see(part);
   };
   std::int32_t count = 0;
   for (std::size_t i = 0; i < parts.size(); ++i) {
-    if (parts[i].mesh != nullptr && sees(i)) {
-      shown[count++] = static_cast<std::int32_t>(i);
+    if (parts[i].mesh == nullptr) {
+      continue;
     }
+    if (const auto span_index = parts[i].culled_in; spans != nullptr && span_index >= 0) {
+      if (!anySeen(groups, spans[span_index])) {
+        continue;
+      }
+    } else if (bounds != nullptr &&
+               (!largeEnough(bounds[i]) || (by_place && m_by_view && !inView(bounds[i])))) {
+      continue;
+    }
+    shown[count++] = static_cast<std::int32_t>(i);
   }
   return count;
 }
 
+// One call: most models have few parts, and setting up costs more than they do.
+[[gnu::flatten]]
 std::int32_t PartSelection::run(std::int32_t *shown, std::uint8_t crosses, std::uint8_t by_group,
                                 const PartGroupSpan *spans, const std::int16_t *numbers,
                                 const std::uint8_t *seen, const ViewFrustum *frustum,

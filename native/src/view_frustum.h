@@ -22,11 +22,22 @@ struct TurnedBox {
 class ViewFrustum {
 public:
   enum class Sees : std::uint8_t { nothing = 0, crossed = 1, whole = 2 };
+  // `normal * place = distance` on the plane.
+  struct Side {
+    Plane plane;
+    float point[4]; // on the plane
+    float distance;
+  };
 
   // Far, near, left, right, bottom, top.
   static void planesOf(Plane (&planes)[6], const Matrix &view_projection) noexcept;
 
   void set(const Matrix &view_projection) noexcept;
+
+  // Near, far, left, right, bottom, top.
+  [[nodiscard]] const Side &side(std::size_t index) const noexcept {
+    return m_sides[index].side;
+  }
 
   // Sets a bit of `crosses` for each plane that goes through the box.
   [[nodiscard]] Sees test(const Bounds &box, std::uint32_t &crosses) const noexcept;
@@ -42,12 +53,6 @@ public:
   static std::int32_t testTurnedBox(const ViewFrustum *frustum, const TurnedBox *box) noexcept;
 
 private:
-  // `normal * place = distance` on the plane.
-  struct Side {
-    Plane plane;
-    float point[4]; // on the plane
-    float distance;
-  };
   struct alignas(0x10) Slot {
     Side side;
   };

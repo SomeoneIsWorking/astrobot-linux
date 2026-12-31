@@ -140,7 +140,8 @@ on it, not by what it saves. Two parts at a time, one a helper:
    c. views and culling (decomp `docs/notes/culling.md`), in pieces that land alone:
       - what a list draws has one owner, `native/src/view_culling.*`: the game's tests, then what the port leaves out (`port_cuts.*`). Done 12-31;
       - the frustum and the parts (`view_frustum.*`, `model_parts.*`): `frustum_planes_from_matrix`, `view_frustum_from_matrix`, `view_frustum_test`, `view_frustum_test_turned`, `model_part_group_test`,
-        `model_parts_select`. Native since 12-31, six functions of the game's; `view_frustum_test` compares 200,000 random views with 1.6 million shapes each way, to the bit. No start of the game has shown it yet;
+        `model_parts_select`. Native since 12-31, six functions of the game's; `view_frustum_test` compares 200,000 random views with 1.6 million shapes each way, to the bit. Choosing the parts takes 151 instructions
+        for a model of one part, 227 for three and 538 for twelve, the game's 150, 256 and 724 (`--cost`, 12-31). No start of the game has shown it yet;
       - the level a model is drawn at, and the jobs that file a frame's models (`model_levels.*`, `scene_model_jobs.*`, `view_volume.*`): `lod_select`, `model_instance_level_show`, `model_lod_job_a`,
         `model_lod_job_b`, `view_volume_outside_test`, `view_volume_inside_test`. Native since 12-31, six functions of the game's; `scene_model_jobs_test` files 20,000 random scenes of up to eight models through both. The coarser models are
         now part of the native choice: nothing is written into the game's level settings any more. No start of the game has shown it yet;
