@@ -996,11 +996,11 @@ drew. The replays of 12-31 then showed the shadows too cheap for a thread of the
 |---|---|---|---|
 | 1. shadow draws without a texture on a second thread | not built: at most 0.9, before the hand-over | 23.6 | 42 |
 | 2. those with a texture too | not built: at most 0.2 more | 23.6 | 42 |
-| 3. the G-buffer's second half on a third thread | open: 1.5 to 3.8 on paper, rests on a lead nobody has shown | 23.6 | 42 |
+| 3. the G-buffer's second half on a third thread | replaced by plan 0024 | 23.6 | 42 |
 | 4. programs of the compute queues, events | 0.4 to 0.9 | 23.2 to 22.7 | 43 to 44 |
 | 5. commands built apart (cut 3) on what is left | 0.4 to 0.9 | **22.8 to 21.8** | **44 to 46** |
 
-- With package A and the texture table on top, less what they share (j): about 20.8 ms by the lower figures, 48 fps, and about 18.7 in the middle of the range, 53 fps. So 16.7 is out of reach this way unless step 3 holds.
+- With package A and the texture table on top, less what they share (j): about 20.8 ms by the lower figures, 48 fps, and about 18.7 in the middle of the range, 53 fps. So 16.7 is out of reach this way; plan 0024 is the way there.
 - The shadows are smaller than taken here first (1.9 to 2.9 ms): 1.5 ms in the replay, about 1.1 live (c, the replay's commits against the game's 15.1).
 - Memory: a stream ring of 16 MB, command pools and a longer window of prepared draws for each thread, 20 to 40 MB (j).
 
@@ -1074,40 +1074,6 @@ state, and saves time by itself. Step 3 starts with `Image::binding` moved out o
 
 ### A path of its own for solid objects, prepass and sun shadows, 12-31
 
-The one route left that is large enough: these three groups never enter the command processor's thread. Their models and textures lie in buffers and a texture table the path owns, poses and
-object data come from the native list builder, the commands are recorded on a thread of their own and handed over as one finished block in the guest's order. That is plan 0017 and plan 0003 taken to the end. Not
-designed in full: first its ceiling.
+Left out of a replay, these three groups take 13.4 ms from the thread, 7.9 to 9.9 live (c), against a stop fixed at 6. The path is designed in plan 0024, with the ceiling's figures, the two open questions
+answered and the steps.
 
-**Stop, fixed before measuring:** if leaving all three out saves less than 6 ms of the thread, the path is dropped.
-
-**The ceiling's means** (built, not run). `KYTY_CP_REPLAY_LEAVE_OUT=5@1920x1080,0@1920x1080,0@2048x2048` (`docs/probes.md`) makes a replay drop the indexed draws of a pass, named by its written colour targets and depth size,
-before anything of the draw exists. `scratch/ceiling/run.py` runs three pairs in turn on `joined-pieces` and prints thread, draws and instructions a frame, and each other pass's draws and time in both.
-
-- Known before the run, from the logs above (m, replay): solid objects 11.0 ms of the 20.0 in commits, shadows 1.5, prepass 0.7. The replay adds what they cost outside commits and takes off what moves to other passes.
-- Dispatches stay: the shadow maps' clears, and the one between the solid objects. So do draws without an index buffer, about seven a frame in these passes.
-- Later passes then read an empty picture. That changes the chip's work, not which draws the thread gets, since the commands are recorded. What can move is a buffer or texture first used by a dropped draw: its upload falls to a later one. The table of the other passes shows that.
-- It is a ceiling: the path must still check written memory, set the targets up and hand the block over. What that costs is not in it.
-- A replay's draws take about a third longer than the game's, so the live share is smaller than the milliseconds printed.
-
-**What the path needs** (j, from the code and the counts above)
-
-| need | why | there already | missing |
-|---|---|---|---|
-| which objects, in which order | the list is the source, not the packets | the list walks, the list build and the draw layer in `native/`, proven against the game's; joined pieces, shared poses and materials | a way to give the renderer a list instead of packets |
-| the packets gone | they cost the thread by being parsed | the draw packet (`draw_packets`, `DrawGroup`), one packet for several draws | the block's place in the stream: one packet of the port's own that says "the block here" |
-| models | vertices and indices keep their place in 99 % of draws from frame to frame | nothing that owns them; the renderer's buffer cache holds copies it may join or drop | buffers of the path with a rule for when the game frees or streams a model |
-| poses, object and material constants | 46 % of the ring buffers' contents repeat, 5 % keep their place | the builder has the pointers; skinning is a dispatch the thread still runs, whose output the block reads | a ring the path writes, and a proof that the game has finished writing when it copies |
-| materials | 43 pixel shaders; all read descriptors at fixed offsets from one pointer | translation to SPIR-V, the pipeline cache | a second binding layout for them: buffers by the path's ring, textures by a table (cut 1) |
-| textures | the cache may replace or move an image any time (`needs_rebind`), and it alone uploads | the cache's lookup | table entries with an owner: the cache must tell the table when it replaces an image, and keep the old one until the block has run |
-| 266 solid draws whose vertex shader does `buffer_atomic_umax` | they write memory the chip or the game reads later; by whom is not known | | their reader found; until then they stay on the old way, in a pass after the block |
-| draws whose counts the chip writes (culled lists) | the count exists only after the culling dispatch | indirect draws in the renderer | the same buffer read by the block, with its barrier; how many of the 1,016 are such is not counted |
-| who reads the result | the five targets and the scene depth: lighting, effects, see-through objects, motion vectors. The shadow maps: lighting. All as whole images, no pass reads single objects | the cache owns the images and their layouts | targets settled by the thread at the block's place, and marked as written by the chip |
-| order | labels, waits and end of pipe stay with the guest's stream | command buffers submitted in order | the block closed before the thread reaches its place, or the thread waits |
-
-- The order of draws inside a map or the G-buffer does not show, as they test and write depth; two surfaces at equal depth would show it, and none were searched for.
-- The lead problem of the split does not come back in the same form. The source is the game's list, known when the game builds it, not the parsed stream. How long before the packets that is, is not measured.
-- The game's own time to write those packets would fall as well. Not counted.
-
-**The first piece that saves time by itself:** the sun shadow draws without a texture, 84 % of 426. Their pixel shaders are empty, no vertex shader writes memory, the targets are three depth maps, and one pass (lighting) reads
-them. So it needs no material, no texture table and no answer about the atomics, and it does need all the rest: models, poses, a recording thread, the block and its place. It saves at most about 0.9 ms live,
-so it is worth building only as the proof of the mechanism for the solid objects, which hold more than four fifths of the ceiling. The prepass is next (59 draws), then the solid objects by pixel shader, most draws first.

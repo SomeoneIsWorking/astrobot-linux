@@ -1,11 +1,13 @@
 ---
 id: 17
 title: Whole groups of draws made the PC way instead of translated one by one
-status: in-progress
+status: superseded by plan 0024
 created: 2026-12-23
 ---
 
 # Whole groups of draws made the PC way instead of translated one by one
+
+Superseded by [plan 0024](0024-a-path-of-its-own-for-solid-objects.md). Kept for its counts and the rules for reads past a buffer's end.
 
 The user asked on 2026-12-23 (Fedora) whether rewriting the game for PC would help, and is open to the work and its tokens. The limit they set:
 this PC and the Ally are weak for heavy testing, so the plan has to need little of it. On 2026-12-23 the user left the decision to the agent, which goes ahead with the first piece below: static

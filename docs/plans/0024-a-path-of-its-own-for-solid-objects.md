@@ -1,0 +1,109 @@
+---
+id: 24
+title: Solid objects, prepass and sun shadows past the command processor's thread
+status: designed, step 1 next
+created: 2026-12-31
+---
+
+# Solid objects, prepass and sun shadows past the command processor's thread
+
+In Aerial Garden the command processor's thread needs 23.6 ms a frame. Three groups of draws make more than half of it: solid objects (1,014 draws), sun shadows (426)
+and the grass prepass (59). They are built into one finished block by other threads, and the thread only checks the block and puts it in its place. This is plan 0017 taken to the
+end; plan 0003 owns the game side of it. Numbers of 12-31 on `aerial-5-joined-pieces`: **m** measured, **c** computed or counted, **j** judged.
+
+## The ceiling
+
+Three pairs of replays with the three groups left out (plan 0022 has the means), a frame:
+
+| | all | without | less, by pairs |
+|---|---|---|---|
+| thread busy, ms (m) | 26.92 | 13.53 | 13.39 (11.56 to 15.59) |
+| in draws, ms (m) | 19.72 | 6.89 | 12.92 (11.69 to 14.77) |
+| instructions, M (m) | 90.86 | 38.43 | 52.42 (52.06 to 52.94) |
+| the passes that stay, ms (m) | 7.02 | 6.95 | no change; some work moves between them |
+
+Live that is **7.9 to 9.9 ms** (c): 0.15 ms for each million instructions, a low price, or the replay's draw time scaled to the game's (15.1 of 19.7). The thread falls to
+13.7 to 15.7 ms before the path's own cost. The stop of 6 ms is passed.
+
+## The two unknowns
+
+- **The 265 draws whose vertex shader writes memory** (c, four frames). They are plants. Each writes how far it is bent at most into one buffer of 128 bytes, at a number from the draw's
+  constants; number 0 writes nothing, which is 85 of them. The rest use the numbers 1, 2 and 4. A dispatch clears the buffer just before the solid objects. No shader of any queue has its address at the first level of its arguments
+  except these; deeper levels were not searched. The buffers rotate over three frames, so the reader is the game itself, frames later (j).
+- They can therefore go in the block with their shader as it is. The thread marks one range as written by the chip, as it does today for each draw.
+- **Draws whose counts the chip writes: none** in the three groups (c). The performance preset makes them direct.
+- If the 265 stayed on the old way after all, 6.1 to 8.4 ms would be left (c): still over the stop.
+
+## What the design rests on
+
+- The thread's time is in the changes, not in the draws. The solid objects have 381 changes of shader, state or textures a frame, but only 94 different pairs of state and shaders, 140 sets of textures and about 260 textures (c; the
+  textures found at the first level of the arguments, so the last two are lower bounds). The block does the shared work once for each different one.
+- The solid objects lie in one stretch: between the first and the last are one memory write and one dispatch (c). So two blocks at most.
+- **The shaders stay as they are.** The block uses the renderer's translated shaders, pipelines and descriptor layouts, so the 43 pixel shaders need no work and no texture table is needed. That is
+  what makes it smaller than the path plan 0022 described.
+- **The source is the packets, not the game's lists.** They are parsed on a thread of their own already (`CpSequencer`), not on the busy one, they hold everything a draw needs, and a replay has them. Lists from
+  `native/` would spare the game's and the parser's time, which are not the limit; they come last, if at all.
+
+## How a block is made
+
+1. The parser meets a draw the path knows. It keeps the arguments and registers in the block and publishes no operation, so the draw takes no place in the window of 32 and the parser goes on.
+2. The preparing threads do for it what they do today (`DrawPrep::Prepare`, binding plan, buffers with their proofs of being clean).
+3. A builder thread turns the block's draws, in order, into recorder commands in a segment of its own (`CommandStream`). What it cannot settle it gives back.
+4. At the end of the stretch the thread reaches the block's operation. It settles the targets, checks the block (below) and hands the segment to the recorder. If the check fails, it draws the block's draws the old way.
+5. Draws the path does not know go the old way in their place, before the block. That also gives the builder time.
+
+The order between block and other draws changes. All of them test and write depth, so only two surfaces at equal depth can show it.
+
+## Who owns what
+
+| | owner | freed, streamed, level change | the cache holds the same |
+|---|---|---|---|
+| models | the buffer cache; the builder reads through `FindBufferShared` | the cache's structure log names the range: the block is refused, the old way uploads | is the same copy |
+| constants, poses | the block's own ring (16 MB), copied from the game's memory when CPU-written and at most 16 KB; larger or chip-written ones by the cache's copy, else back | copied, so nothing to free; the ring is released by the tick of the hand-over | a clean range is bound from the cache |
+| textures | the texture cache. The builder uses image and view from a table of the block, one entry for each different texture | the thread looks each entry up once at the hand-over; another image, view or layout refuses the block | is the same image |
+| pipelines, samplers | their caches; both can be asked from any thread, and pipelines are never freed | a pipeline not built yet: the draw goes back | the same |
+| recording | the builder encodes, the recorder thread replays the segment in the thread's stream, one timeline | none | none |
+| the place in the stream | the parser, one operation at the end of the stretch; waits, labels and end of pipe close the block before them | a level change is a new set of misses, drawn the old way for a frame | none |
+
+What stays on the thread for a frame with all three groups (j): targets of the passes as today, about 260 textures looked up, the ranges against the structure log, use marks, one written range and the hand-over: 0.2 to 0.5 ms.
+
+## Wrong pictures, and what catches them
+
+| fault | what is seen | check |
+|---|---|---|
+| a buffer or texture replaced after the builder read it | wrong or old model or texture | the thread's check; planted: a structure change between build and hand-over must refuse the block |
+| constants read before the game had finished writing | parts jump or lag | live only: the copied bytes are compared at the hand-over and differences counted; planted: one byte changed must be counted |
+| a wrong offset, pipeline or state | broken shapes, wrong material | compare mode: the thread also resolves each of the block's draws the old way and compares pipeline, buffers, offsets, bytes, textures and dynamic state; planted: one offset moved |
+| a draw lost or drawn twice | missing or doubled object | draws of block, given back and old way add up to the parsed ones; the digest of resolved bindings, a sum over draws, is equal with the path on and off; planted: one draw dropped |
+| wrong order | flicker where surfaces coincide | targets of turns 25 and 60 equal byte for byte |
+| a missing barrier or layout | noise, seen on some drivers only | Vulkan validation with synchronization checks |
+| threads disturbing each other | rare | the engine test in a ThreadSanitizer build |
+
+The old way stays for every draw the path does not know: compared by class, not by a list of exceptions.
+
+## Steps
+
+Live ms of the thread (c). A solid object that continues the draw before costs 2.2 us, one that changes something 12 to 16 us more; the lower figure of step 1 takes the mean price of a draw instead, 6.7 us.
+
+| step | draws, changes | less, before the path's cost | less, net | thread left | size, rough |
+|---|---|---|---|---|---|
+| 1. the mechanism, for the solid objects of two shader pairs (`vs:50085ad00`, `vs:500924900`) | 232, 146 | 1.6 to 2.9 | **1.3 to 2.6** | 22.3 to 21.0 | 6 new files, 5 changed, 1,800 lines with tests |
+| 2. all other solid objects, the plants' written range included | 782, 235 | 4.6 to 5.6 | 4.4 to 5.4 | 17.9 to 15.6 | 400 lines |
+| 3. prepass and sun shadows | 485, 149 | 1.4 to 1.8 | 1.1 to 1.6 | **16.8 to 14.0** | 300 lines |
+| 4. the game's lists in place of packets | | 0 on this thread | 0 | | open; only if parser or game become the limit |
+
+- **Why step 1 is these two.** They are 23 % of the solid draws and 38 % of their changes, so they carry the most time for the fewest shaders, write no memory, and stand clear of the noise of a window (about 1 ms). The untextured shadows give 0.9 at most. Shadows with the prepass give 1.1 to 1.6, the same size, but leave out what the
+  larger steps need: textures and five targets.
+- **Expected of step 1: 1.9 ms.** Under 0.95 live the work stops. Step 2: 4.9, stop under 2.4. Step 3: 1.3, stop under 0.65.
+- By the thread, all steps give 60 to 71 fps. The figures assume that the block is ready when the thread reaches it. Nobody has measured that; it is the largest risk, and the step 1 counter (how long the thread waited for the block) shows it.
+- Workers: preparing a draw costs them as much as today. The builder adds about one third of a thread (j).
+
+## The chip
+
+It takes about 16.5 ms (15 to 18) and becomes the limit, so 60 fps needs it below that as well.
+
+- **The path itself saves little.** The same draws reach the chip. Models hidden whole are left out already. The builder may sort the block's draws from front to back, since their order does not show; the solid objects take 4.1 to 4.8 ms and the
+  part spent on covered pixels is not known. To be tried when step 2 stands (j: 0 to 0.4 ms).
+- **Belong to this work:** images not read back just before they are overwritten (0.2 to 0.3 c): the block settles its targets once and knows they are overwritten.
+- **Next to it, not part of it:** the output pass at the window's size (0.3 c). Coarser leaves gained nothing live and stay out.
+- Together 0.5 to 1.0 ms: about 15.7 in the middle, 64 fps, and 58 at the upper end.
