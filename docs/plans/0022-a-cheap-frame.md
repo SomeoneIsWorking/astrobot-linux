@@ -123,6 +123,10 @@ Three maps of the sun's shadow are drawn every frame, 1,589 draws in Aerial Gard
   camera has moved, and is drawn at once when it does not. Its shadows get 15 % coarser, and moving things in the distance step.
 - Test: `far_shadows_test` moves a camera through the game's own fit for 16 frames: each map covers its part of the picture, the
   shaders look where the casters were drawn, and the maps are drawn 8 and 4 times. Not seen in the game.
+- Fixed on 12-31: the wider map had its shift in depth in the projection, and the game takes such a view for a perspective. The lists
+  of a kept map were built and drawn all the same, over the map that was not cleared, and the lists of all wide maps were culled by
+  the rules for a perspective. The shift is now in the view, where the game has its own bias. All figures for `kept-far-shadows` below are
+  from before that; which part of the 430 draws they show came from the wrong culling is not known. Not seen in the game since.
 - In the running game: `ctl lighter ... kept-far-shadows`; the library logs how often each map was kept. Not among the installed
   choices.
 

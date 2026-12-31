@@ -54,12 +54,17 @@ struct Widening {
     }
   }
 
-  void widenProjection(Matrix &projection) const noexcept {
+  // The shift in depth goes into the view: a projection with one counts as a perspective.
+  void widen(Matrix &view, Matrix &projection) const noexcept {
     for (auto &row : projection.rows) {
       for (std::size_t i = 0; i < 3; ++i) {
-        row[i] = row[i] * kScale + row[3] * shift[i];
+        row[i] *= kScale;
       }
     }
+    for (std::size_t i = 0; i < 2; ++i) {
+      projection.rows[3][i] += shift[i];
+    }
+    view.rows[3][2] += shift[2] / projection.rows[2][2];
   }
 
   // Both are stored transposed: a row of `to` gives one map coordinate, a row of `from` one of the
@@ -168,15 +173,17 @@ void FarShadows::fitted(void *setup) noexcept {
     copy(map.eye, eye);
     map.sun = sun;
     const Widening wider(map.view, map.projection, size);
-    wider.widenProjection(map.projection);
+    wider.widen(map.view, map.projection);
     wider.widenMapping(map.to_map, map.from_map);
     const auto to_clip = guest_math::multiply(map.view, map.projection);
     const auto planes =
         guest::pointer<void(float *, const Matrix *)>(guest_symbols::frustum_planes_from_matrix);
     planes(map.planes.data(), &to_clip);
+    copy(view, &map.view);
     copy(projection, &map.projection);
     copy(to_maps[i], &map.to_map);
     copy(from_maps[i], &map.from_map);
+    copy(field<Matrix>(casters, CasterView::view), &map.view);
     copy(field<Matrix>(casters, CasterView::projection), &map.projection);
     std::memcpy(casters + CasterView::planes, map.planes.data(), sizeof(map.planes));
 

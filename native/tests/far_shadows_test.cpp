@@ -4,6 +4,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "original_code.h"
+#include "port_cuts.h"
 
 #include <algorithm>
 #include <array>
@@ -279,6 +280,15 @@ int entries() {
                                   clearsOfFrame(), clearsOfFrame()};
   failed += check(clears == std::array<int, 5>{3, 1, 2, 1, 3},
                   "only the maps that are drawn are cleared");
+  // The fifth frame drew all; the sixth keeps the middle map.
+  setup->fit(Camera({0, 2, 0}, 0));
+  const auto drawsNothing = [&setup](std::size_t map) {
+    astrobot::BuildJob job{};
+    job.projection = setup->projection(map);
+    job.view = setup->view(map);
+    return astrobot::PortCuts({}, astrobot::bucketHash("Shadowmap"), job).wholeList();
+  };
+  failed += check(drawsNothing(1) && !drawsNothing(0), "a kept map's lists are empty");
   return failed;
 }
 
