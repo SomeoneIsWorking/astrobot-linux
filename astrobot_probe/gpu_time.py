@@ -124,7 +124,7 @@ class GpuTimeWindow:
         (self.folder / GATE).unlink()
         self.end = time.monotonic()
 
-    def collect(self, label: str, out: Path) -> list[str]:
+    def collect(self, label: str, out: Path, clock: list[float]) -> list[str]:
         """Waits for the captures started in the window to be written; writes `out`, returns report lines."""
         # A capture starts only at a frame boundary; one frame line later none can still start, and
         # the frame lines on both sides of the window's end are in.
@@ -137,9 +137,9 @@ class GpuTimeWindow:
         frames = [read_capture(self.folder / f"gpuops-{flip}.csv", totals[flip]) for flip in started]
         rates = self.game.rates()
         window = {"seconds": self.end - self.start,
-                  "frames": frame_at(rates, self.end) - frame_at(rates, self.start)}
+                  "frames": frame_at(rates, self.end) - frame_at(rates, self.start), "gpu_mhz": clock}
         out.write_text(json.dumps({"window": window, "captures": frames}), encoding="utf-8")
-        return window_report(label, window, frames)
+        return window_report(label, window, frames, clock)
 
 
 def percentile(values: list[float], fraction: float) -> float:
@@ -189,7 +189,8 @@ def frame_classes(frame: dict) -> dict[str, int]:
     return classes
 
 
-def window_report(label: str, window: dict, frames: list[dict]) -> list[str]:
+def window_report(label: str, window: dict, frames: list[dict], clock: list[float]) -> list[str]:
+    """Every pass class; `clock` is the chip's MHz in the window, without which its times compare with no other's."""
     passes = [frame for frame in frames if frame["pass_stamps"]]
     lines = [f"[gpu] {label}: {len(frames)} captured frames ({len(passes)} with pass stamps) over "
              f"{window['frames']:.0f} presents"]
@@ -198,19 +199,14 @@ def window_report(label: str, window: dict, frames: list[dict]) -> list[str]:
     busy = [frame["busy_ns"] / 1e6 for frame in passes]
     gaps = [frame["gap_ns"] / 1e6 for frame in passes]
     lines.append(f"[gpu] {label}: busy p50 {percentile(busy, 0.5):.2f} p99 {percentile(busy, 0.99):.2f} ms, "
-                 f"gaps between command buffers p50 {percentile(gaps, 0.5):.2f} ms per frame")
-    sizes: dict[tuple[int, int] | None, int] = defaultdict(int)
-    for frame in frames:
-        sizes[render_size(frame)] += 1
-    lines.append(f"[gpu] {label}: rendered at " + ", ".join(
-        f"{f'{size[0]}x{size[1]}' if size else 'no G-buffer'} in {count} frames"
-        for size, count in sorted(sizes.items(), key=lambda item: -item[1])))
+                 f"gaps between command buffers p50 {percentile(gaps, 0.5):.2f} ms per frame, at "
+                 + (f"{percentile(clock, 0.5):.0f} MHz ({min(clock):.0f} to {max(clock):.0f})" if clock else "an unknown clock"))
     per_class: dict[str, list[float]] = defaultdict(list)
     for frame in passes:
         for name, ns in frame_classes(frame).items():
             per_class[name].append(ns / 1e6)
     ranked = sorted(per_class.items(), key=lambda item: -sum(item[1]) / len(passes))
-    for name, values in ranked[:8]:
+    for name, values in ranked:
         values += [0.0] * (len(passes) - len(values))
         lines.append(f"[gpu] {label}: {name} p50 {percentile(values, 0.5):.2f} p99 {percentile(values, 0.99):.2f} ms")
     return lines

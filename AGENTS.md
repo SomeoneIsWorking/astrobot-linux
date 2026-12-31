@@ -31,6 +31,7 @@ Facts for agents; rules live in the global instructions.
   busy; this PC builds. Focused test of its parsing: `uv run --frozen python -m unittest tests.test_measure`.
 - Focused test of the GPU time summaries (`astrobot_probe/gpu_time.py`): `uv run --frozen python -m unittest
   tests.test_gpu_time`; the fork's gate and stamps test: `./shader_recompiler_compute_tests --gpu-op-profile-only`.
+- Focused test of the `spot` steps (`astrobot_probe/spot.py`): `uv run --frozen python -m unittest tests.test_spot`.
 - Focused tests of the DXC install (`tools/dxc.py`) and the game config's renderer switches:
   `uv run --frozen python -m unittest tests.test_dxc tests.test_config`; of the SDK's sparse checkout:
   `uv run --frozen python -m unittest tests.test_kyty_build`.

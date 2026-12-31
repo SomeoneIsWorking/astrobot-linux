@@ -17,6 +17,9 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
                                                  (with `serve --gpu-time`, also GPU time per pass)
   {"record_lists": "garden"}                     two frames' display lists for weigh_lists
                                                  (with `serve --native-control`)
+  {"spot": 60}                                   the camera has stopped, at the place of the session's first `spot`;
+                                                 an error after that many seconds (needs --native-control)
+  {"keep": "until ..."}                          cleaning up scratch leaves the session's folder alone
   {"lighter": ["shared-poses"]}                  what the draw lists leave out, [] for nothing (same option;
                                                  names: native_pieces.LIGHTER)
   {"renderer": {"KYTY_COARSE_TRANSPARENTS": "1"}}   the renderer's live switches (same option)
@@ -41,10 +44,12 @@ from .gpu_time import GpuTimeWindow
 from .grass_density import GrassCounters
 from .meter import WindowMeter
 from .pad import PadControl
+from .spot import Camera, Spot, cameras
 
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
+KEEP_MARKER = ".scratch-keep"  # scratch_gc.py passes over a folder with it
 CONTROL = "native-control"  # the native pieces' folder in the session's
 INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
 
@@ -59,7 +64,16 @@ class StepRunner:
         self.gpu = gpu
         self.report: list[str] = []
         self.files: list[Path] = []
+        self.spot = Spot(self.camera)
         self.log_cursor = 0
+
+    def camera(self) -> Camera:
+        """The camera of the frame being drawn now."""
+        lists = native_pieces.record_lists(self.out / CONTROL, self.out / "spot.lists")
+        seen = cameras(lists)
+        lists.unlink()
+        lists.with_suffix(".depth").unlink()
+        return seen[max(seen)]
 
     def wait(self, frames: int, timeout_s: float = STEP_TIMEOUT_S) -> None:
         self.game.wait_frame(self.game.frame + frames, timeout_s)
@@ -93,6 +107,10 @@ class StepRunner:
             self.files.append(path)
         elif "record_lists" in step:
             self.files.append(native_pieces.record_lists(self.out / CONTROL, self.out / f"{step['record_lists']}.lists"))
+        elif "spot" in step:
+            self.report.append(f"[spot] {self.spot.reach(float(step['spot']))}")
+        elif "keep" in step:
+            (self.out / KEEP_MARKER).write_text(f"{step['keep']}\n", encoding="utf-8")
         elif "lighter" in step:
             native_pieces.choose_lighter(self.out / CONTROL, step["lighter"])
         elif "renderer" in step:
@@ -132,7 +150,7 @@ class StepRunner:
                                 for line in self.game.lines(first) if KYTY_STATS.match(line)]
                 if self.gpu:
                     gpu_file = self.out / f"{step['measure']}-gpu.json"
-                    self.report += self.gpu.collect(step["measure"], gpu_file)
+                    self.report += self.gpu.collect(step["measure"], gpu_file, meter.gpu_mhz)
                     self.files.append(gpu_file)
         else:
             raise ValueError(f"unknown step {step}")

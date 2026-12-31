@@ -156,6 +156,11 @@ class WindowMeter:
         self._host.swap_out_pages = vmstat["pswpout"] - self._vmstat["pswpout"]
         return self._report()
 
+    @property
+    def gpu_mhz(self) -> list[float]:
+        """The shader clock in the window, once a second."""
+        return self._host.gpu_mhz
+
     def _read(self) -> None:
         assert self._perf.stderr is not None
         current_time = None

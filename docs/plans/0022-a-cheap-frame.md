@@ -384,10 +384,17 @@ uv run --frozen python -m astrobot_probe ctl route routes/lighter-lists.json
 ```
 
 Six choices, three windows of 370 frames each (about 30 s a choice at 37 fps), the second round in reverse order, and a fourth window of today's
-choices at the end. Hidden models are left out in every one. All are at 1080p without upscaling or generated frames, but for `720p`. Each window
-reports the size it was drawn at, the chip's clock and the ledger. Pictures of each choice are for the user to judge.
+choices at the end. Hidden models are left out in every one. All are at 1080p without upscaling or generated frames, but for `720p`. Pictures of
+each choice are for the user to judge.
 
-A difference counts when all three windows of a choice lie outside the range of the four of `installed`.
+- Before each window the route reads the camera from the game (`spot`): the first waits until it has stood still for 3 s, the others stop the route
+  when it is more than 0.25 m or 1 degree from there. So no window falls on the flight in.
+- Each window reports the size it was drawn at, the chip's clock beside its busy time, every pass, and the ledger with the draws a frame. Its
+  `-gpu.json` holds each pass and shader of each captured frame.
+- The session's folder is marked `.scratch-keep`. The mark goes when the results are in this plan.
+
+A difference counts when all three windows of a choice lie outside the range of the four of `installed`. Chip times are compared only between
+windows whose median clocks are within 3 %; others are given with their clock and called not comparable.
 
 | result | what follows |
 |---|---|

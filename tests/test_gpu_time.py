@@ -69,9 +69,11 @@ class GpuTime(unittest.TestCase):
         self.assertEqual(dict(gpu_time.frame_classes(self.frame())),
                          {"G-buffer": 9000000, "shadow 2048": 2000000, "outside passes: compute": 1500000})
 
-    def test_window_names_the_render_size(self):
-        lines = gpu_time.window_report("garden", {"seconds": 10.0, "frames": 300.0}, [self.frame()])
-        self.assertIn("[gpu] garden: rendered at 1920x1080 in 1 frames", lines)
+    def test_window_gives_its_clock(self):
+        window = {"seconds": 10.0, "frames": 300.0}
+        lines = gpu_time.window_report("garden", window, [self.frame()], [2025.0, 2343.0, 2343.0])
+        self.assertIn("at 2343 MHz (2025 to 2343)", lines[1])
+        self.assertIn("an unknown clock", gpu_time.window_report("garden", window, [self.frame()], [])[1])
 
     def test_report_of_a_batch(self):
         batch = self.folder / "b"
