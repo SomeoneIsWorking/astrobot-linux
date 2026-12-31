@@ -218,16 +218,41 @@ constexpr std::uint32_t kAppears = 6;
 
 // How long things take in the test, in frames.
 struct Walk {
-  int loads = 0;  // state 1 waits until nothing loads
-  int resets = 0; // from the level being put back to the end of the reset
+  int loads = 0;    // state 1 waits until nothing loads
+  int resets = 0;   // from the level being put back to the end of the reset
+  int textures = 0; // to fetch, one a frame, once the scene has been drawn for a while
   bool room_is_put_back = false;
+  int drawn = 0; // frames of the scene at the checkpoint
+  bool dark = false;
+  int dark_frames = 0;
 };
 Walk g_walk;
+
+// The game's settings with the texture streamer in them: idle until something is asked for.
+alignas(16) std::byte g_settings[0x330000];
+constexpr std::size_t kIdle = 0x323d20 + 0x134;
+constexpr int kDrawnFor = 5; // frames until a texture is asked for
+
+bool streamerIsIdle() {
+  return field<bool>(g_settings, kIdle);
+}
+bool nothingLoads(void *) {
+  return true;
+}
+void streamerRuns() {
+  const bool asked = g_walk.drawn > kDrawnFor && g_walk.textures > 0;
+  g_walk.textures -= asked ? 1 : 0;
+  field<bool>(g_settings, kIdle) = !asked;
+}
 
 bool stateSet(void *manager, std::uint32_t state, bool) {
   g_seen.states.push_back(state);
   g_seen.way.push_back("state " + std::to_string(state));
   field<std::uint32_t>(manager, RespawnManager::kState) = state;
+  if (state == kAppears) {
+    g_walk.drawn = 0;
+    g_walk.dark = LevelResume::staysDark();
+  }
   if (state == kPutBack) {
     reset() = Reset::Asked;
     g_walk.room_is_put_back = false;
@@ -259,6 +284,15 @@ void statesUpdated(void *manager, float) {
     }
     break;
   case kAppears:
+    ++g_walk.drawn;
+    if (g_walk.dark) {
+      ++g_walk.dark_frames;
+      g_walk.dark = !LevelResume::shows();
+      if (g_walk.dark) {
+        break;
+      }
+      check(g_walk.textures == 0, "the picture comes back once its textures are there");
+    }
     field<std::uint32_t>(g_game.marker, 0x130) = markerOnTheWay();
     field<std::uint64_t>(manager, 0x110) = 0;
     field<bool>(manager, RespawnManager::kRestores) = false;
@@ -280,6 +314,7 @@ template <int Which> void restored() {
 void frame() {
   constexpr float kFrame = 1.0F / 60;
   Respawn::restore(g_game.manager, kFrame);
+  streamerRuns();
   if (reset() == Reset::Asked) {
     reset() = Reset::Runs;
   } else if (reset() == Reset::Runs && g_walk.room_is_put_back) {
@@ -325,6 +360,7 @@ void fill() {
   std::memset(static_cast<void *>(&g_game), 0, sizeof(g_game));
   field<void *>(static_cast<std::byte *>(__builtin_thread_pointer()) - 0x10, 0) = nullptr;
   *pointer<void *>(symbols::g_main) = g_game.main;
+  *pointer<void *>(symbols::g_gfx_settings) = g_settings;
   field<void *>(g_game.main, 0x0) = g_game.context;
   field<void *>(g_game.main, 0x18) = g_game.room;
   field<void *>(g_game.main, 0xf8) = g_game.manager;
@@ -622,26 +658,32 @@ bool standsAt(std::uint32_t marker, const std::array<float, 16> &place) {
 }
 
 // The whole way, frame by frame, beside that of a death that takes as long.
-void checkWholeWay(int loads, int resets) {
+void checkWholeWay(int loads, int resets, int textures) {
   constexpr int kLongerThanAnyWait = 1000;
   restart();
-  g_walk = {.loads = loads, .resets = resets};
+  g_walk = {.loads = loads, .resets = resets, .textures = textures};
   stateSet(g_game.manager, kFades, true);
   check(playsWithin(kLongerThanAnyWait), "a death comes back");
+  check(g_walk.dark_frames == 0, "after a death the picture comes back as the game has it");
   const auto death = g_seen.way;
 
   comeIntoTheLevel();
   // The level is not ready at first.
   field<bool>(g_game.objects, 0x31) = false;
+  bool dark = true;
   for (int i = 0; i < loads; ++i) {
+    field<std::array<float, 4>>(g_game.context, 0x334) = {0, 1, 2, 1}; // the game's way in
     frame();
+    dark &= field<std::array<float, 4>>(g_game.context, 0x334) == std::array<float, 4>{};
   }
+  check(dark, "the level's start is not shown on the way");
   check(g_seen.states.empty(), "nothing is put back while the level loads");
   field<bool>(g_game.objects, 0x31) = true;
-  g_walk = {.loads = loads, .resets = resets};
+  g_walk = {.loads = loads, .resets = resets, .textures = textures};
   frame(); // the way begins
   check(playsWithin(kLongerThanAnyWait), "the way back ends, and the player plays");
   check(standsAt(example().marker, example().place), "he plays at the noted checkpoint");
+  check(g_walk.dark_frames > textures, "it is dark there for as long as textures come in");
   auto way = g_seen.way;
   check(std::erase(way, "the noted records") == 2 && way == death,
         "the way is that of a death, except for the checkpoint");
@@ -740,6 +782,8 @@ void redirectAll() {
   redirect(symbols::room_objects_restore, restored<2>);
   redirect(symbols::room_reset, restored<3>);
   redirect(symbols::coins_clear_pending_objects, restored<4>);
+  redirect(symbols::app_context_loaded, nothingLoads);
+  redirect(symbols::texture_streamer_is_idle, streamerIsIdle);
 }
 
 } // namespace
@@ -786,10 +830,11 @@ int main(int argc, char **argv) {
                 "the level's start is kept when it is the noted checkpoint");
   checkCommand();
   constexpr int kMinutes = 5 * 60 * 60; // five of them, in frames
-  checkWholeWay(0, 0);
-  checkWholeWay(kMinutes, 0);
-  checkWholeWay(0, kMinutes);
-  checkWholeWay(kMinutes, kMinutes);
+  checkWholeWay(0, 0, 0);
+  checkWholeWay(kMinutes, 0, 1);
+  checkWholeWay(0, kMinutes, 100);
+  checkWholeWay(0, 0, kMinutes);
+  checkWholeWay(kMinutes, kMinutes, kMinutes);
   checkLeaving();
   std::filesystem::remove_all(folder);
   std::printf("%s\n", g_failed == 0 ? "level_resume: passed" : "level_resume: FAILED");

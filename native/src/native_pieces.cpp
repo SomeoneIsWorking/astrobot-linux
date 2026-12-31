@@ -38,9 +38,11 @@
 #include "render_levels.h"
 #include "renderer_frame.h"
 #include "respawn.h"
+#include "respawn_arrival.h"
 #include "sound_categories.h"
 #include "stage_jobs.h"
 #include "state_flush.h"
+#include "texture_streamer.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -393,6 +395,7 @@ void putRenderLevels() {
       LevelResume::start(file, "_sd_mem"); // where libSceSaveData keeps it, in the run folder
     }
     for (const auto pieces : {LevelChoice::replacements(), Respawn::replacements(),
+                              RespawnArrival::replacements(), TextureRequests::replacements(),
                               CheckpointState::replacements(), CoinCounter::replacements()}) {
       for (const auto &piece : pieces) {
         put(piece);

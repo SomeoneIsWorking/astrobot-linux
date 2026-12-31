@@ -2,6 +2,7 @@
 
 #include "lucent/log.h"
 #include "player_save.h"
+#include "picture_fade.h"
 #include "respawn_manager.h"
 #include "running_level.h"
 
@@ -83,6 +84,7 @@ void LevelResume::follow(Part part) noexcept {
 
 void LevelResume::leave() noexcept {
   m_way = Way::None;
+  m_scene.leave();
   if (m_kept.exchange(false)) {
     m_file.forget();
   }
@@ -128,12 +130,29 @@ void LevelResume::update(void *manager, float seconds) noexcept {
   if (resume == nullptr) {
     return;
   }
+  if (const Way way = resume->m_way; way == Way::Starts || way == Way::Started) {
+    PictureFade::staysDark(); // the level's start, with the flight there, is not where he goes on
+  }
   try {
     resume->step(manager, seconds);
   } catch (const std::exception &error) {
     resume->m_way = Way::None;
     lucent::error("resume", "the level goes on from its start: {}", error.what());
   }
+}
+
+bool LevelResume::staysDark() noexcept {
+  auto *const resume = s_resume.load();
+  if (resume == nullptr || resume->m_way != Way::Leaves) {
+    return false;
+  }
+  resume->m_scene.start();
+  return true;
+}
+
+bool LevelResume::shows() noexcept {
+  auto *const resume = s_resume.load();
+  return resume == nullptr || resume->m_scene.isReady();
 }
 
 void LevelResume::step(void *manager, float seconds) {

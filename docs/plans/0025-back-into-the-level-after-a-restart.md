@@ -1,7 +1,7 @@
 ---
 id: 25
 title: Back into the level after a restart
-status: open, notes at checkpoints seen in one hidden run; the resume is built and tested offline, not yet seen in the game
+status: open, installed 2026-12-31 with rocks and ground coarse at first; the dark wait against that is built and tested offline, not yet seen in the game
 created: 2026-12-31
 ---
 
@@ -60,6 +60,15 @@ Built on 12-31 (`native/src/level_resume.*`, on with `ASTROBOT_RESUME=<file>`, w
 - **Fifth hidden session** (12-31, limit 4500 MB): that repair hung. The level came in, then nothing but sky until the game was ended 50 s later. `LevelResume::putBack` in `native/src/level_resume.cpp` waited in state 3 for `checkpoint_restore`, which
   refuses while the room is being reset; state 3 is what asks for that reset, and it ends only after `respawn_restore`, which `putBack` held back. The test had no reset in it and passed. Now nothing of the port runs in the middle: while the
   player still plays at the level's start, `RunningLevel::goBack` puts the noted records where the game keeps those of its last checkpoint, sets marker, mode and place, and enters state 1.
+- **Sixth and seventh hidden sessions** (12-31, the present way, limit 4500 MB): the start arrives at the checkpoint both times. The rocks and the ground are coarse when the picture opens and get sharp while the streamer
+  still fetches: read from the running game, 73 of 122 drawn ones were still coarse 40 s after one start.
+  - Cause: state 6 of the way back (`respawn_arrival_enter`) opens the picture as soon as the player is placed. After a death the textures are still there; after a start none is, and they are fetched only once they are drawn. The ship showed
+    because the level's own way in opens the picture at the level's start.
+  - Now (`native/src/scene_wait.*`, `picture_fade.*`, `respawn_arrival.*`, `texture_streamer.*`) the picture stays dark from the level's start until the scene at the checkpoint is there: it is drawn behind the dark for ten frames, then the
+    streamer has to find nothing left in ten passes, by the flag the game itself waits on (`GfxTextureStreamer` +0x134). A death is not changed.
+  - It ends without a clock: every pass that is not done asks for a texture, and once one was asked for ten times the wait is over, because the game itself would ask for it for ever (a file that cannot be read, or a pool too small for
+    what is drawn). Then the picture opens with what there is. The streamer is never paused for this: the jobs that load a level's parts rely on their own pause.
+  - `texture_streamer_test` runs the game's own streamer thread with the wait beside it: 3000 random ways with loading, pauses, files that fail, a pool that is too small and scenes that change.
 - **It never gives up** (the user, 12-31): no timer ends the way back or puts the player at the level's start; he arrives at the checkpoint however long loading takes. So a hang has to be ruled out by the order of the steps, and the
   test runs the way with a load and a reset of five minutes, alone and together.
 - **A note is tried once.** It is marked on the disk before the level is loaded and cleared after three seconds of play at the checkpoint, so one that led to a crash or a level that did not load gives a normal start the next time.
@@ -73,7 +82,7 @@ Steps:
 2. Done 12-31, in one hidden run (save and note were both there after the game was killed at a checkpoint; the fault above was found there, and its repair has not been run): while playing, write level, checkpoint and the object records to a file of the port's own at each checkpoint (after `checkpoint_activate`), so that it is there however the game ends. It goes when the level is left or
    finished.
 3. Built and seen in two hidden runs on 12-31, with the faults above, without a question, as the user's wish of 12-06 has it: at the next start, go on in that level at that checkpoint. If the file does not fit the save, start normally.
-4. Hidden starts with a copy of the save, never the player's own. Seen 12-31: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back (by the way of the fourth session; the present one has only been seen in the test). Open: sharp rocks after it, no flight showing, and leaving through the pause menu.
+4. Hidden starts with a copy of the save, never the player's own. Seen 12-31: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back (by the way of the fourth session; the present one has only been seen in the test). Open: ground sharp when the picture opens, no ship showing, and leaving through the pause menu.
 5. Port what the way back still only relies on as read: first the circle around the respawn manager with the room's reset, then the texture streamer; the streamer first if the starts of step 4 show that the game lacks the fine levels (plan
    0003, main part 2).
 6. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "checkpoint_note.h"
+#include "scene_wait.h"
 
 #include <atomic>
 #include <cstdint>
@@ -28,6 +29,11 @@ public:
   static void checkpoint(void *manager, bool saves) noexcept;
   // Once a frame, after the respawn manager's own update.
   static void update(void *manager, float seconds) noexcept;
+  // The player has been put at a checkpoint: whether the picture stays dark for now. Then `shows`
+  // is asked once a frame.
+  [[nodiscard]] static bool staysDark() noexcept;
+  // The scene there has come in.
+  [[nodiscard]] static bool shows() noexcept;
 
 private:
   LevelResume(std::filesystem::path file, std::filesystem::path saves);
@@ -43,6 +49,7 @@ private:
 
   static std::atomic<LevelResume *> s_resume;
 
+  SceneWait m_scene; // at the checkpoint, before it is shown
   CheckpointNoteFile m_file;
   CheckpointNote m_note;     // the one to go back to
   float m_played = 0;        // seconds there
