@@ -11,7 +11,8 @@ without the user's word, which was wrong).
 
 | Date | Asked for | State |
 |---|---|---|
-| 12-31 | A suspended game is kept on disk and comes back after a restart (passed on by the openSU session; device not noted). The older wish of 12-06, a restart back into the level at its last checkpoint, is the same work | **open**, not started. The whole state is judged out of reach; level and last checkpoint is the plan. Plan 0025 |
+| 12-31 | A suspended game is kept on disk and comes back after a restart (passed on by the openSU session; device not noted) | **withdrawn** the same day, as the openSU session reports: openSU takes its suspend out |
+| 12-06 | A restart goes straight back into the level, at its last checkpoint | **open**, not started; it had been left unbuilt without a word. Plan 0025 |
 | 12-30 | The game itself is to be much cheaper to run. This PC should hold it as easily as it holds a good PC port of a 3D platformer: Ratchet & Clank: Rift Apart at 1440p and 60 fps was the example | **open**, first. Installed so far: 59 fps at the hourglass gate, where it was 44 before the work of 12-30. Plan 0022 |
 | 12-29, 12-30 | Port the game: replace parts of it with native code instead of studying it as a black box or trimming single costs | **open**. Native and played: display list walks, their arrays, the list build, the draw layer. Plan 0003 |
 | 12-30 | How far the drawing straight to the PC renderer is (asked by name) | **open**: draws of one material reach the renderer as draws, installed since the evening of 12-30, with no speed gain shown. Sending a whole group as one draw was stopped on 12-30: counted on the recorded frames it saves 10 % of the processor's work at best. Next are the draws that cost most, plan 0022 part 8. Plan 0003 |
