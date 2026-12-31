@@ -92,6 +92,7 @@ struct alignas(std::uint64_t) ListChoices {
 // What the player gets.
 inline constexpr ListChoices kInstalledChoices{
     .shares_poses = true,
-    .cuts = {.depth_prepass = true, .small_shadows = true, .hidden_models = true}};
+    .cuts = {.depth_prepass = true, .small_shadows = true, .hidden_models = true},
+    .joined_pieces = true};
 
 } // namespace astrobot

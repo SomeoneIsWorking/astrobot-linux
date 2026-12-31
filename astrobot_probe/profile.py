@@ -11,6 +11,7 @@ function's share over its callees; chains stop at code built without frame point
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -21,17 +22,19 @@ INCLUSIVE_ENTRIES = 40
 
 def _perf(*args: str) -> str:
     """Runs perf; a failure is the step's error, with perf's own message."""
-    done = subprocess.run(["perf", *args], capture_output=True, text=True)
+    # No debug files from the network: perf would fetch one for every system library.
+    done = subprocess.run(["perf", *args], capture_output=True, text=True, env=os.environ | {"DEBUGINFOD_URLS": ""})
     if done.returncode != 0:
         raise RuntimeError(f"perf {args[0]} failed ({done.returncode}): {" | ".join(done.stderr.strip().splitlines()[:4])}")
     return done.stdout
 
 
 def _report(data: Path, *options: str, children: bool = False) -> list[list[str]]:
-    """`perf report` rows as fields: the share first (with `children`, the inclusive share), then the sort keys."""
+    """`perf report` rows as fields: the share first (with `children`, the inclusive share), then the sort keys.
+    Inlined functions count for the one they are in: finding them takes perf minutes."""
     mode = ["--children", "-g", "none"] if children else ["--no-children"]
     rows = []
-    for line in _perf("report", "-i", str(data), *mode, "-q", "-t", "\t", *options).splitlines():
+    for line in _perf("report", "--no-inline", "-i", str(data), *mode, "-q", "-t", "\t", *options).splitlines():
         fields = [field.strip() for field in line.split("\t") if field.strip()]
         if fields and fields[0].endswith("%"):
             rows.append(fields)

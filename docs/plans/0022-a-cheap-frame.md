@@ -281,7 +281,7 @@ rest is warm-up). The capture is from before today's cuts:
   | all three | 385 | 348 | 4.0 |
 
   `no-tiny-models` is worth less than C in the table above because it leaves out scenery only: grass, animals, coins, boxes and characters stay.
-- `joined-pieces` is A with instance numbers, built 12-31, off for the player: one draw holds up to 64 instances, each mesh a range of the
+- `joined-pieces` is A with instance numbers, built 12-31, on for the player since then: one draw holds up to 64 instances, each mesh a range of the
   index buffer with its first instance. In the renderer a range costs 97 instructions and a draw 15,383 (its test program, the switches of
   `aerial-4`). What the ranges cost its recording thread and the chip is not measured.
   A renderer that reads ranges draws `aerial-4`, which holds none, as before: the six targets are identical, and 149.7 and 150.4 M instructions a
@@ -537,10 +537,12 @@ windows whose median clocks are within 3 %; others are given with their clock an
   below show them to be worth more than 0.5 ms together.
 - The chip was busy 12.9 to 14.8 ms with all cuts at 2,376 to 2,415 MHz. In its passes the sun shadows fall from 0.8 to 0.2 ms with `kept-far-shadows`.
 
-**Expected, not measured:** `joined-pieces`, `no-tiny-models`, coarser meshes and `kept-far-shadows` without the two material cuts take 23.2 to 23.7 ms
-(42 to 43 frames a second), 0.8 to 1.3 ms more than all of them. From below: all cuts plus the 137 draws that `joined-grass` takes from joined lists and about 40 of
-`far-materials`, at 5 us each. From above: `joined-pieces` less what the shadows and small models save alone. So the two material cuts may be worth
-more than 0.5 ms together although neither gains alone; the replays decide.
+- The savings of the thread's instructions add up: alone, `joined-pieces` saves 11.3 M, `kept-far-shadows` 4.7, `joined-grass` 1.5, `no-tiny-models`
+  1.1 and the others nothing; together 18.6, and all eight cuts save 19.2. So the two material cuts carry about 1.5 M of it, some 0.2 to 0.3 ms at
+  the frame time that all cuts save for an instruction. They are out of the package for their look. An earlier estimate of 0.8 to 1.3 ms for them
+  left out the draws that `kept-far-shadows` saves.
+- Installed 12-31: `joined-pieces`, beside the contact shadows left out. One start with these files, at the same spot at 1080p: 42.0 and 43.3 frames a
+  second, 81.1 M instructions, grass and petals in their own colours.
 
 ### The recording of every choice
 
@@ -569,7 +571,26 @@ appearance until the capture is done. Without a capture nothing of it exists.
   held what the installed commands leave, by about 291 registers set again a frame. 
 - `aerial-5` was taken at the end of the run above: 30 frames, seven sets, every list replaceable, the game's memory never disturbed. The first tool
   read what an installed list leaves from its own commands only; it also adds registers to packets before it, so it is now read off the whole
-  stream, and after every submission all registers are as installed. Not replayed yet.
+  stream, and after every submission all registers are as installed.
+- Replayed 12-31 with the optimized renderer: `joined-pieces` and `same` give the same bytes in all ten images of two frames, colour targets and depth.
+  Instructions a frame: 92 to 94 M untouched, 101 M `same`, 90 to 91 M `joined-pieces`. The method adds 9 M to `same` and up to 16 M to other sets, so
+  these replays prove pictures; what a cut saves is read from the live windows.
+- `all` changes 13 % of the lit scene's pixels, the material cuts' colours among them.
+
+Where the thread's time goes in `same` (profile, 25.5 ms a frame in its own code, callees included):
+
+| part | ms |
+|---|---|
+| `RebindBuffers`, the buffers of a draw found again | 3.1 |
+| `SynchronizeBdaBuffers`, buffers that shaders reach by address | 3.2 |
+| draws without an index buffer (`ExecDrawAuto`) | 3.3 |
+| dispatches (`ExecDispatchDirect`) | 2.7 |
+| `CommitBindings` | 2.4 |
+| `PrepareBindings` | 2.5 |
+| `ExecutePreparedDraw`, its own code | 1.6 |
+| `PrepareDrawRenderState` | 1.4 |
+
+The parts overlap where one calls another.
 
 What the lists of a frame of `aerial-5` hold, the same frames for every set (draws a frame, of 2,257 installed):
 
