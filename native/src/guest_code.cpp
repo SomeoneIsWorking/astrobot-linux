@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <dlfcn.h>
 #include <stdexcept>
 #include <sys/mman.h>
 #include <system_error>
@@ -25,14 +26,34 @@ void writeCode(std::byte *address, std::span<const std::byte> bytes) {
   }
 }
 
-std::span<std::byte> nearMemory(std::size_t size) {
-  // The game itself is below 2 GiB, too.
-  auto *const memory =
-      mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
-  if (memory == MAP_FAILED) {
-    throw std::system_error(errno, std::generic_category(), "no memory near the game's code");
+namespace {
+
+// The game's libkernel gives out the low addresses: it reserves all free ones when it loads.
+std::byte *lowMemory(std::size_t size) {
+  using Map = void *(void *, std::size_t, int, int, int, std::int64_t);
+  constexpr std::uintptr_t kAfterGame = 0x20000000;
+  constexpr int kReadAndWrite = 3;
+  constexpr int kPrivateAnonymous = 0x1002;
+  void *memory = MAP_FAILED;
+  if (auto *const map = reinterpret_cast<Map *>(dlsym(RTLD_DEFAULT, "BPE9s9vQQXo")); // mmap
+      map != nullptr) {
+    memory = map(reinterpret_cast<void *>(kAfterGame), // NOLINT(performance-no-int-to-ptr)
+                 size, kReadAndWrite, kPrivateAnonymous, -1, 0);
+  } else { // without the game's libraries nobody reserves them
+    memory =
+        mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_32BIT, -1, 0);
   }
-  return {static_cast<std::byte *>(memory), size};
+  return memory == MAP_FAILED ? nullptr : static_cast<std::byte *>(memory);
+}
+
+} // namespace
+
+std::span<std::byte> nearMemory(std::size_t size) {
+  auto *const memory = lowMemory(size);
+  if (memory == nullptr || reinterpret_cast<std::uintptr_t>(memory) + size > INT32_MAX) {
+    throw std::runtime_error("no memory near the game's code");
+  }
+  return {memory, size};
 }
 
 void seal(std::span<std::byte> memory) {

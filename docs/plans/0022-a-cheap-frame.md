@@ -421,6 +421,10 @@ new result into the last one. Its constants (at `+0xd0` of its table): the size,
 light pass reads 1.0 as "no shadow". The renderer knows the shader by its hash (`ContactShadows` in the fork) and with `no-contact-shadows` clears
 its image to 1 and 0 instead, which is what the shader writes where there is no shadow. The shader's own next frame reads that too, so nothing old comes back when it is drawn again.
 
+Replayed on 12-31 (`aerial-4`, twice each): every target of the scene is identical with and without it, only its own two images differ, as no other pass
+of those frames binds them. The pass and the image clears cost 1.6 to 1.9 ms of the chip before and 0.3 after, at the replay's clock. No new validation message with
+the choice changed every 4 frames.
+
 **Skinning.** One skeleton of 317 bones, probably the player's own model, holds 95,000 of the 159,000 vertices and must stay. Two other meshes hold
 17,000 vertices on a single bone. Not built and not looked into further:
 two shaders in a row fill the vertices of 39 meshes. Whether last frame's vertices are still there when they are left out, and which ones the motion

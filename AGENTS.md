@@ -21,6 +21,7 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the options menu (plan 0019): `uv run --frozen python -m unittest tests.test_options_menu`, and
   `options_menu_test`, `output_volumes_test` and `sound_categories_test` in the native build (the sound goes to a file).
   Build beside the player's library with `tools/native_build.py --build build/native-<task>` and start it with `serve --native-file`.
+- Before any run with new native pieces: `serve --check-start` with that run's switches (`docs/probes.md`), three seconds, no game.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`
   (`docs/probes.md`), never by game runs.
 - Focused tests of the choices that share, join or leave out models, in the native build tree: `shared_materials_test` and

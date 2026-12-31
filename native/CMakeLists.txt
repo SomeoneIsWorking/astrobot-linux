@@ -94,6 +94,9 @@ target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
 # Run by tools/renderer_check.py with a built renderer preloaded.
 add_executable(renderer_module_check EXCLUDE_FROM_ALL tests/renderer_module_check.cpp)
 target_link_libraries(renderer_module_check PRIVATE astrobot_pieces)
+# Ends a start of the game before its first instruction: `serve --check-start`.
+add_library(start_stop MODULE tests/start_stop.cpp)
+set_target_properties(start_stop PROPERTIES PREFIX "")
 # In place of the renderer's functions.
 target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption

@@ -29,6 +29,12 @@ unmapped and skips the swapchain present, so frames are rendered and `ctl shot` 
 with nothing on the screen and no compositor pacing. It is silent too: `SDL_AUDIODRIVER=dummy`
 consumes the game's audio at the device rate without playing it.
 
+`--check-start` (our renderer) does not run the game. It loads the session's executable with its own libraries, settings and
+address space, installs the native pieces, ends before the game's first instruction and exits 1 if a piece was refused:
+about three seconds, hidden. Run it with a run's own switches before that run. The native tests cannot stand in for it: they map
+the game into an empty process, while here AnyPS5's `GuestArena` has reserved all free memory below 1 TiB before the native
+library starts, and the renderer runs already.
+
 `--render-scale 2/3` renders the game smaller: the render size of each of the game's five
 dynamic-resolution levels is scaled (1920x1080 becomes 1280x720) in the session's copy of the
 executable, from the decomp's `drs_size_*` symbols (`render_scale`). The tiled-lighting grid

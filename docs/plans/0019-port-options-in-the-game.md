@@ -132,6 +132,10 @@ every page shows its title.
 - Graphics, Display and Audio had no title. A page's banner is shown by a row that links it, in the game the first; the port's rows
   come from one without the link.
 
+The first start with the render sizes and FSR's jitter ended with "no memory near the game's code" (12-31): the pieces asked the kernel for memory below
+2 GiB, which AnyPS5 has reserved by then. They ask the game's libkernel now, which gives it out (`guest::nearMemory`). `serve --check-start` failed on the old library in the
+same way and passes; one hidden start then reached the title.
+
 ### For the shared game run
 
 Everything the tests cannot show, for one run with `--options-menu`:

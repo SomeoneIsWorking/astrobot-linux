@@ -15,7 +15,7 @@ from urllib.parse import urlencode
 
 from . import capture, cp_capture, game_options, gpu_time, grass_density, memory, render_scale
 from . import config as game_config
-from . import game_lock, gpu_health, native_pieces, options_menu, port_settings
+from . import game_lock, gpu_health, native_pieces, options_menu, port_settings, start_check
 from .game import GameRun, running_games
 from .pad import PadControl
 from .run_root import build_run_root
@@ -83,6 +83,9 @@ def add_serve(sub) -> None:
                      "(our renderer only)")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
+    run.add_argument("--check-start", action="store_true",
+                     help="do not run the game: load it as this start would, hidden, install the native pieces, end "
+                     "before its first instruction, and exit 1 if one was refused (our renderer only)")
 
 
 def add_options_menu_argument(parser: argparse.ArgumentParser) -> None:
@@ -296,6 +299,7 @@ def run_serve(args) -> int:
 
 
 def run_serve_locked(args) -> int:
+    args.hidden |= args.check_start  # the renderer starts with the libraries
     gpu_health.warn(gpu_health.local_resets())
     if SESSION_FILE.exists():
         # Every serving session holds the game lock, so this one's session ended without removing it.
@@ -329,6 +333,12 @@ def run_serve_locked(args) -> int:
     if args.native_control:
         config = native_pieces.controlled(config, out / CONTROL)
     counters = game_options.apply(config.run_folder / config.variant, game_options.from_args(args))
+    if args.check_start:
+        try:
+            return start_check.run(config, args.native_file.resolve(), out / "game.log")
+        finally:
+            shutil.rmtree(out / "root")
+            shutil.rmtree(out / "menu", ignore_errors=True)
     pad = PadControl(out / "pad.sock")
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
