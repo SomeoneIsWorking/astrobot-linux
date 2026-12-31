@@ -44,6 +44,13 @@ public:
   // The renderer takes that frame, at this width.
   static void hand(std::uint32_t render_width) noexcept;
 
+  // How many offsets the picture goes through; the game's own number unless this follows the
+  // frames.
+  [[nodiscard]] static std::uint32_t phases(bool clip) noexcept {
+    constexpr std::uint32_t kGame = 16;
+    return s_phases != 0 ? s_phases : kGame * (clip ? 2 : 1);
+  }
+
   // How far the picture of a view is moved in clip space, x and y; the game's own offset unless
   // this follows the frames.
   static __m128 viewJitter(void *view, std::uint32_t width, std::uint32_t height,

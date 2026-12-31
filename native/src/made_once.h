@@ -16,8 +16,9 @@ struct MadeOnce {
   std::uint64_t construct;
   // For one that is destroyed at the end of the program; 0 for one that is not.
   std::uint64_t destroy = 0;
-  std::uint64_t making = 0; // a byte, set while the constructor runs
-  std::uint64_t handle = 0; // what the destructor is registered with
+  std::uint64_t making = 0;         // a byte, set while the constructor runs
+  std::uint64_t handle = 0;         // what the destructor is registered with
+  void (*native)(void *) = nullptr; // a constructor of the port's, for one the game has inlined
 
   [[nodiscard]] void *get() const noexcept;
 };

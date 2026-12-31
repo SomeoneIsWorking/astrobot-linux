@@ -18,6 +18,26 @@ template <typename Work> struct RangeTask {
   Work work;
   std::uint64_t unknown_end;
 
+  // Runs the loop from `first` to `last` on the game's threads and waits for it.
+  static void run(std::uint64_t vtable_address, std::int32_t first, std::int32_t last,
+                  std::uint64_t grain, const Work &work) noexcept {
+    Context context;
+    void *proxy = &context;
+    auto *const task = static_cast<RangeTask *>(guest::pointer<void *(void **, std::size_t)>(
+        guest_symbols::tbb_allocate_root)(&proxy, sizeof(RangeTask)));
+    auto &prefix = Prefix::of(task);
+    prefix.state = Prefix::kAllocated;
+    task->vtable = guest::pointer<void>(vtable_address);
+    task->end = last;
+    task->begin = first;
+    task->grain = grain;
+    task->work = work;
+    constexpr std::size_t kSpawnAndWait = 0x10;
+    guest::callSlot<kSpawnAndWait>(prefix.owner, static_cast<void *>(task),
+                                   static_cast<void *>(&prefix.next));
+    guest::pointer<void(Context *)>(guest_symbols::tbb_context_destroy)(&context);
+  }
+
   // Leaves this task's own part in begin and end. `vtable_address`: the loop's.
   void split(std::uint64_t vtable_address) noexcept {
     using namespace guest_symbols; // NOLINT(google-build-using-namespace)
@@ -46,6 +66,17 @@ template <typename Work> struct RangeTask {
   }
 
 private:
+  // Of a loop nothing else waits for or cancels; its destructor is called for it.
+  struct Context {
+    std::uint32_t kind = 1;
+    std::uint32_t unknown_04 = 0;
+    std::uint64_t unknown_08[0xf]{};
+    std::uint64_t version_and_traits = 1;
+    std::uint64_t unknown_88[0x3]{};
+    std::uint64_t unknown_a0 = 1;
+    std::byte unknown_a8[0x58]{};
+  };
+
   // In front of every task.
   struct Prefix {
     static constexpr std::uint8_t kAllocated = 1;

@@ -61,8 +61,9 @@ struct DrawListSet {
   std::int32_t effect_parts;
   std::int32_t effect_count;
   std::int32_t effect_capacity;
-  std::byte unknown_4324[0x24];
-  void **deformers; // +0x4348, scene models' whose shapes were just set
+  std::byte unknown_4324[0x1c];
+  void *deformer_memory; // +0x4340
+  void **deformers;      // +0x4348, scene models' whose shapes were just set
   std::int32_t deformer_count;
   std::int32_t deformer_reserved; // goes past the capacity when more were filed
   std::int32_t deformer_capacity;
@@ -70,11 +71,16 @@ struct DrawListSet {
   void *listener; // +0x4360
   std::byte unknown_4368[0x8];
   Known known;
+
+  // Before the scene models of a frame are filed.
+  void empty() noexcept;
+  // The memory of the deformers is given out from its start again.
+  void restartDeformers() noexcept;
 };
 static_assert(offsetof(DrawListSet, bucket_count) == 0x42f0 &&
               offsetof(DrawListSet, effect_memory) == 0x4308 &&
               offsetof(DrawListSet, effect_parts) == 0x4318 &&
-              offsetof(DrawListSet, deformers) == 0x4348 &&
+              offsetof(DrawListSet, deformer_memory) == 0x4340 &&
               offsetof(DrawListSet, listener) == 0x4360 && offsetof(DrawListSet, known) == 0x4370);
 
 // The program's buckets by the FNV-1a of their names.

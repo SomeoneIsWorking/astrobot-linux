@@ -1,6 +1,8 @@
 #include "view_volume.h"
 
 #include "guest_math.h"
+#include "guest_memory.h"
+#include "guest_symbols.h"
 
 namespace astrobot {
 namespace {
@@ -53,6 +55,11 @@ std::uint8_t ViewVolume::isInside(const float (*planes)[4], const std::uint32_t 
     }
   }
   return 1;
+}
+
+void ViewVolume::set(const Matrix &view_projection) noexcept {
+  guest::pointer<void(const Matrix *, float (*)[4], std::uint32_t *)>(
+      guest_symbols::view_volume_from_matrix)(&view_projection, planes, corners);
 }
 
 bool ViewVolume::outside(const Bounds &box) const noexcept {

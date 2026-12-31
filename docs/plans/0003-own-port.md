@@ -159,7 +159,14 @@ on it, not by what it saves. Two parts at a time, one a helper:
         with six real threads, delayed at random and woken without a signal, through the game's loops and the native ones: the same calls and memory. Faults planted in every hand-over are caught.
         ThreadSanitizer reports nothing in the native threads on the same 10,000 frames, and 49 races once a kick no longer takes its mutex. No start of the game has shown them yet.
         The native ones keep the order that `astrobot_probe/game_fixes.py` patches into the game's (issue 0013). Still the game's: the headset's jobs and its frame, never seen running; a frame in a headset mode goes back to the game's loop;
-      - `renderer_begin_frame`, by sections.
+      - `renderer_begin_frame` (0xb610 bytes; decomp `docs/notes/renderer-frame.md`): `renderer_frame.*` calls its sections in the game's order: `scene_copy.*`, `frame_views.*`, `frame_constants.*`,
+        `cube_views.*`, `cull_views.*`, `light_sets.*` with `ground_texture.*` and `tone_constants.*`, `scene_lights.*`. Written 12-31. `renderer_frame_test` begins random frames with the game's
+        function and the native one: the same calls and memory in 5,000. Left out: the game's assertions and fatal errors, a frame without a camera, a constant made by two threads at once,
+        a plane or a sun that is no number. The functions it calls are stand-ins in the test,
+        and `view_setup` is the native one, which has its own test. No start of the game has shown it yet.
+        The render level, the jitter's phases and the size of the sun shadows are no longer patched into the game's function. The executable's shadow switches (`astrobot_probe/shadows.py`, one of them in the
+        player's `performance` preset) are read from its code (`shadow_switches.h`); `tests/test_native_frame_switches.py` compares both on a copy with them. With `--fsr-upscale` for the executable
+        the function is another one, and the game's own runs.
    e. `dir_shadow_cascade_setup`: the constants of all lights (ambient, sun, point and spot), a part of its own.
    After e no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.

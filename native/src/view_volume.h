@@ -14,6 +14,9 @@ struct ViewVolume {
   std::uint32_t corners[6]; // bit 0: the lower x, 1: the lower y, 2: the lower z
   std::byte unknown_78[0x8];
 
+  // Around what a view sees, by the game's function.
+  void set(const Matrix &view_projection) noexcept;
+
   [[nodiscard]] bool outside(const Bounds &box) const noexcept;
   // Whether the whole box is inside; the fourth plane is not asked.
   [[nodiscard]] bool holds(const Bounds &box) const noexcept;

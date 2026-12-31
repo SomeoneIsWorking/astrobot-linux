@@ -7,6 +7,16 @@
 #include <atomic>
 
 namespace astrobot {
+namespace {
+
+// Memory that is given out from its start again.
+void restart(void *memory) noexcept {
+  constexpr std::size_t kStart = 0x10;
+  constexpr std::size_t kNext = 0x18;
+  guest::field<void *>(memory, kNext) = guest::field<void *>(memory, kStart);
+}
+
+} // namespace
 
 std::optional<std::int32_t> BucketMap::index(std::uint32_t name) noexcept {
   using Node = MapNode<std::uint32_t, std::int32_t>;
@@ -14,6 +24,34 @@ std::optional<std::int32_t> BucketMap::index(std::uint32_t name) noexcept {
   auto *const buckets = *guest::pointer<void *>(guest_symbols::g_bucket_registry);
   const auto *const found = Node::find(guest::field<Node *>(buckets, kMap), name);
   return found != nullptr ? std::optional(*found) : std::nullopt;
+}
+
+void DrawListSet::restartDeformers() noexcept {
+  restart(deformer_memory);
+}
+
+void DrawListSet::empty() noexcept {
+  const auto clear = [](std::int32_t &count) {
+    std::atomic_ref(count).store(0);
+  };
+  if (bucket_count == 0) {
+    return;
+  }
+  for (std::int32_t i = 0; i < bucket_count; ++i) {
+    clear(buckets[i].copy_count);
+    clear(buckets[i].request_count);
+    clear(buckets[i].listed_count);
+    buckets[i].has_copy_flags = 0;
+  }
+  if (effect_memory != nullptr) {
+    restart(effect_memory);
+    clear(effect_parts);
+    clear(effect_count);
+  }
+  restartDeformers();
+  clear(deformer_count);
+  clear(deformer_reserved);
+  clear(submissions);
 }
 
 DrawBucket *DrawBuckets::find(DrawListSet &set, std::optional<std::int32_t> index) noexcept {

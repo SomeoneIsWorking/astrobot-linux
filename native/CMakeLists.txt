@@ -23,7 +23,7 @@ add_custom_command(
           display_list_build display_list_init display_list_set_view display_list_order_parts view_frustum_from_matrix
           lod_select model_lod_job_a model_lod_job_b view_volume_outside_test view_volume_inside_test scene_model_components_count
           scene_model_lights_submit scene_attachment_submit deformer_shapes_set tbb_allocate_continuation tbb_allocate_child
-          vtable_loop_join vtable_model_lod_job_a vtable_model_lod_job_b view_frustum_test view_frustum_test_turned vtable_jsa_grass model_instance_level_show model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
+          vtable_model_lod_job_a vtable_model_lod_job_b view_frustum_test view_frustum_test_turned vtable_jsa_grass model_instance_level_show model_part_group_test model_parts_select sort_key_front_to_back sort_key_back_to_front
           vtable_sort_key_function import_process_time_counter import_process_time_frequency
           g_gfx_settings vtable_model_holder
           draw_request_submit g_bucket_registry material_base_find display_list_build_named pass_job_init pass_job_list_push
@@ -65,12 +65,12 @@ add_custom_command(
           drs_size_height_u32_2 drs_size_width_u16_0 drs_size_height_u16_0 drs_size_width_f32_0 drs_size_width_f32_1
           drs_size_width_f32_2 drs_tiles_x_u32 drs_tiles_y_u32 drs_level_check_stats drs_level_check_stage
           drs_level_check_stage_width drs_level_check_stage_u16 drs_level_check_width drs_level_check_path
-          drs_level_check_ratio drs_level_check_path_width drs_level_check_tiles drs_width_ratio_switch
-          drs_fixed_level_set drs_fixed_level_switch_set drs_scene_level drs_controller_update drs_update world_drs_update
+          drs_level_check_ratio drs_level_check_path_width drs_width_ratio_switch
+          drs_fixed_level_set drs_fixed_level_switch_set drs_scene_level drs_update world_drs_update
           world_frame_begin world_frame_stages world_release world_stages_build world_stages_build_next_level
-          world_stages_select main_stage_init main_stage_all_levels_test post_reduced_store render_path_init
+          main_stage_init main_stage_all_levels_test post_reduced_store
           main_stage_create g_gfx_allocator world_frame_level_taken taa_jitter_current taa_jitter_previous
-          deferred_lighting_tiled_test taa_jitter_phase_count view_setup view_jitter_call import_tanf taalite_jitter_current_call taalite_jitter_previous_call
+          deferred_lighting_tiled_test view_setup view_jitter_call import_tanf taalite_jitter_current_call taalite_jitter_previous_call
           activity_queue_clear activity_queue_push app_config_get app_context_class boot_parse_args class_list_make
           debug_text_draw dso_handle fnv1a_hash g_class_list g_free g_level_table g_play_session g_sequence_log_flags
           g_sequence_settings g_users import_cxa_atexit import_cxa_guard_acquire import_cxa_guard_release
@@ -105,6 +105,17 @@ add_custom_command(
           texture_requests_take material_textures_update stage_execute_job early_graph_run shown_picture_clear overlay_context
           gpu_pools_frame_end gpu_fence_write g_draw_contexts g_video_out g_frame_number import_flip_pending import_usleep
           import_suspend_point
+          cloud_texture_ids cube_view_constants_set cube_view_set default_texture_ids default_textures_make
+          dir_shadow_cascade_setup frame_step_70c1e40 frame_step_734a0d0 frame_step_74a7de0 g_resolution_controller
+          g_resolution_controller_made import_logf import_sinf import_strcpy light_set_fill light_set_finish
+          light_set_upload light_volume_set renderer_model_listener_afe0 renderer_model_listener_aff0
+          renderer_model_listener_b2e0 resolution_controller_destroy resolution_controller_handle
+          scene_map_28_copy_nodes scene_map_28_free_nodes scene_map_3f0_copy_nodes scene_map_3f0_free_nodes
+          scene_map_48_copy_nodes scene_map_48_free_nodes scene_member_3c8_assign scene_member_88_assign
+          scene_member_c8_assign scene_record_c0_copy_construct scene_record_c0_destroy scene_record_c0_first_assign
+          scene_record_c0_second_assign table_dither_a table_dither_b table_dither_c tbb_allocate_root
+          tbb_context_destroy temporal_jitter_on view_records_grow view_volume_from_matrix vtable_light_job vtable_loop_join
+          vtable_resolution_controller vtable_resource_reference_a vtable_view_callback water_over_point dir_shadow_size_constant shadow_cascade_cap_max shadow_cascade_cap_max_cmp shadow_ratio_culling_load
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -112,9 +123,9 @@ add_custom_command(
 add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gline-tables-only -gz=zstd)
 
 # The console's CPU has both; the game's own code uses them throughout.
-set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp src/pass_jobs.cpp src/picture_fade.cpp src/model_levels.cpp src/model_parts.cpp src/shadow_cascades.cpp src/view_culling.cpp src/view_frustum.cpp src/view_setup.cpp src/view_volume.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
+set_source_files_properties(src/cube_views.cpp src/cull_views.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp src/frame_constants.cpp src/frame_views.cpp src/ground_texture.cpp src/light_sets.cpp src/model_levels.cpp src/model_parts.cpp src/pass_jobs.cpp src/picture_fade.cpp src/scene_lights.cpp src/shadow_cascades.cpp src/tone_constants.cpp src/view_culling.cpp src/view_frustum.cpp src/view_setup.cpp src/view_volume.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/checkpoint_command.cpp src/checkpoint_note.cpp src/checkpoint_state.cpp src/coin_counter.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_run.cpp src/display_list_walk.cpp src/draw_buckets.cpp src/draw_calls.cpp src/draw_packets.cpp src/draw_requests.cpp src/draw_thread.cpp src/draw_worker.cpp src/far_shadows.cpp src/frame_timer.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/guest_property.cpp src/guest_string.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/level_choice.cpp src/level_resume.cpp src/list_cuts.cpp src/list_recorder.cpp src/made_once.cpp src/model_file.cpp src/model_levels.cpp src/model_parts.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/pass_end.cpp src/pass_jobs.cpp src/picture_fade.cpp src/player_save.cpp src/port_cuts.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_graph.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/respawn.cpp src/respawn_arrival.cpp src/running_level.cpp src/scene_depth.cpp src/scene_model_jobs.cpp src/scene_wait.cpp src/scenery.cpp src/sequence_globals.cpp src/shader_stages.cpp src/shadow_cascades.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/stage_jobs.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/texture_streamer.cpp src/vertex_fetch.cpp src/view_culling.cpp src/view_frustum.cpp src/view_setup.cpp src/view_volume.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/checkpoint_command.cpp src/checkpoint_note.cpp src/checkpoint_state.cpp src/coin_counter.cpp src/command_memory.cpp src/contact_shadows.cpp src/cube_views.cpp src/cull_views.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_run.cpp src/display_list_walk.cpp src/draw_buckets.cpp src/draw_calls.cpp src/draw_packets.cpp src/draw_requests.cpp src/draw_thread.cpp src/draw_worker.cpp src/far_shadows.cpp src/frame_constants.cpp src/frame_timer.cpp src/frame_upscale.cpp src/frame_views.cpp src/ground_texture.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/guest_property.cpp src/guest_string.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/level_choice.cpp src/level_resume.cpp src/light_sets.cpp src/list_cuts.cpp src/list_recorder.cpp src/made_once.cpp src/model_file.cpp src/model_levels.cpp src/model_parts.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/pass_end.cpp src/pass_jobs.cpp src/picture_fade.cpp src/player_save.cpp src/port_cuts.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_graph.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/respawn.cpp src/respawn_arrival.cpp src/running_level.cpp src/scene_copy.cpp src/scene_depth.cpp src/scene_lights.cpp src/scene_model_jobs.cpp src/scene_wait.cpp src/scenery.cpp src/sequence_globals.cpp src/shader_stages.cpp src/shadow_cascades.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/stage_jobs.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/texture_streamer.cpp src/tone_constants.cpp src/vertex_fetch.cpp src/view_culling.cpp src/view_frustum.cpp src/view_setup.cpp src/view_volume.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -131,7 +142,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets draw_requests draw_threads far_shadows half_size_effects joined_pieces level_choice level_resume list_choices menu_pages option_commands options_menu output_volumes pass_jobs port_cuts render_graph render_levels render_stages respawn respawn_arrival scene_depth scene_model_jobs shadow_cascades shared_materials shared_poses shown_levels sound_categories stage_jobs sun_shadow_size texture_streamer view_frustum view_setup)
+foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets draw_requests draw_threads far_shadows half_size_effects joined_pieces level_choice level_resume list_choices menu_pages option_commands options_menu output_volumes pass_jobs port_cuts render_graph render_levels render_stages renderer_frame respawn respawn_arrival scene_depth scene_model_jobs shadow_cascades shared_materials shared_poses shown_levels sound_categories stage_jobs sun_shadow_size texture_streamer view_frustum view_setup)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

@@ -13,12 +13,14 @@ namespace astrobot {
 struct SceneModels {
   std::byte unknown_00[0x68];
   void **all; // scene models; some null
+  void **end;
 };
 
 struct ThirdSetWork {
   const SceneModels *models;
   void *renderer;
-  void *unknown_10;
+  std::uint8_t unknown_10; // whether a debug camera is on
+  std::byte unknown_11[0x7];
 };
 
 struct DrawWork {
@@ -41,6 +43,10 @@ public:
   // Null: no task to run next.
   static void *fileThirdSet(RangeTask<ThirdSetWork> *task) noexcept;
   static void *fileViews(RangeTask<DrawWork> *task) noexcept;
+
+  // Runs one of them over a frame's scene models; the first of these is left out, as the game does.
+  static void runThirdSet(void *renderer, const SceneModels *models, bool debug) noexcept;
+  static void runViews(void *renderer, const SceneModels *models, void *debug_camera) noexcept;
 };
 static_assert(sizeof(RangeTask<ThirdSetWork>) == 0x38 && sizeof(RangeTask<DrawWork>) == 0x48);
 

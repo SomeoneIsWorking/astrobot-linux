@@ -18,9 +18,9 @@
 
 namespace astrobot::test {
 
-// A frame through the game's own code: its world begins it and takes the stages, its renderer takes
-// the settings, counts the jitter's phases and draws TaaLite, and the graphics driver's switch
-// decides at that pass.
+// A frame through the game's own code: its world begins it and takes the stages, the renderer takes
+// the settings and counts the jitter's phases, the game draws TaaLite, and the graphics driver's
+// switch decides at that pass.
 class UpscaledFrames {
 public:
   explicit UpscaledFrames(void *world) : m_world(world) {
@@ -28,19 +28,14 @@ public:
     m_after_level = m_after_level_calls.data();
     m_after_level_calls[0x38 / sizeof(void *)] = &leaveFrame;
     *guest::pointer<std::byte *>(kFrameHold) = m_hold.data();
-    *guest::pointer<bool>(kAfterSettingsReady) = true;
-    guest::field<bool>(m_frame.data(), 0x120 + 0x235) = true; // calls kAfterSettings
     guest::field<bool>(m_view.data(), 0x368) = true;
     guest::field<std::array<std::int32_t, 2>>(m_view.data(), 0x374) = {2, 3};
     guest::field<float>(m_view.data(), 0x37c) = 1;
     leadTo(kWorldTick, &nothing);
-    leadTo(kHandleCopy, &nothing);
-    leadTo(kAfterSettings, &leaveFrame);
     for (const auto site : {guest_symbols::taalite_jitter_current_call,
                             guest_symbols::taalite_jitter_previous_call}) {
       leadTo(site + 5, &leavePart);
     }
-    leadTo(guest_symbols::taa_jitter_phase_count + 13, &leavePart);
   }
 
   struct Drawn {
@@ -62,11 +57,8 @@ public:
     guest::pointer<void *(void *)>(guest_symbols::world_frame_begin)(m_world);
     guest::pointer<void *(void *)>(guest_symbols::world_frame_stages)(m_world);
     guest::field<std::int32_t>(m_frame.data(), 0x120 + 0x230) = level;
-    guest::pointer<void *(void *, void *, void *, void *, std::uint32_t, std::uint32_t)>(
-        guest_symbols::renderer_begin_frame)(m_result.data(), m_renderer.data(), m_frame.data(),
-                                             nullptr, 0, 0);
-    countPhases(m_renderer.data());
-    const auto phases = guest::field<std::uint32_t>(m_renderer.data(), 0x1d8bc);
+    RendererFrame::takeSettings(m_renderer.data(), m_frame.data());
+    const auto phases = FrameUpscale::phases(false);
     guest::field<std::uint32_t>(m_view.data(), 0x36c) = number % phases;
     guest::field<std::uint32_t>(m_view.data(), 0x370) = (number + phases - 1) % phases;
     const auto pixels = [width = width](__m128 jitter) {
@@ -85,10 +77,6 @@ public:
 private:
   static constexpr std::uint64_t kFrameHold = 0xee2a050;
   static constexpr std::uint64_t kWorldTick = 0xd21f40;
-  static constexpr std::uint64_t kHandleCopy = 0x640;
-  // The first function renderer_begin_frame calls once it has the settings.
-  static constexpr std::uint64_t kAfterSettings = 0x73e5c10;
-  static constexpr std::uint64_t kAfterSettingsReady = 0xee29f60;
 
   // The game's function at this address, whose code is sealed by now, becomes a jump.
   static void leadTo(std::uint64_t address, void (*target)()) {
@@ -116,15 +104,6 @@ private:
     __asm__("pop %r13\n"
             "ret\n");
   }
-  [[gnu::naked]] static void countPhases(void * /*renderer*/) {
-    __asm__("push %%r13\n"
-            "mov %%rdi, %%r8\n"
-            "xor %%ecx, %%ecx\n"
-            "mov %0, %%eax\n"
-            "jmp *%%rax\n"
-            :
-            : "i"(guest_symbols::taa_jitter_phase_count + guest::kRelinkOffset));
-  }
   template <std::uint64_t kSite>
   [[gnu::naked]] static __m128 callAt(void * /*view*/, std::uint32_t /*width*/,
                                       std::uint32_t /*height*/, bool /*clip*/,
@@ -140,7 +119,6 @@ private:
   static constexpr auto previousCall = &callAt<guest_symbols::taalite_jitter_previous_call>;
 
   void *m_world;
-  std::vector<std::byte> m_result = std::vector<std::byte>(0x100);
   std::vector<std::byte> m_renderer = std::vector<std::byte>(0x90000);
   std::vector<std::byte> m_frame = std::vector<std::byte>(0x1000);
   std::array<std::byte, 0x380> m_view{};

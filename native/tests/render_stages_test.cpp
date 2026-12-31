@@ -5,7 +5,6 @@
 #include "hybrid/kytyGpuOptions.h"
 #include "original_code.h"
 #include "render_levels.h"
-#include "renderer_frame.h"
 #include "upscaled_frames.h"
 
 #include <algorithm>
@@ -32,7 +31,6 @@ std::array<std::uint32_t, 2> g_window{3840, 2160};
 
 using astrobot::FrameUpscale;
 using astrobot::GuestEntry;
-using astrobot::RendererFrame;
 using astrobot::RenderLevels;
 using astrobot::guest::field;
 using astrobot::guest::pointer;
@@ -896,10 +894,8 @@ int main(int argc, char **argv) {
   const auto asserted = std::exchange(g_assertions, {});
   failed += check(RenderLevels::known() && FrameUpscale::known(),
                   "the game's code is the one this was written for");
-  for (const auto pieces : {RenderLevels::replacements(), RendererFrame::replacements()}) {
-    for (const auto &piece : pieces) {
-      GuestEntry(piece).replace();
-    }
+  for (const auto &piece : RenderLevels::replacements()) {
+    GuestEntry(piece).replace();
   }
   RenderLevels::extend();
   FrameUpscale::extend();

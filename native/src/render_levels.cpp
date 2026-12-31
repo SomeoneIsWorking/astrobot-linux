@@ -31,7 +31,7 @@ constexpr std::array<Size, RenderLevels::kExtra> kSizes{{{1600, 900}, {1280, 720
 
 // The game's copies of the sizes, one value a level.
 struct Table {
-  enum class Value : std::uint8_t { Width, Height, TilesX, TilesY };
+  enum class Value : std::uint8_t { Width, Height };
   enum class Type : std::uint8_t { U16, U32, F32 };
   std::uint64_t address;
   Value value;
@@ -41,17 +41,11 @@ struct Table {
     return type == Type::U16 ? 2 : 4;
   }
   [[nodiscard]] std::uint32_t bits(const Size &size) const noexcept {
-    constexpr auto kTiles = [](std::uint32_t pixels) {
-      return (pixels + 15) / 16;
-    };
-    const auto number = value == Value::Width    ? size.width
-                        : value == Value::Height ? size.height
-                        : value == Value::TilesX ? kTiles(size.width)
-                                                 : kTiles(size.height);
+    const auto number = value == Value::Width ? size.width : size.height;
     return type == Type::F32 ? std::bit_cast<std::uint32_t>(static_cast<float>(number)) : number;
   }
 };
-constexpr std::array<Table, 13> kTables{{
+constexpr std::array<Table, 11> kTables{{
     {symbols::drs_size_width_u32_0, Table::Value::Width, Table::Type::U32},
     {symbols::drs_size_height_u32_0, Table::Value::Height, Table::Type::U32},
     {symbols::drs_size_width_u32_1, Table::Value::Width, Table::Type::U32},
@@ -63,8 +57,6 @@ constexpr std::array<Table, 13> kTables{{
     {symbols::drs_size_width_f32_0, Table::Value::Width, Table::Type::F32},
     {symbols::drs_size_width_f32_1, Table::Value::Width, Table::Type::F32},
     {symbols::drs_size_width_f32_2, Table::Value::Width, Table::Type::F32},
-    {symbols::drs_tiles_x_u32, Table::Value::TilesX, Table::Type::U32},
-    {symbols::drs_tiles_y_u32, Table::Value::TilesY, Table::Type::U32},
 }};
 
 // Where the game looks a level up: `cmp <level>,5; jae`, then a `lea` of each table.
@@ -73,7 +65,7 @@ struct Lookup {
   std::size_t limit; // of the 5, from `check`
   std::array<std::size_t, 2> loads;
 };
-constexpr std::array<Lookup, 9> kLookups{{
+constexpr std::array<Lookup, 8> kLookups{{
     {symbols::drs_level_check_stats, 3, {0x06, 0x11}},
     {symbols::drs_level_check_stage, 3, {0x09, 0x10}},
     {symbols::drs_level_check_stage_width, 3, {0x06, 0}},
@@ -82,7 +74,6 @@ constexpr std::array<Lookup, 9> kLookups{{
     {symbols::drs_level_check_path, 3, {0x09, 0x10}},
     {symbols::drs_level_check_ratio, 3, {0x06, 0}},
     {symbols::drs_level_check_path_width, 3, {0x06, 0}},
-    {symbols::drs_level_check_tiles, 3, {0x16, 0x2b}},
 }};
 constexpr std::size_t kLoadSize = 7; // lea r64,[rip+offset]
 
@@ -268,6 +259,20 @@ std::uint32_t RenderLevels::width(std::int32_t level) noexcept {
   const auto index = static_cast<std::size_t>(level);
   return index < kGame ? guest::pointer<std::uint32_t>(symbols::drs_size_width_u32_1)[index]
                        : kSizes[std::min(index, kAll - 1) - kGame].width;
+}
+
+RenderLevels::Tiles RenderLevels::tiles(std::int32_t level) noexcept {
+  constexpr std::uint32_t kTile = 16;
+  const auto index = static_cast<std::size_t>(level);
+  if (index < kGame) {
+    return {.x = guest::pointer<std::uint32_t>(symbols::drs_tiles_x_u32)[index],
+            .y = guest::pointer<std::uint32_t>(symbols::drs_tiles_y_u32)[index]};
+  }
+  if (index >= kAll) {
+    return {};
+  }
+  const auto &size = kSizes[index - kGame];
+  return {.x = (size.width + kTile - 1) / kTile, .y = (size.height + kTile - 1) / kTile};
 }
 
 std::int32_t RenderLevels::fitting(RendererWindow::Size window, bool upscaled) noexcept {

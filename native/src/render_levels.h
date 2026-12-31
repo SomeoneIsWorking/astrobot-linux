@@ -38,6 +38,11 @@ public:
   }
   // Of a level's render.
   [[nodiscard]] static std::uint32_t width(std::int32_t level) noexcept;
+  // Of a level's render, 16 pixels wide and high.
+  struct Tiles {
+    std::uint32_t x, y;
+  };
+  [[nodiscard]] static Tiles tiles(std::int32_t level) noexcept;
   // The level nearest to the picture in this window, 1280x720 to 3840x2160; for FSR to upscale, to
   // that over FSR's factor.
   [[nodiscard]] static std::int32_t fitting(RendererWindow::Size window, bool upscaled) noexcept;

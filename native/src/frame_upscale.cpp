@@ -16,10 +16,6 @@ namespace symbols = guest_symbols;
 constexpr std::uint32_t kJitterWidth = 3840;
 constexpr std::uint32_t kJitterHeight = 2160;
 
-// shl ecx,4; add ecx,0x10; mov [r8+0x1d8bc],ecx
-constexpr std::array<std::uint8_t, 13> kPhaseCount{0xc1, 0xe1, 0x04, 0x83, 0xc1, 0x10, 0x41,
-                                                   0x89, 0x88, 0xbc, 0xd8, 0x01, 0x00};
-
 struct Call {
   std::uint64_t site;
   std::uint64_t callee;
@@ -47,8 +43,7 @@ void FrameUpscale::start(bool on) noexcept {
 }
 
 bool FrameUpscale::known() noexcept {
-  return guest::holds(symbols::taa_jitter_phase_count, kPhaseCount) && calls(kViewCall) &&
-         calls(kTaaLiteCall) && calls(kPreviousCall);
+  return calls(kViewCall) && calls(kTaaLiteCall) && calls(kPreviousCall);
 }
 
 void FrameUpscale::extend() {
@@ -64,21 +59,10 @@ void FrameUpscale::extend() {
   const auto *const taa_lite = entry(&taaLiteJitter);
   const auto *const previous = entry(reinterpret_cast<void (*)()>(&previousJitter));
 
-  near.align();
-  const auto *const phases = near.here();
-  const auto code = std::as_bytes(std::span(kPhaseCount));
-  constexpr std::size_t kCounted = 6;
-  near.put(code.first(kCounted));
-  near.code({0x50, 0xa1}); // push rax; mov eax,[s_phases]
-  near.number(&s_phases);
-  near.code({0x85, 0xc0, 0x0f, 0x45, 0xc8, 0x58}); // test eax,eax; cmovne ecx,eax; pop rax
-  near.put(code.subspan(kCounted));
-  near.reach({0xe9}, symbols::taa_jitter_phase_count + kPhaseCount.size()); // jmp
   near.seal();
 
   guest::redirectCall(kTaaLiteCall.site, taa_lite);
   guest::redirectCall(kPreviousCall.site, previous);
-  guest::divert(symbols::taa_jitter_phase_count, kPhaseCount, phases);
   s_extended = true;
 }
 

@@ -1,5 +1,6 @@
 #include "scene_model_jobs.h"
 
+#include "debug_camera.h"
 #include "draw_requests.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
@@ -353,7 +354,50 @@ template <typename Work, typename F> void eachModel(const RangeTask<Work> &task,
   }
 }
 
+constexpr std::uint64_t kModelsAtOnce = 0x20;
+
+template <typename Work>
+void runOver(const SceneModels *models, std::uint64_t vtable, const Work &work) noexcept {
+  if (const auto count = static_cast<std::int32_t>(models->end - models->all); count > 1) {
+    RangeTask<Work>::run(vtable, 1, count, kModelsAtOnce, work);
+  }
+}
+
 } // namespace
+
+void SceneModelJobs::runThirdSet(void *renderer, const SceneModels *models, bool debug) noexcept {
+  runOver(models, guest_symbols::vtable_model_lod_job_a,
+          ThirdSetWork{.models = models,
+                       .renderer = renderer,
+                       .unknown_10 = static_cast<std::uint8_t>(debug ? 1 : 0),
+                       .unknown_11 = {}});
+}
+
+void SceneModelJobs::runViews(void *renderer, const SceneModels *models,
+                              void *debug_camera) noexcept {
+  DrawWork work{.models = models,
+                .renderer = renderer,
+                .listener = {.function = guest_symbols::renderer_model_listener_afe0, .offset = 0},
+                .listener_value = 0,
+                .unknown_24 = 0};
+  if (debug_camera != nullptr) {
+    constexpr std::size_t kShowsBox = 0x3b0;
+    constexpr std::size_t kShowsRest = 0x3b1;
+    constexpr std::size_t kChosen = 0x678;
+    const auto shows = [debug_camera](std::size_t offset) {
+      return field<std::uint8_t>(debug_camera, offset) != 0;
+    };
+    const bool one = field<void *>(debug_camera, kChosen) != nullptr ||
+                     field<std::uint32_t>(debug_camera, DebugCamera::one_box) == 1;
+    const auto distance = field<float>(debug_camera, DebugCamera::distance);
+    work.listener.function = (shows(kShowsBox) && one) || !shows(kShowsRest)
+                                 ? guest_symbols::renderer_model_listener_b2e0
+                                 : guest_symbols::renderer_model_listener_aff0;
+    work.listener_value = distance * distance;
+  }
+  work.listener.function += guest::kRelinkOffset;
+  runOver(models, guest_symbols::vtable_model_lod_job_b, work);
+}
 
 void *SceneModelJobs::fileThirdSet(RangeTask<ThirdSetWork> *task) noexcept {
   task->split(guest_symbols::vtable_model_lod_job_a);

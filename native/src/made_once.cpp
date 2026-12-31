@@ -30,7 +30,7 @@ void *MadeOnce::get() const noexcept {
     };
     mark(true);
     void *const memory = guest::pointer<void *(std::size_t)>(symbols::import_operator_new)(size);
-    guest::pointer<void(void *)>(construct)(memory);
+    (native != nullptr ? native : guest::pointer<void(void *)>(construct))(memory);
     *place = memory;
     mark(false);
     if (destroy != 0) {

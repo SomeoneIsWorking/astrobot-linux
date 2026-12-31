@@ -115,8 +115,6 @@ std::vector<Table> tables() {
       {"width f32 0", symbols::drs_size_width_f32_0, 4, {0x7088880}},
       {"width f32 1", symbols::drs_size_width_f32_1, 4, {0x737788c}},
       {"width f32 2", symbols::drs_size_width_f32_2, 4, {0x739dfab, 0x739eaf9}},
-      {"tiles x", symbols::drs_tiles_x_u32, 4, {0x7347357}},
-      {"tiles y", symbols::drs_tiles_y_u32, 4, {0x7347342}},
   };
 }
 
@@ -157,14 +155,14 @@ int readers(bool extended) {
                         : name.find("f32") != std::string_view::npos
                             ? values<float>(address)
                             : values<std::uint32_t>(address);
-      auto wanted = name.starts_with("width") || name == "tiles x" ? kWidths : kHeights;
-      if (name.starts_with("tiles")) {
-        std::ranges::transform(wanted, wanted.begin(), [](double pixels) {
-          return std::ceil(pixels / 16);
-        });
-      }
+      const auto &wanted = name.starts_with("width") ? kWidths : kHeights;
       failed += check(seen == wanted, std::string("seven sizes in ") + table.name);
     }
+  }
+  for (std::size_t level = 0; extended && level < kWidths.size(); ++level) {
+    const auto [x, y] = RenderLevels::tiles(static_cast<std::int32_t>(level));
+    failed += check(x == std::ceil(kWidths[level] / 16) && y == std::ceil(kHeights[level] / 16),
+                    "the tiles of level " + std::to_string(level));
   }
   return failed;
 }
@@ -365,6 +363,7 @@ int jumps() {
 
 } // namespace
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 extern "C" int KytyGpuWindowSize(std::uint32_t *width, std::uint32_t *height) {
   *width = g_window[0];
   *height = g_window[1];

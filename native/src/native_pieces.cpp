@@ -417,12 +417,14 @@ void putRenderLevels() {
       FrameUpscale::start(upscale != nullptr && std::string_view(upscale) == "1");
       putRenderLevels();
       for (const auto pieces : {OptionsMenu::replacements(), OutputVolumes::replacements(),
-                                SoundCategories::replacements(), RendererFrame::replacements()}) {
+                                SoundCategories::replacements()}) {
         for (const auto &piece : pieces) {
           put(piece);
         }
       }
     }
+    put(RendererFrame::replacements()
+            .front()); // after the choice of a render level, which looks for the game's
   } catch (const std::exception &error) {
     lucent::error("native", "{}", error.what());
     std::abort();

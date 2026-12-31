@@ -5,8 +5,9 @@
 #include "guest_math.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "renderer_settings.h"
+#include "renderer_view.h"
 
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -18,96 +19,11 @@ using guest::field;
 using guest::pointer;
 using namespace guest_math; // NOLINT(google-build-using-namespace)
 
-using Vector = std::array<float, 4>;
-
 struct Renderer {
   static constexpr std::size_t views = 0x1d318, views_end = 0x1d320, main_view = 0x1d330,
                                far_plane = 0x1d558, jitter_in_clip = 0x1d8e8,
                                unknown_1e1a0 = 0x1e1a0, unknown_1e1b0 = 0x1e1b0, jitters = 0x1e8f0;
 };
-constexpr std::size_t kSuperResolution = 0x308adf; // of the render settings
-
-// NOLINTNEXTLINE(performance-enum-size): the game's layout
-enum class Kind : std::uint32_t { other = 0, perspective = 1, parallel = 2 };
-
-struct Camera {
-  std::byte unknown_00[0x18];
-  Kind kind;
-  std::uint32_t unknown_1c;
-  Matrix view;
-  Matrix projection;
-  Matrix previous;
-  Matrix unknown_e0;
-  Matrix unknown_120;
-  float field_of_view, aspect, near, far;
-  Window window;
-  Vector unknown_180;
-  std::byte unknown_190[0x4a];
-  std::uint8_t unknown_1da;
-  std::byte unknown_1db;
-  std::byte jitter[0x18]; // on, index, the index before, two bases, scale
-};
-static_assert(offsetof(Camera, field_of_view) == 0x160 && offsetof(Camera, unknown_1da) == 0x1da &&
-              offsetof(Camera, jitter) == 0x1dc);
-
-// What the shaders read of a view.
-struct Constants {
-  Matrix view_projection;
-  Matrix view;
-  Matrix projection;
-  Matrix view_inverse;
-  Matrix projection_inverse;
-  Matrix previous;
-  Vector jitters; // this frame's and the last one's, in texture coordinates
-  Vector position;
-  Vector depths; // f / (f - n), -n f / (f - n), n, f
-  float width, height;
-  float mode;
-  float unknown_1bc;
-  Vector window;        // at a depth of 1
-  Vector main_position; // and the view's index
-  Vector far_plane;     // half its width and height; the picture's
-  Vector unknown_1f0;
-  Matrix unknown_200;
-  void *mapped; // where the shaders read a copy of all this
-};
-constexpr std::size_t kConstantsSize = 0x240;
-static_assert(offsetof(Constants, jitters) == 0x180 &&
-              offsetof(Constants, mapped) == kConstantsSize);
-
-// The renderer's record of a view.
-struct View {
-  Matrix view;
-  Matrix view_inverse;
-  Matrix projection;
-  Matrix projection_inverse;
-  float near, far, field_of_view, aspect;
-  Window window;
-  Matrix view_projection;
-  Matrix view_projection_inverse;
-  Matrix previous;
-  Matrix unknown_1e0;
-  Matrix unknown_220;
-  Vector position, forward, up;
-  Vector near_center;
-  Vector unknown_2a0;
-  std::uint8_t unknown_2b0;
-  std::byte unknown_2b1[0x7];
-  Constants *constants;
-  Constants *without_jitter;
-  std::byte unknown_2c8[0xa0];
-  std::uint8_t jitters;
-  std::byte jitter[0x17];
-};
-static_assert(sizeof(View) == 0x380 && offsetof(View, constants) == 0x2b8 &&
-              offsetof(View, position) == 0x260 && offsetof(View, jitters) == 0x368 &&
-              sizeof(View::jitter) + 1 == sizeof(Camera::jitter));
-
-Vector vectorOf(__m128 value) noexcept {
-  Vector result;
-  _mm_storeu_ps(result.data(), value);
-  return result;
-}
 
 // The camera's near and far planes and its projection, kept within what the depth can tell apart.
 void limitRange(Camera &camera, float chosen_far) noexcept {
@@ -159,22 +75,21 @@ void fill(View &view, const Camera &camera) noexcept {
   view.unknown_220 = camera.unknown_120;
   view.unknown_2a0 = camera.unknown_180;
   view.unknown_2b0 = camera.unknown_1da;
-  std::memcpy(&view.jitters, camera.jitter, sizeof(camera.jitter));
+  view.jitter = camera.jitter;
 }
 
 // How far this frame's picture is moved, in clip space.
 __m128 jitterOf(void *renderer, View &view) noexcept {
-  if (view.jitters == 0) {
+  if (view.jitter.on == 0) {
     return zero();
   }
-  void *const settings = *pointer<void *>(guest_symbols::g_gfx_settings);
   const auto whole = [](float value) {
     return static_cast<std::uint32_t>(_mm_cvttss_si64(_mm_set_ss(value)));
   };
-  return FrameUpscale::viewJitter(&view, whole(view.constants->width),
-                                  whole(view.constants->height),
-                                  field<std::uint8_t>(settings, kSuperResolution) != 0 &&
-                                      field<std::uint8_t>(renderer, Renderer::jitter_in_clip) != 0);
+  return FrameUpscale::viewJitter(
+      &view, whole(view.constants->width), whole(view.constants->height),
+      RenderSettings::of<std::uint8_t>(RenderSettings::super_resolution) != 0 &&
+          field<std::uint8_t>(renderer, Renderer::jitter_in_clip) != 0);
 }
 
 void place(Constants &constants, const View &view, const Matrix &projection) noexcept {
@@ -204,20 +119,18 @@ void ViewSetup::set(void *renderer, std::int32_t index, const void *camera, Matr
   auto &made = views[index];
   fill(made, seen);
 
-  // The depth of the maps runs from 0 to 1.
-  const Matrix from_zero{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 0.5F, 0}, {0, 0, 0.5F, 1}}};
-  const auto still = multiply(made.projection, from_zero);
+  const auto still = multiply(made.projection, kDepthFromZero);
   auto moved = still;
   const auto jitter = jitterOf(renderer, made);
-  if (made.jitters != 0) {
+  if (made.jitter.on != 0) {
     const auto depth = row(still, 2);
     _mm_storeu_ps(moved.rows[2], _mm_blend_ps(depth, _mm_add_ps(depth, jitter), 0x3));
   }
   auto &jitters = field<Vector>(renderer, Renderer::jitters);
   const auto last = jitters;
-  const auto half = _mm_mul_ps(jitter, _mm_set1_ps(made.jitters != 0 ? 0.5F : 0.0F));
-  jitters = {_mm_cvtss_f32(half), made.jitters != 0 ? -_mm_cvtss_f32(lane<1>(half)) : 0.0F, last[0],
-             last[1]};
+  const auto half = _mm_mul_ps(jitter, _mm_set1_ps(made.jitter.on != 0 ? 0.5F : 0.0F));
+  jitters = {_mm_cvtss_f32(half), made.jitter.on != 0 ? -_mm_cvtss_f32(lane<1>(half)) : 0.0F,
+             last[0], last[1]};
 
   auto &constants = *made.constants;
   constants.view = made.view;

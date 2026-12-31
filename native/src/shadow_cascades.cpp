@@ -40,29 +40,6 @@ Matrix transposed(const Matrix &matrix) noexcept {
   return matrixOf(x, y, z, w);
 }
 
-// The z axis points from the target to the eye.
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-Matrix lookAt(__m128 eye, __m128 target, __m128 up) noexcept {
-  const auto back = unit(_mm_sub_ps(eye, target));
-  const auto upwards = unit(up);
-  const auto right =
-      unit(rotate(_mm_fnmadd_ps(back, rotate(upwards), _mm_mul_ps(rotate(back), upwards))));
-  const auto top = rotate(_mm_fnmadd_ps(right, rotate(back), _mm_mul_ps(back, rotate(right))));
-  alignas(16) float x[4];
-  alignas(16) float y[4];
-  alignas(16) float z[4];
-  _mm_store_ps(x, right);
-  _mm_store_ps(y, top);
-  _mm_store_ps(z, back);
-  const auto axis = [&](std::size_t i) {
-    return _mm_setr_ps(x[i], y[i], z[i], 0);
-  };
-  auto origin = _mm_mul_ps(lane<0>(eye), axis(0));
-  origin = _mm_fnmsub_ps(axis(1), lane<1>(eye), origin);
-  origin = _mm_fnmadd_ps(axis(2), lane<2>(eye), origin);
-  return matrixOf(axis(0), axis(1), axis(2), _mm_insert_ps(origin, _mm_set_ss(1.0F), 0x30));
-}
-
 // The camera of the picture, as far as the maps depend on it.
 class Camera {
 public:
