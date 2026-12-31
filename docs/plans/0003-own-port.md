@@ -126,6 +126,22 @@ With these a mesh draw is native from the draw request to the command buffer. Th
 renderer". The functions between the build and the walk
 (`display_list_run`, `display_list_execute`) stay the game's: they only copy hooks and pass the list on.
 
+### The next parts (2026-12-31)
+
+The user's word of 12-31: port the game, no hunting for quick gains in frame rate. A part is chosen because it completes something that is native in half, and is taken whole. It counts when the game runs
+on it, not by what it saves. Two parts at a time, one a helper:
+
+1. **The way a frame's scene is drawn, from the top down to the draw layer.** Native today from the draw request to the command buffer. Next, in this order:
+   a. what the flush still calls of the game's: render targets, viewports, separate vertex streams, dirty bit 51;
+   b. the draw requests and the passes: `draw_request_submit`, the pass job lists, `display_list_run` and `display_list_execute`, the stages' prepare and execute;
+   c. views and culling: `view_setup`, the frustum tests, `lod_select`, the sun shadow's cascades;
+   d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
+   After d no code of the game stands between its scene and the renderer, and the console's packets can go.
+2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.
+
+After these: animation and skinning, then the player and the controls. Each part keeps the way of the pieces before it: a note in the decomp, native code that does the same, a test against the game's own code on the
+same input, then one start of the game. Progress is counted in functions of the game replaced, and in functions named in the decomp (163 of 316,255 on 12-31).
+
 ### Draws straight to the PC renderer (2026-12-30)
 
 The user (2026-12-30) wants this built without pauses: a subagent works on it and is sent on each time it stops, until it is done.
