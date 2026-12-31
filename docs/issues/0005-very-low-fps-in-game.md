@@ -628,3 +628,16 @@ left out showed different scenes and say nothing about hidden models.
 
 `hourglass` and this wait come before joining draws into multi-draws (plan 0003), which can only help levels held by their draws, such as
 `sponge_dirty_bath`.
+
+A real play session with the files installed on 12-31 (PC, resolution Dynamic, frame generation off, one hour, still going when read;
+the renderer's line for each second, 60 is the limit):
+
+| level | seconds | fps, median | slowest tenth | seconds under 50 |
+|---|---|---|---|---|
+| `sky_aztec` | 1,418 | 60 | 56 | 2 % |
+| `voxel_world` | 635 | 57 | 54 | 1 % |
+| `snowy_canyon` | 520 | 52 | 45 | 35 % |
+| `worldmap`, three visits | 734 | 60 | 52 to 60 | 1 to 6 % |
+
+These are averages of a second, so single long frames do not show, and with Dynamic the picture size is not known. `snowy_canyon` was the slowest
+of them. Aerial Garden was not played.
