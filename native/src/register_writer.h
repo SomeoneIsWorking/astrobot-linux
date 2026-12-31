@@ -1,7 +1,10 @@
 #pragma once
 
+#include "guest_memory.h"
+
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 namespace astrobot {
 
@@ -19,6 +22,17 @@ public:
   static void *putContext(void *writer, const RegisterEntry *entries, std::uint32_t count) noexcept;
   static void *putUserConfig(void *writer, const RegisterEntry *entries,
                              std::uint32_t count) noexcept;
+  // Context registers whose entries the program holds in a row, with other values.
+  template <std::size_t Count>
+  static void putValues(void *writer, std::uint64_t entries,
+                        const std::uint32_t (&values)[Count]) noexcept {
+    RegisterEntry written[Count];
+    for (std::size_t i = 0; i < Count; ++i) {
+      written[i] = {.offset = guest::pointer<const RegisterEntry>(entries)[i].offset,
+                    .value = values[i]};
+    }
+    putContext(writer, written, Count);
+  }
   // Later entries go into new packets.
   static void closePackets(void *writer) noexcept;
 
@@ -30,6 +44,14 @@ private:
 
   static void put(void *writer, const Bank &bank, const RegisterEntry *entries,
                   std::uint32_t count) noexcept;
+};
+
+// Entries the program holds in a row: which registers, and what they hold unless it is changed.
+template <std::size_t Count> struct RegisterDefaults {
+  explicit RegisterDefaults(std::uint64_t address) noexcept {
+    std::memcpy(entries, guest::pointer<const RegisterEntry>(address), sizeof(entries));
+  }
+  RegisterEntry entries[Count];
 };
 
 } // namespace astrobot

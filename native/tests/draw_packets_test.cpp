@@ -895,13 +895,6 @@ void standIns() {
        {symbols::import_cx_packet_add_registers, symbols::import_uc_packet_add_registers}) {
     put(add, addRegisters);
   }
-  // The game calls these with nothing to do.
-  put(
-      symbols::gfx_render_targets_flush, +[] {
-      });
-  put(
-      symbols::gfx_viewports_flush, +[] {
-      });
 }
 
 // The native layer's commands and memory, with and without other lists walked beside each list.

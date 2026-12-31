@@ -132,7 +132,8 @@ The user's word of 12-31: port the game, no hunting for quick gains in frame rat
 on it, not by what it saves. Two parts at a time, one a helper:
 
 1. **The way a frame's scene is drawn, from the top down to the draw layer.** Native today from the draw request to the command buffer. Next, in this order:
-   a. what the flush still calls of the game's: render targets, viewports, separate vertex streams, dirty bit 51;
+   a. what the flush still called of the game's: render targets, viewports, separate vertex streams, dirty bit 51. Native since 12-31, nine functions of the game's (decomp `docs/notes/draw-layer.md`): the five the flush called, and four
+      they use for sample places and buffer descriptors. `draw_layer_test` runs the game's own whole flush against the native one. No start of the game has shown it yet;
    b. the draw requests and the passes: `draw_request_submit`, the pass job lists, `display_list_run` and `display_list_execute`, the stages' prepare and execute;
    c. views and culling: `view_setup`, the frustum tests, `lod_select`, the sun shadow's cascades;
    d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.

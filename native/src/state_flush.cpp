@@ -2,8 +2,11 @@
 
 #include "graphics_state.h"
 #include "register_writer.h"
+#include "render_targets.h"
 #include "shader_stages.h"
 #include "vertex_fetch.h"
+#include "viewports.h"
+#include "writable_resources.h"
 
 #include <cstring>
 
@@ -80,30 +83,19 @@ private:
   }
   // One register whose entry the program holds, with another value.
   void put(std::uint64_t entry, std::uint32_t value) const noexcept {
-    const RegisterEntry written{.offset = guest::pointer<RegisterEntry>(entry)->offset,
-                                .value = value};
-    put(&written, 1);
+    putValues(entry, {value});
   }
   template <std::size_t Count>
   void putValues(std::uint64_t entries, const std::uint32_t (&values)[Count]) const noexcept {
-    RegisterEntry written[Count];
-    for (std::size_t i = 0; i < Count; ++i) {
-      written[i] = {.offset = guest::pointer<RegisterEntry>(entries)[i].offset, .value = values[i]};
-    }
-    put(written, Count);
+    RegisterWriter::putValues(&at<std::byte>(State::registers), entries, values);
   }
 
   void targets() const noexcept {
-    using RenderTargets = void(void *, std::uint64_t *, void *);
-    using Viewports = void(void *, std::uint64_t *, void *, std::uint32_t);
-    auto *const changed = &dirtyBits(m_state);
     if (dirty(Dirty::render_targets)) {
-      call<RenderTargets>(symbols::gfx_render_targets_flush, &at<std::byte>(State::targets),
-                          changed, m_commands);
+      RenderTargets::flush(m_state);
     }
     if (dirty(Dirty::viewports)) {
-      call<Viewports>(symbols::gfx_viewports_flush, &at<std::byte>(State::viewports), changed,
-                      m_commands, at<std::uint32_t>(State::viewport_value));
+      Viewports::flush(m_state);
     }
   }
 
@@ -122,14 +114,12 @@ private:
     if (!dirty(Dirty::vertices)) {
       return;
     }
-    auto *const buffer = &at<std::byte>(State::vertex_buffer);
     switch (at<std::uint32_t>(State::vertex_mode)) {
     case 0:
       VertexFetch::bufferOrder(m_state, m_pipeline);
       break;
     case 1:
-      call<void(void *, void *, void *, void *)>(symbols::gfx_vertex_streams_flush, buffer,
-                                                 m_commands, m_pipeline, at<void *>(State::device));
+      VertexFetch::separateStreams(m_state, m_pipeline);
       break;
     case 2:
       VertexFetch::layoutOrder(m_state, m_pipeline);
@@ -138,8 +128,7 @@ private:
       break;
     }
     if (at<std::uint8_t>(State::vertex_streams_set) != 0) {
-      call<void(void *, void *, void *)>(symbols::gfx_instance_streams_flush, buffer, m_commands,
-                                         m_pipeline);
+      VertexFetch::wholeStreams(m_state, m_pipeline);
     }
   }
 
@@ -280,9 +269,8 @@ private:
       ShaderStages::flushResources(m_state, m_pipeline);
     }
     at<std::uint8_t>(0x5650) = 0;
-    if (dirty(Dirty::stage_counters)) {
-      stageCounters(0x5d60, 2, 0);
-      stageCounters(0x5740, 1, 4);
+    if (dirty(Dirty::writables)) {
+      WritableResources::flush(m_state, m_pipeline);
     }
     if (dirty(Dirty::constants)) {
       callSlot<kConstantsFlush>(&at<std::byte>(State::constants), m_commands);
@@ -291,14 +279,6 @@ private:
       ShaderStages::flushConstantBlocks(m_state, m_pipeline);
     }
     at<std::uint8_t>(0x5730) = 0;
-  }
-
-  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-  void stageCounters(std::size_t records, std::uint32_t stage,
-                     std::uint32_t pipeline_stage) const noexcept {
-    auto *const shader = callSlot<PipelineSlot::stage, void *>(m_pipeline, pipeline_stage);
-    call<void(void *, void *, std::uint32_t, void *)>(
-        symbols::gfx_stage_counters_flush, &at<std::byte>(records), m_commands, stage, shader);
   }
 
   void rasteriser() const noexcept {

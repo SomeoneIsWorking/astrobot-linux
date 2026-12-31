@@ -16,6 +16,7 @@ struct State {
                                registers = 0x1208, pipeline_data = 0x13b0, cull_register = 0x13f4,
                                cull_changed = 0x13fc, cull_mode = 0x1408, buffers = 0x1450,
                                index_list_buffer = 0x364e, dirty = 0x6070, dirty_rest = 0x6078,
+                               viewports_changed = 0x60b8, scissors_changed = 0x60ba,
                                targets = 0x60c0, wanted_masks = 0x62a8, allowed_masks = 0x62ac,
                                masks = 0x62b0, viewports = 0x6378, stencil_on = 0x6618,
                                depth_write = 0x6619, stencil_test = 0x6620, stencil_front = 0x6624,
@@ -40,7 +41,7 @@ struct Dirty {
                                  blending = bit(22), blend_constant = bit(30),
                                  alpha_to_coverage = bit(31), samplers = 0xfff00000000,
                                  pipeline = bit(44), index_list = bit(45),
-                                 resources = 0x7e00000000000, stage_counters = bit(51),
+                                 resources = 0x7e00000000000, writables = bit(51),
                                  constant_blocks = 0x3f0000000000000, depth_bounds = bit(58),
                                  constants = bit(59), register_6670 = bit(60);
 };

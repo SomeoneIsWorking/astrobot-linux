@@ -26,9 +26,13 @@ add_custom_command(
           display_list_build_named_call pass_job_list_build_call g_gfx_settings vtable_model_holder
           effect_load effect_material_create effect_pass_draw effect_part_queue
           dir_shadow_stage_draw dir_shadow_cascades_fit frustum_planes_from_matrix gfx_depth_target_clear
-          gfx_draw_indexed_indirect gfx_draw_indexed_instanced gfx_instance_streams_flush gfx_primitive_type_set
-          gfx_render_targets_flush gfx_stage_counters_flush gfx_state_flush
-          gfx_vertex_streams_flush table_sampler_wrap registers_border_color_table gfx_viewports_flush import_cx_packet_add_registers import_cx_packet_set_address
+          gfx_draw_indexed_indirect gfx_draw_indexed_instanced gfx_primitive_type_set
+          gfx_state_flush
+          table_sampler_wrap registers_border_color_table register_color_write_mask register_sample_rates
+          register_viewport_transform register_sample_config register_screen_offset registers_sample_order registers_sample_places
+          registers_sample_mask registers_depth_target registers_guard_band registers_color_target registers_screen_scissor
+          registers_viewport table_shader_records table_buffer_formats table_buffer_layouts table_attribute_layouts
+          table_attribute_formats import_dma_data import_release_mem import_cx_packet_add_registers import_cx_packet_set_address
           import_draw_index_indirect import_draw_index_offset import_set_base_indirect_args
           import_set_cx_registers_indirect import_set_index_buffer import_set_index_count import_set_index_size
           import_set_num_instances import_set_sh_registers_indirect import_set_uc_registers_indirect
@@ -69,7 +73,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/model_file.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/model_file.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)

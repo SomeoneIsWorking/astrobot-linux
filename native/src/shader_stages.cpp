@@ -5,6 +5,7 @@
 #include "lucent/log.h"
 #include "register_writer.h"
 #include "shader_record.h"
+#include "stage_slots.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -45,25 +46,6 @@ std::span<const StagePlace> stagesOf(void *pipeline) noexcept {
   }
 }
 
-// The slots a stage of the pipeline reads: a list of bytes and its length.
-struct SlotList {
-  std::size_t slots;
-  std::size_t count;
-};
-constexpr SlotList kBuffers{.slots = 0x58, .count = 0x60};
-constexpr SlotList kTextures{.slots = 0x78, .count = 0x80};
-constexpr SlotList kSamplers{.slots = 0x88, .count = 0x90};
-constexpr SlotList kConstantBlocks{.slots = 0x98, .count = 0xa0};
-
-template <typename Visit>
-void forEachSlot(void *stage, const SlotList &list, const Visit &visit) noexcept {
-  const auto count = field<std::int32_t>(stage, list.count);
-  const auto *const slots = field<const std::uint8_t *>(stage, list.slots);
-  for (std::int32_t i = 0; i < count; ++i) {
-    visit(slots[i]);
-  }
-}
-
 template <typename Visit>
 // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
 void forEachStage(void *state, void *pipeline, const Visit &visit) noexcept {
@@ -71,10 +53,6 @@ void forEachStage(void *state, void *pipeline, const Visit &visit) noexcept {
   for (const auto &place : stagesOf(pipeline)) {
     visit(std::uint32_t{place.stage}, ShaderRecord(commands, place.record));
   }
-}
-
-void *pipelineStage(void *pipeline, std::uint32_t stage) noexcept {
-  return callSlot<PipelineSlot::stage, void *>(pipeline, stage);
 }
 
 struct Color {
@@ -118,14 +96,14 @@ public:
 
   void run(void *pipeline) const noexcept {
     forEachStage(m_state, pipeline, [&](std::uint32_t stage, const ShaderRecord &record) {
-      auto *const read = pipelineStage(pipeline, stage);
+      auto *const read = stageOf(pipeline, stage);
       const bool all = (dirtyBits(m_state) & bit(32 + stage)) != 0;
       const bool borders = (dirtyBits(m_state) & bit(38 + stage)) != 0;
       if (!all && !borders) {
         return;
       }
       const auto changed = (&field<std::uint32_t>(m_state, State::dirty_rest))[stage];
-      forEachSlot(read, kSamplers, [&](std::uint32_t slot) {
+      forEachSlot(read, StageSlots::samplers, [&](std::uint32_t slot) {
         if (slot >= StageSamplers::kCount) {
           lucent::error("native", "sampler slot {} of 16", slot);
           std::abort();
@@ -243,13 +221,13 @@ public:
       if ((dirtyBits(m_state) & bit(45 + stage)) == 0) {
         return;
       }
-      auto *const read = pipelineStage(pipeline, stage);
+      auto *const read = stageOf(pipeline, stage);
       const auto &wanted = m_resources.wanted[stage];
       auto &written = m_resources.written[stage];
-      forEachSlot(read, kTextures, [&](std::uint32_t slot) {
+      forEachSlot(read, StageSlots::textures, [&](std::uint32_t slot) {
         texture(record, wanted, written, slot);
       });
-      forEachSlot(read, kBuffers, [&](std::uint32_t slot) {
+      forEachSlot(read, StageSlots::buffers, [&](std::uint32_t slot) {
         buffer(record, wanted, written, slot);
       });
     });
@@ -375,7 +353,7 @@ void ShaderStages::flushConstantBlocks(void *state, void *pipeline) noexcept {
     if ((dirtyBits(state) & bit(52 + stage)) == 0) {
       return;
     }
-    forEachSlot(pipelineStage(pipeline, stage), kConstantBlocks, [&](std::uint32_t slot) {
+    forEachSlot(stageOf(pipeline, stage), StageSlots::constant_blocks, [&](std::uint32_t slot) {
       if (slot != 0) {
         lucent::error("native", "constant block {} of 1 left out", slot);
         return;

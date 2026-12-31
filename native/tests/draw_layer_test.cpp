@@ -55,9 +55,14 @@ constexpr int kRecords = 8;
 constexpr int kStages = 6;
 constexpr int kTextures = 6;
 constexpr int kLayouts = 4;
+constexpr int kSurfaces = 5;
+constexpr int kLists = 5;  // of slots a stage reads
 constexpr int kSlots = 20; // some beyond what the shaders' layouts hold
 constexpr std::size_t kArguments = 0x20100;
 constexpr std::size_t kArenaWords = 0x1000;
+// The register entries the program holds, which it fills in when it starts.
+constexpr std::uint64_t kRegisterEntries = 0xe9a6410;
+constexpr std::uint64_t kRegisterEntriesEnd = 0xe9a67e0;
 
 // Keeps the words below the thread pointer free: the bones last bound are remembered there.
 [[gnu::used]] alignas(64) thread_local std::uint64_t reserved_words[8] = {1};
@@ -70,7 +75,7 @@ struct BufferSlot {
 // What a pipeline's stage reads, and where its shader takes it.
 struct Stage {
   std::byte reads[0xb0];
-  std::uint8_t slots[4][8];
+  std::uint8_t slots[kLists][8];
 };
 struct Shader {
   std::byte object[0x40];
@@ -78,7 +83,8 @@ struct Shader {
   std::byte constants[0x30];
   std::byte layout[0x40];
   std::uint16_t numbers[0x10];
-  std::uint16_t arguments[2][kSlots];
+  std::uint16_t arguments[3][kSlots];
+  std::uint16_t takes_counters;
   std::uint32_t registers[48];
   std::byte descriptors[33 * 16];
   std::uint32_t offsets[33];
@@ -86,6 +92,11 @@ struct Shader {
 struct Texture {
   void *vtable;
   std::byte words[2][0x20];
+};
+// A texture that can be drawn to.
+struct Surface {
+  void *vtable;
+  RegisterEntry registers[17];
 };
 struct TextureSlot {
   Texture *texture;
@@ -103,6 +114,7 @@ struct World {
   BufferSlot layout_slots[kLayouts];
   Texture textures[kTextures];
   TextureSlot texture_slots[kTextures];
+  Surface surfaces[kSurfaces];
   std::byte texture_table[0x40];
   std::byte buffer_table[0x40];
   Stage stages[kStages];
@@ -112,6 +124,7 @@ struct World {
   Shader shaders[kRecords];
   std::byte constant_data[0x40];
   std::uint32_t arena[kArenaWords];
+  std::uint32_t past_arena[0x40]; // the game writes a word for attributes it took no memory for
   Object materials[kMaterials];
   std::byte mesh[0x20];
   std::byte bones[0x10];
@@ -128,7 +141,6 @@ enum Call : std::uint8_t {
   AddRegisters,
   Refill,
   Primitive,
-  GuestFlush,
   PipelineCall,
   MaterialSlots,
   MaterialMatrices,
@@ -139,20 +151,6 @@ enum Call : std::uint8_t {
 
 template <std::uint64_t Id, typename... Args> void imported(Args... args) {
   Recorder::note({Import, Id, std::uint64_t{args}...});
-}
-// A flush of the game's that stays the game's; it gets the dirty bits as they are then.
-template <std::uint64_t Id>
-void guestFlush(std::uint64_t a, std::uint64_t b, std::uint64_t c, std::uint64_t d) {
-  Recorder::note({GuestFlush, Id, a, b, c, d, astrobot::dirtyBits(current->state)});
-}
-template <std::uint64_t Id> void guestFlush3(std::uint64_t a, std::uint64_t b, std::uint64_t c) {
-  Recorder::note({GuestFlush, Id, a, b, c, astrobot::dirtyBits(current->state)});
-}
-void viewports(std::uint64_t a, std::uint64_t b, std::uint64_t c, std::uint32_t d) {
-  Recorder::note({GuestFlush, 99, a, b, c, d});
-}
-void stageCounters(std::uint64_t a, std::uint64_t b, std::uint32_t c, std::uint64_t d) {
-  Recorder::note({GuestFlush, 98, a, b, c, d});
 }
 template <std::uint64_t Bank>
 std::uint64_t openPacket(std::uint64_t commands, std::uint64_t address, std::uint32_t count) {
@@ -200,6 +198,11 @@ void *writableWords(Texture *self) {
   return self->words[1];
 }
 
+template <std::uint64_t Id> RegisterEntry *surfaceRegisters(Surface *self, std::uint32_t mip) {
+  Recorder::note({PipelineCall, Id, value(self), mip});
+  return self->registers;
+}
+
 // A material names some of its slots and leaves the others out.
 template <std::uint32_t Which> std::int32_t materialSlot(Object *self) {
   Recorder::note({MaterialSlots, self->id, Which});
@@ -222,7 +225,7 @@ void constantsFlush(void *self, void *commands) {
 }
 
 struct Vtables {
-  Vtable pipeline{}, material{}, constants{}, texture{};
+  Vtable pipeline{}, material{}, constants{}, texture{}, surface{};
 
   Vtables() {
     pipeline.slots[0x10 / 8] = slot(pipelineSet);
@@ -239,6 +242,8 @@ struct Vtables {
     material.slots[0x88 / 8] = slot(materialSlot<7>);
     material.slots[0x90 / 8] = slot(materialSlot<8>);
     texture.slots[0x40 / 8] = slot(writableWords);
+    surface.slots[0x18 / 8] = slot(surfaceRegisters<5>);
+    surface.slots[0x30 / 8] = slot(surfaceRegisters<6>);
     constants.slots[0x28 / 8] = slot(constantsWrite);
     constants.slots[0x50 / 8] = slot(constantsBind);
     constants.slots[0x60 / 8] = slot(constantsFlush);
@@ -279,6 +284,9 @@ public:
   Scene(World &world, Vtables &vtables, std::uint64_t seed)
       : m_world(world), m_vtables(vtables), m_random(seed) {
     std::memset(static_cast<void *>(&world), 0, sizeof(world));
+    for (auto entry = kRegisterEntries; entry < kRegisterEntriesEnd; entry += 8) {
+      *pointer<std::uint64_t>(entry) = m_random();
+    }
     writer();
     resources();
     state(vtables);
@@ -340,6 +348,11 @@ private:
     field<void *>(shader.layout, 0x0) = shader.numbers;
     field<void *>(shader.layout, 0x8) = shader.arguments[0];
     field<void *>(shader.layout, 0x18) = shader.arguments[1];
+    field<void *>(shader.layout, 0x10) = shader.arguments[2];
+    field<std::uint16_t>(shader.layout, 0x30) = 7;
+    field<void *>(shader.constants, 0x0) = &shader.takes_counters;
+    shader.takes_counters = oneIn(3) ? 0xffff : 0;
+    shader.numbers[0] = static_cast<std::uint16_t>(below(48));
     field<std::uint16_t>(shader.layout, 0x2e) = 16;
     field<std::uint16_t>(shader.layout, 0x32) = 12;
     shader.numbers[1] = static_cast<std::uint16_t>(oneIn(4) ? 0xffff : below(48));
@@ -349,6 +362,7 @@ private:
         argument = static_cast<std::uint16_t>(below(80) | (oneIn(2) ? 0x8000u : 0u));
       }
     }
+    shader.arguments[2][below(7)] = 0x7fff;
     const auto record = State::stages + index * 0x70;
     at<void *>(record) = shader.object;
     at<void *>(record + 0x8) = shader.layout;
@@ -363,14 +377,19 @@ private:
   }
 
   void stageReads(Stage &stage) {
-    constexpr std::size_t kLists[]{0x58, 0x78, 0x88, 0x98}; // buffers, textures, samplers, blocks
-    for (std::size_t list = 0; list < 4; ++list) {
-      const bool blocks = list == 3;
-      field<void *>(stage.reads, kLists[list]) = stage.slots[list];
-      field<std::int32_t>(stage.reads, kLists[list] + 8) =
-          static_cast<std::int32_t>(below(blocks ? 2 : 9));
-      for (auto &slot : stage.slots[list]) {
-        slot = static_cast<std::uint8_t>(blocks ? 0 : below(list == 2 ? 16 : kSlots));
+    struct List {
+      std::size_t offset;
+      std::uint64_t slots;
+    };
+    // Buffers, textures, samplers, constant blocks, what it writes to.
+    constexpr List lists[kLists]{{0x58, kSlots}, {0x78, kSlots}, {0x88, 16}, {0x98, 1}, {0x48, 8}};
+    for (std::size_t i = 0; i < kLists; ++i) {
+      const auto &list = lists[i];
+      field<void *>(stage.reads, list.offset) = stage.slots[i];
+      field<std::int32_t>(stage.reads, list.offset + 8) =
+          static_cast<std::int32_t>(below(list.slots == 1 ? 2 : 9));
+      for (auto &slot : stage.slots[i]) {
+        slot = static_cast<std::uint8_t>(below(list.slots));
       }
     }
   }
@@ -438,8 +457,83 @@ private:
         static_cast<std::uint16_t>(oneIn(4) ? 0xffff : below(kLayouts));
   }
 
+  template <typename T> void set(std::size_t offset, std::uint64_t number) {
+    at<T>(offset) = static_cast<T>(number);
+  }
+
+  void changeTargets() {
+    fill(State::targets, State::viewports);
+    for (std::size_t i = 0; i < 9; ++i) {
+      const auto target = State::targets + i * 0x38;
+      set<std::uint16_t>(target + 2, oneIn(3) ? 0xffff : m_random() & 0x7fffu);
+      at<void *>(target + 8) = oneIn(4) ? nullptr : &m_world.surfaces[below(kSurfaces)];
+    }
+    for (const std::size_t mask : {0x1dc, 0x1e0, 0x1e8, 0x1ec}) {
+      set<std::uint32_t>(State::targets + mask, oneIn(3) ? 0 : m_random());
+    }
+    for (const std::size_t samples : {0x1fc, 0x1fd, 0x204, 0x205, 0x210}) {
+      set<std::uint8_t>(State::targets + samples, below(2));
+    }
+    for (const std::size_t log : {0x200, 0x208}) {
+      set<std::uint32_t>(State::targets + log, below(5));
+    }
+    for (const std::size_t log : {0x20c, 0x214}) {
+      set<std::uint32_t>(State::targets + log, below(7));
+    }
+  }
+
+  void changeViewports() {
+    set<std::uint32_t>(State::viewport_value, below(6));
+    fill(State::viewports, State::viewports + 0x28c);
+    for (std::size_t number = 0; number < std::size_t{16} * 6; ++number) {
+      at<float>(State::viewports + number * 4) =
+          (static_cast<float>(below(12000)) - 2000.0F) / 3.0F;
+    }
+    set<std::uint32_t>(State::viewports + 0x284, oneIn(16) ? 0 : below(20000));
+    set<std::uint32_t>(State::viewports + 0x288, oneIn(16) ? 0 : below(20000));
+    for (const auto changed : {State::viewports_changed, State::scissors_changed}) {
+      const auto some = oneIn(3) ? 1 : m_random();
+      set<std::uint16_t>(changed, oneIn(3) ? 0 : some);
+    }
+  }
+
+  // 32 the vertex layout reads, then 32 that are an attribute each.
+  void changeStreams() {
+    for (std::size_t i = 0; i < 64; ++i) {
+      const auto stream = State::vertex_buffer + 0x18 + i * 0x28;
+      const auto stride = i >= 32 && oneIn(2) ? 0 : (1 + below(12)) * (oneIn(8) ? 1 : 4);
+      const auto begin = below(1000) * 4;
+      fill(stream + 0x4, stream + 0x14);
+      if (!oneIn(8)) {
+        at<std::uint32_t>(stream + 0x4) &= ~3u;
+      }
+      set<std::uint32_t>(stream + 0x14, stride);
+      set<std::uint64_t>(stream + 0x18, begin);
+      set<std::uint64_t>(stream + 0x20, oneIn(4) ? 0 : begin + below(5000));
+    }
+  }
+
+  void changeWritables() {
+    for (const std::size_t stage : {0x5740, 0x5d60}) {
+      fill(stage, stage + 0x310);
+      for (std::size_t slot = 0; slot < 8; ++slot) {
+        const auto texture = stage + slot * 0x30;
+        const auto buffer = texture + 0x180;
+        set<std::uint64_t>(texture + 0x8, below(4));
+        at<void *>(buffer + 0x8) = oneIn(4) ? nullptr : m_world.buffers[below(kBuffers)];
+        at<void *>(buffer + 0x10) = m_world.buffers[below(kBuffers)];
+        set<std::uint32_t>(buffer + 0x28, below(5));
+      }
+      set<std::uint32_t>(stage + 0x308, oneIn(4) ? 0 : m_random());
+    }
+  }
+
   void changeRegisters() {
     changeResources();
+    changeTargets();
+    changeViewports();
+    changeStreams();
+    changeWritables();
 
     fill(0x13f4, 0x13fc);
     at<std::uint32_t>(State::cull_mode) = static_cast<std::uint32_t>(below(3));
@@ -449,9 +543,6 @@ private:
     }
     if (oneIn(2)) {
       at<std::uint32_t>(0x1430) = 1;
-    }
-    for (const auto masks : {State::wanted_masks, State::allowed_masks, State::masks}) {
-      at<std::uint32_t>(masks) = static_cast<std::uint32_t>(m_random());
     }
     fill(0x6618, 0x6690);
     for (const std::size_t flag : {0x6618, 0x6619, 0x6620, 0x6621, 0x664c, 0x664d}) {
@@ -463,6 +554,12 @@ private:
     }
     at<std::uint32_t>(0x6680) = static_cast<std::uint32_t>(below(2));
     at<std::uint32_t>(State::vertex_mode) = static_cast<std::uint32_t>(below(4));
+    // With separate streams the game does not ask whether the layout is there.
+    if (auto &layout = at<std::uint16_t>(State::vertex_layout);
+        at<std::uint32_t>(State::vertex_mode) == 1 && layout != 0xffff &&
+        m_world.layout_slots[layout].buffer == nullptr) {
+      layout = 0xffff;
+    }
     at<std::uint8_t>(State::vertex_streams_set) = static_cast<std::uint8_t>(below(2));
     fill(0x70c8, 0x71a4);
     for (std::size_t target = 0; target < 8; ++target) {
@@ -504,6 +601,13 @@ private:
       std::memset(texture.words[1], static_cast<int>(i + 1), sizeof(texture.words[1]));
       m_world.texture_slots[i].texture = oneIn(4) ? nullptr : &texture;
     }
+    for (auto &surface : m_world.surfaces) {
+      surface.vtable = &m_vtables.surface;
+      for (auto &entry : surface.registers) {
+        entry = {.offset = static_cast<std::uint32_t>(m_random()),
+                 .value = static_cast<std::uint32_t>(oneIn(2) ? 0 : m_random())};
+      }
+    }
     field<void *>(m_world.texture_table, 0x38) = m_world.texture_slots;
     field<void *>(m_world.buffer_table, 0x38) = m_world.slots;
     at<void *>(State::buffers + 0x4208) = m_world.texture_table;
@@ -528,6 +632,15 @@ private:
         value(m_world.constant_data) | stride << 48u | below(4) << 62u;
     field<std::uint32_t>(buffer, 0x20) = static_cast<std::uint32_t>(below(5));
     field<std::uint32_t>(buffer, 0x24) = static_cast<std::uint32_t>(m_random());
+    field<std::uint64_t>(buffer, 0x8) = m_random();
+    field<std::uint64_t>(buffer, 0x10) = m_random();
+    field<std::uint64_t>(buffer, 0x238) = below(200);
+    if (oneIn(8)) { // no memory, so none for its counter
+      field<std::uint64_t>(buffer, 0x18) = 0;
+      field<std::uint32_t>(buffer, 0x20) = 0;
+      field<std::uint64_t>(buffer, 0x238) = 0;
+    }
+    field<std::uint8_t>(buffer, 0x26f) = static_cast<std::uint8_t>(below(2));
     field<std::uint8_t>(buffer, 0x270) = static_cast<std::uint8_t>(below(2));
     field<void *>(buffer, 0x228) = m_world.offsets;
     field<std::uint32_t>(buffer, 0x230) = static_cast<std::uint32_t>(below(33));
@@ -547,7 +660,21 @@ private:
           static_cast<std::uint16_t>(i == 0 ? 1 : below(6));
       field<std::uint16_t>(layout, 0x12 + i * 0x20) =
           static_cast<std::uint16_t>(i == 0 ? 0 : below(3));
+      field<std::uint64_t>(layout, 0x8 + i * 0x20) = oneIn(8) ? 0 : 1;
+      field<std::uint32_t>(layout, 0x14 + i * 0x20) = oneIn(8) ? 0 : attributeFormat();
+      field<std::uint32_t>(layout, 0x18 + i * 0x20) = static_cast<std::uint32_t>(below(32));
+      field<std::uint32_t>(layout, 0x1c + i * 0x20) =
+          static_cast<std::uint32_t>(below(16) * (oneIn(8) ? 1 : 4));
     }
+  }
+
+  std::uint32_t attributeFormat() {
+    // Red, or with it green, or blue as well, or all four.
+    constexpr std::uint32_t kChannels[]{0x004, 0x02c, 0x1ac, 0xfac};
+    const auto channels = oneIn(8) ? below(0x1000) : kChannels[below(4)];
+    const auto number = below(oneIn(4) ? 16 : 8);
+    return static_cast<std::uint32_t>((m_random() & 0xff000000u) | channels << 12u | number << 8u |
+                                      below(0x40));
   }
 
   void disturb() {
@@ -561,7 +688,7 @@ private:
     if (!m_with_pipeline) {
       dirty &= ~(astrobot::Dirty::samplers | astrobot::Dirty::resources |
                  astrobot::Dirty::constant_blocks | astrobot::Dirty::vertices |
-                 astrobot::Dirty::stage_counters);
+                 astrobot::Dirty::writables);
     }
     astrobot::dirtyBits(m_world.state) |= oneIn(4) ? 0 : dirty;
     if (oneIn(4)) {
@@ -695,25 +822,14 @@ void standIns() {
   put(symbols::import_cx_packet_add_registers, addRegisters<1>);
   put(symbols::import_uc_packet_add_registers, addRegisters<2>);
   put(symbols::gfx_primitive_type_set, primitiveType);
-  // The game calls these two with nothing to do; the native flush does not.
-  put(
-      symbols::gfx_render_targets_flush,
-      +[](std::uint64_t a, const std::uint64_t *dirty, std::uint64_t c) {
-        if ((*dirty & astrobot::Dirty::render_targets) != 0) {
-          guestFlush3<1>(a, value(dirty), c);
-        }
-      });
-  put(
-      symbols::gfx_viewports_flush,
-      // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
-      +[](std::uint64_t a, const std::uint64_t *dirty, std::uint64_t c, std::uint32_t d) {
-        if ((*dirty & astrobot::Dirty::viewports) != 0) {
-          viewports(a, value(dirty), c, d);
-        }
-      });
-  put(symbols::gfx_vertex_streams_flush, guestFlush<3>);
-  put(symbols::gfx_instance_streams_flush, guestFlush3<5>);
-  put(symbols::gfx_stage_counters_flush, stageCounters);
+  put(symbols::import_dma_data,
+      imported<9, std::uint64_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint64_t,
+               std::uint32_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t,
+               std::uint32_t, std::uint32_t>);
+  put(symbols::import_release_mem,
+      imported<10, std::uint64_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t,
+               std::uint64_t, std::uint32_t, std::uint64_t, std::uint32_t, std::uint32_t,
+               std::uint32_t, std::uint32_t>);
 }
 
 int test(const char *executable) {

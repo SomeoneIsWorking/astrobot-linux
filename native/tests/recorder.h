@@ -75,8 +75,14 @@ template <typename Function> [[nodiscard]] auto code(Function *function) {
   const auto events = std::min(original.size(), native.size());
   for (std::size_t i = 0; i < events; ++i) {
     if (original[i] != native[i]) {
-      std::printf("seed %lu: call %zu differs: original kind %lu, native kind %lu\n", seed, i,
-                  original[i][0], native[i][0]);
+      std::printf("seed %lu: call %zu differs, kind and arguments:", seed, i);
+      for (const auto *const event : {&original[i], &native[i]}) {
+        std::printf("%s", event == &original[i] ? "\n  original" : "\n  native  ");
+        for (const auto argument : *event) {
+          std::printf(" %lx", argument);
+        }
+      }
+      std::printf("\n");
       return false;
     }
   }
