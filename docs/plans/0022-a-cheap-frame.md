@@ -605,7 +605,13 @@ Counted 12-31 in the profile of `joined-pieces` (20 frames after warm-up, 23.3 m
   is visited. That lock also closes a gap: a write logs its range before it sets the dirty bit, and the look without the lock could fall between the
   two and lose the page. `CheckBdaSyncEpoch` counts the buffers visited and reads back a new buffer whose last pages only the pass can upload; without
   the new ranges it fails. In the garden this saves next to nothing a frame; it takes the scans out of frames that load, and out of replays.
-- `Kyty BDA passes:` in the log now has the ranges asked, buffers visited and copies made a frame. What the logged passes cost live is not known yet.
+- `Kyty BDA passes:` in the log now has the ranges asked, buffers visited and copies made a frame. The first build printed 0 ranges: the passes did
+  go by the logged ranges, the line's snapshot left the counter out. Fixed, and seen counting in a small program.
+- Replayed 12-31 (13 replays of `joined-pieces`, one digest): the check against a full scan missed nothing in 30 frames, and the targets of turns 25 and
+  60 are the same, depth included. The thread needs 87.6, 87.1, 88.2 M instructions a frame, before 90.6, 90.8, 90.9, in the replay only. The times do not
+  separate the two builds, so no milliseconds are claimed. Full scans went from 4 to 5 a frame to 0.
+- The logged passes now cost the replay 1.02 ms a frame: 4.5 to 6.6 passes, 675 to 795 buffers visited for 683 to 800 copies, 20 to 25 MB. Nearly every
+  visit copies something. Live it was 4.3 passes and 15.5 MB, so about 0.7 ms are expected there. The newer profile is in the last part.
 - `KYTY_BDA_SYNC_PER_SUBMISSION` stays off: a write the game makes while a submission runs, behind a label the submission waits for, would reach
   shaders one submission late (issue 0005).
 - `ExecDrawAuto` (3.1 ms) is 193 draws a frame: about 144 effect draws without an index buffer (73 in full size, 71 in
@@ -633,3 +639,123 @@ What the lists of a frame of `aerial-5` hold, the same frames for every set (dra
 
 So `joined-grass` takes 137 draws more when pieces are joined, and `far-materials` with `no-tiny-models` takes 87. The two sets that were not recorded
 take the grass lists from one recorded set and the others from another (`choice_capture.py derive --lists`).
+
+### Where 6 ms of the thread could come from
+
+A design of 12-31, nothing of it built. The aim is 6 to 7 ms of a live frame of about 24 ms on the command processor's thread. Sources: the profile of
+the replay of `joined-pieces` with the new BDA pass (20.7 ms a frame in own code, 15.3 in draws), the ledger of the same choice live (15.1 ms in
+draws, 8.7 outside), and six consecutive frames of that capture. "Expected" is a judgement from those counts, not a measurement.
+
+**The replay beside the game, a frame**
+
+| count | live | replay |
+|---|---|---|
+| draws | 1,891 to 1,984 | 1,967 to 1,989 |
+| dispatches | 522 | 522 |
+| time in draws, ms | 15.0 to 15.2 | 18.8 |
+| instructions of the thread, M | 79 to 81 | 87 to 88 |
+| buffer ranges looked up a draw | 10.3 | 10.3 |
+| reads kept | 44 to 47 % | 46 % |
+| ranges not clean | 8 to 10 % | 11.7 % |
+| ranges stale because a buffer was made | 0 | 2.2 % |
+| draws that continue the one before | 48 % (another session) | 51 % |
+| draws whose descriptors are pushed in part | 30 % | 31 % |
+| draws prepared again on the thread | 2.5 | 75 |
+| image uploads outside draws | 20 | 20 |
+| service commands | 611, 1.0 to 1.2 ms | 609, 0.36 to 0.6 ms |
+
+The live log has no count of buffers made, descriptor sets written, images looked up, or buffers visited by the BDA pass (the last comes with the next
+renderer). The calls agree, so the items are scaled by the time in draws, 0.96, and the BDA pass by its bytes:
+
+| item | replay, ms | live, about |
+|---|---|---|
+| `RebindBuffers`, draws | 1.93 | 1.8 |
+| `PrepareBindings`, draws | 2.05 | 2.0 |
+| `CommitBindings`, draws | 1.89 | 1.8 |
+| dispatches | 2.53 | 2.3 (the ledger's own parts) |
+| `ExecDrawAuto`, contains parts of the rows above | 1.68 | 1.6 |
+| BDA pass | 1.02 | 0.7 |
+
+The profile is flat: the largest function has 1.23 ms, and 22 functions make half of the time.
+
+**What repeats**
+
+| against | shaders | and state | and textures | buffer addresses | everything |
+|---|---|---|---|---|---|
+| the draw before | 80 % | 73 % | 59 % | 19 % | 0 % |
+| the frame before (87 % of draws find a partner) | 87 % | 75 %, addresses aside | 21 %, textures alone | 0.1 % | 0 % |
+
+- Two and three frames back look the same. Mesh buffers keep their place (99 %), the about six ring buffers of a draw do not (5 %; 46 % keep their contents).
+- Of the 204 dispatches of the graphics queue 16 % repeat whole after one frame, 24 to 25 % after three. The asynchronous ones were not compared.
+- The ends of descriptor tables are guessed in this count, so a table may read as changed too often. Textures and direct buffers are exact.
+- So no draw can be skipped whole, neither from the frame before nor from the draw before. For the parts that do repeat, these must still be checked: written memory
+  (the tracker's dirty bits), a replaced buffer (the structure epoch), collection and submission ticks, an image's layout and owner.
+
+**What needs the thread's order**
+
+- Needs it: uploads of written memory, marks of memory the chip writes, layouts and barriers, places in the stream buffer, opening and closing passes.
+- Does not: building descriptor writes, texture keys and views, vertex and index ranges, dynamic state, and turning a resolved draw into Vulkan commands.
+- Tried or rejected before, not to be repeated: draws kept across frames (0.6 % repeat whole, plan 0011); whole draws committed in parallel, and passes split
+  between threads (the caches have one writer; the longer side keeps 62 to 85 %); a memo of the rebind for each stage (nothing); joined draws with rows of data
+  (at most 10 %); dispatches prepared on workers (1 % of instructions); the thread preparing draws while it waits (`KYTY_DRAW_PREP_STEAL`, never better in its
+  own bench); more wakes (a fifth less waiting, no frames); longer time slices (worse); BDA passes once a submission (wrong, issue 0005).
+
+**The 8.7 ms outside draws, live**
+
+| part | ms |
+|---|---|
+| waiting for prepared draws | 1.4 |
+| service commands | 1.17 |
+| page protection | 0.93 |
+| dispatches: buffers 0.71, commands 0.32, bindings 0.29, the rest 0.31 | 1.63 |
+| end-of-pipe and other packets | 0.91 |
+| programs: materialize 0.40, prepare 0.14, keys and permutations 0.11 | 0.64 |
+| the resolver's loop | 0.54 |
+| submissions | 0.37 |
+| idle and starved | 0.55 |
+| draw commands outside commits | 0.22 |
+| slices, collection, faults, image uploads | 0.32 |
+
+Nothing is left without a name. Missing are the time of each kind of service command, the kernel's share of the thread, and cycles with cache and TLB misses.
+
+**What a draw costs.** Three sets of choices live give about 2.5 us for a draw that the cuts take away, those that continue the draw before. Taking that price
+for the 1,167 such draws leaves about 15 us for each of the other 822; the older prices were 4 and 11. So a change is worth 7 to 12 us. Changes of shader, state or textures in the
+capture, and how few there would be if equal draws of a target followed each other:
+
+| target | draws | changes | distinct |
+|---|---|---|---|
+| solid objects | 1,016 | 387 (216 textures only) | 308 |
+| sun shadows | 426 | 152 | 90 |
+| lit colour | 184 | 83 | 31 |
+| effects, full and half size | 155 | 76 | 38 |
+| three targets | 71 | 59 | 49 |
+| all others | 137 | 65 | 63 |
+
+**Ranking**, live milliseconds of the thread:
+
+| | cut | at most | expected | size | risk |
+|---|---|---|---|---|---|
+| 1 | Solid objects of different textures joined: the shader reads its textures through a table by the draw's number | 1.5 to 2.6 | 1.2 | large: shader recompiler, descriptors, packets | the chip pays for the indirect reads |
+| 2 | Solid objects and sun shadows sorted so that equal draws follow each other | 1.0 to 1.7 | 0.9 | medium, `native/` | front to back order is lost, more overdraw |
+| 3 | A resolved draw handed over as a small record; the recorder's side builds descriptor writes and commands | 1.8 | 0.9 | large | the recorder gets the work and must not become the limit |
+| 4 | Textures resolved by the threads that prepare draws, checked by an epoch on the thread | 2.0 | 0.6 | medium to large | an image replaced or moved in between; more waiting for workers |
+| 5 | Interrupts to the game delivered by a thread of their own, in order, after the label is written | 0.8 | 0.5 | small | order against labels; the cause is a guess until each kind is timed |
+| 6 | Far sun shadows kept (part 4) | 1.2 | 0.5 | medium, game side | far shadows move less often; the user decides |
+| 7 | Dispatches: bindings kept where they repeat | 2.3 | 0.4 | medium | repeats of the asynchronous ones are not counted |
+| 8 | Buffers: the lookups that remain in `RebindBuffers` | 1.8 | 0.3 | medium | the easy part is already taken |
+| 9 | BDA pass, page protection, waiting for workers | 3.0 | 0.3 | small each | earlier tries gained nothing |
+| ? | Large memory pages for the renderer's heap | not known | not known | a setting | more memory; never tried here |
+
+- Overlap: 1 and 2 act on the same changes, and each draw they cheapen takes its share from 3, 4 and 8. The column's sum of 5.6 ms is therefore not
+  reachable; with the overlap about 4 is a fair guess. The maxima must not be added at all.
+- **These cuts do not reach 6 ms together.** Those that leave the game's draws alone (3, 4, 5, 7, 8, 9) are expected to give 3 ms before overlap.
+- What 6 ms need: about 400 of the 822 changing draws not sent at all (15 us each), or 500 and more made to continue the draw before (7 to 12 us each). Sorting
+  removes at most 243 changes over all targets, and only 141 where the order is free. The rest must be materials that become equal for the renderer (cut 1 carried to the shadows, the lit colour and the three-target draws), or
+  fewer different things drawn: `far-materials`, `no-tiny-models`, fewer effect layers. The last three change the picture.
+- The thread is not the only limit: the chip took 16 to 18 ms in the garden, so 60 frames need its cuts as well.
+
+**Proof in the replay**, for all: same digest, targets of turns 25 and 60 equal, instructions of the thread against the base in pairs. Cuts 1, 2 and 6
+change the lists and need a new recorded set; 5 shows only live, since a replay has no game threads to wake. A replay cannot prove milliseconds for 5 and 9.
+
+**Order proposed:** first what decides cheaply: the time of each kind of service command (for 5), a replay with large pages and cycle counters, and an offline
+count with `weigh_lists` of what sorting leaves (for 2). Then 2 and 5, then 1, which is the only cut that grows further. 3 and 4 only if the thread still limits.
