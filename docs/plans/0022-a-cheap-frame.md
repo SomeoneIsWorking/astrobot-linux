@@ -608,8 +608,8 @@ Counted 12-31 in the profile of `joined-pieces` (20 frames after warm-up, 23.3 m
 - `Kyty BDA passes:` in the log now has the ranges asked, buffers visited and copies made a frame. What the logged passes cost live is not known yet.
 - `KYTY_BDA_SYNC_PER_SUBMISSION` stays off: a write the game makes while a submission runs, behind a label the submission waits for, would reach
   shaders one submission late (issue 0005).
-- `ExecDrawAuto` (3.1 ms) is 193 draws a frame: about 150 particle and effect draws whose vertices the shader reads by address (some 63 in full size and 72 in
-  half size from the six largest shader pairs), the rest full-screen passes and 1x1 results. 1.63 ms of it is the pass above, which runs at the first draw
+- `ExecDrawAuto` (3.1 ms) is 193 draws a frame: about 144 effect draws without an index buffer (73 in full size, 71 in
+  half size), the rest full-screen passes and 1x1 results. 1.63 ms of it is the pass above, which runs at the first draw
   that reads by address. The remaining 1.5 ms are 7.7 us a draw, for bindings, targets and state; 27 of the 193 follow a draw of another kind,
   and 7 keep the state of the draw before.
 - Not idle 37.1 ms against 23.3 in own code: 8.2 ms of the 13.8 lie inside draws, 5.6 outside. Of what the ledger names, a live frame has far less:
