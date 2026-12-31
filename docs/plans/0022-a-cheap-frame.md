@@ -206,7 +206,7 @@ longer side keeps 62 to 68 % if every draw of the other side holds, about 80 % a
 
 Counted on 2026-12-31 with `weigh_lists` on the recording of the path's start, a frame, from the lists as installed: 1,575 draws of solid
 objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseconds are estimates by the price of `docs/probes.md`
-(11 us for a draw that changes the material, 4 for one that does not) until a game run shows them.
+(11 us for a draw that changes the material, 4 for one that does not), for ranking only (below).
 
 | cut | draws saved | ms | what the player sees |
 |---|---|---|---|
@@ -217,23 +217,26 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
 | D. skinned models below 108 px stand still | 139 | 0.6 | far plants and animals frozen |
 | E. far shadow maps kept (part 4) | about 302 in the mean, 168 after A | 0.9, 0.5 | far shadows move every second or fourth frame |
 
-What the command processor spends on the draw lists a frame, all passes, by that price (draws / material changes, ms). Estimates:
+Draws / material changes a frame that each choice leaves of the recording, counted:
 
-| lists | solid objects | others | depth prepass | sun shadows | sum |
-|---|---|---|---|---|---|
-| installed today | 1,575 / 1,005, 13.3 | 231 / 97, 1.6 | 119, 0.6 | 672, 1.9 | 17.5 |
-| installed, A by indices only | 1,246 / 1,005, 12.0 | 106 / 97, 1.1 | 119, 0.6 | 468, 1.4 | 15.1 |
-| installed, A with instance numbers | 1,191 / 1,005, 11.8 | 105 / 97, 1.1 | 86, 0.4 | 396, 1.1 | 14.5 |
-| `joined-grass`, `far-materials` (64), `no-tiny-models` | 1,190 / 656, 9.4 | 231 / 97, 1.6 | 119, 0.6 | 672, 1.9 | 13.5 |
-| the three, A by indices only | 862 / 656, 8.0 | 106 / 97, 1.1 | 119, 0.6 | 468, 1.4 | 11.1 |
-| the three, A with instance numbers | 812 / 656, 7.8 | 105 / 97, 1.1 | 86, 0.4 | 396, 1.1 | 10.5 |
+| lists | solid objects | others | depth prepass | sun shadows |
+|---|---|---|---|---|
+| the choices of today, hidden models still drawn | 1,575 / 1,005 | 231 / 97 | 119 | 672 |
+| the same, A by indices only | 1,246 / 1,005 | 106 / 97 | 119 | 468 |
+| the same, A with instance numbers | 1,191 / 1,005 | 105 / 97 | 86 | 396 |
+| with `joined-grass`, `far-materials` (64), `no-tiny-models` | 1,190 / 656 | 231 / 97 | 119 | 672 |
+| the three, A by indices only | 862 / 656 | 106 / 97 | 119 | 468 |
+| the three, A with instance numbers | 812 / 656 | 105 / 97 | 86 | 396 |
 
-- The rows with A are upper limits. In `aerial-4`, 54 % of the solid pieces join by indices only and 84 % with instance numbers; if the other
-  passes are alike, the last two rows are about 12.2 and 11.0.
-- The lists do not hold about 8.8 ms of the 26.3 ms a frame at 38 fps: compute, barriers, draws of the full screen, and any waiting. That is a
-  difference between a measured frame and an estimate, not a measurement of its own.
-- So the three choices bring the frame to about 22 ms, and A with instance numbers to 19 to 20. For 16 ms at least 3 more have to go, from the lists
-  or from the 8.8.
+- The rows with A are upper limits: in `aerial-4`, 54 % of the solid pieces join by indices only and 84 % with instance numbers.
+- **Withdrawn on 12-31:** the milliseconds this table had (17.5 for the lists of today, 13.5 with the three, 10.5 with A), the 8.8 ms outside the
+  lists and the frame times made from them. All other milliseconds in this part come from the same prices: they rank the cuts, they are not
+  what a frame gains. Two reasons:
+  1. The prices are from a frame of 39.2 ms on a busy PC (12-29); they were taken off a frame of 26.3 ms of another run.
+  2. The recording has no scene depth, so the models that `no-hidden-models` leaves out today are still in its counts. The game drew about
+     2,630 a frame in all on 12-31, and these lists alone make 2,597.
+- The run that measures the choices (`routes/lighter-lists.json`) is started with `KYTY_CP_GAP_STATS=1`: only that ledger tells whether the
+  command processor's thread works or waits, and so whether fewer draws give frames at all.
 - `aerial_garden_area_4v` is one instance of 234 meshes in 13 materials. In the capture `aerial-4` its pieces share a vertex and an index
   buffer, but pieces of one material do not follow each other there, so a joined draw needs indices of its own.
 - Copies of a grass mesh each have a material of their own. In the capture the 41 draws of one such mesh have the same textures and
