@@ -26,6 +26,8 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the way into a level (`native/src/level_choice.*`): `level_choice_test`; of checkpoints and deaths (`respawn.*`, `checkpoint_state.*`,
   `coin_counter.*`): `respawn_test`; of the way back after a restart (`level_resume.*`, `checkpoint_note.*`): `level_resume_test`; all in the native build, with the installed executable.
 - Before any run with new native pieces: `serve --check-start` with that run's switches (`docs/probes.md`), three seconds, no game.
+- Focused test of the draw threads: `draw_threads_test` in the native build tree with the path of the installed executable; with `--native` after it only the native threads run, for a tree
+  configured with `-DCMAKE_CXX_FLAGS=-fsanitize=thread` (start it under `setarch -R`).
 - What a call of the view, culling and model functions costs, native against the game's own, in instructions and cycles on 1 and 6 threads: `view_frustum_test`, `scene_model_jobs_test`, `shadow_cascades_test`
   and `view_setup_test` in the native build tree, with the path of the installed executable and `--cost`.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`

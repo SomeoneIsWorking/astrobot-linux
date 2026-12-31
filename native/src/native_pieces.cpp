@@ -9,6 +9,7 @@
 #include "draw_buckets.h"
 #include "draw_calls.h"
 #include "draw_requests.h"
+#include "draw_thread.h"
 #include "far_shadows.h"
 #include "frame_timer.h"
 #include "frame_upscale.h"
@@ -312,6 +313,17 @@ bool original(const Replacement &piece) {
   return GuestEntry(piece).state() == GuestEntry::State::Original;
 }
 
+// The draw threads wait for each other, in the native functions or in the game's.
+void putDrawThreads() {
+  const auto pieces = DrawThread::replacements();
+  if (std::ranges::all_of(pieces, original)) {
+    std::ranges::for_each(pieces, put);
+  } else if (GuestEntry(pieces.front()).state() != GuestEntry::State::Absent) {
+    lucent::warn("native", "the draw threads are not the code they were written for; the game's "
+                           "own run");
+  }
+}
+
 // The effects are told apart only with all their functions.
 void putHalfSizeEffects() {
   const auto pieces = HalfSizeEffects::replacements();
@@ -368,6 +380,7 @@ void putRenderLevels() {
     for (const auto &piece : kPieces) {
       put(piece);
     }
+    putDrawThreads();
     if (GuestEntry(kPieces[0]).state() != GuestEntry::State::Absent) {
       ContactShadows::start();
     }

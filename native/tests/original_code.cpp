@@ -101,6 +101,9 @@ bool OriginalCode::pointedAt(std::uint64_t first, std::uint64_t end) {
 void OriginalCode::redirect(std::uint64_t guest_address, void (*target)()) {
   auto *const code = guest::pointer<std::byte>(guest_address);
   const std::byte jump[6]{std::byte{0xff}, std::byte{0x25}};
+  // A piece that is in place has closed its page to writes.
+  const auto page = (guest_address + guest::kRelinkOffset) & ~(kPage - 1);
+  check(mprotect(address(page), 2 * kPage, kAll) == 0, "opening the program's code");
   std::memcpy(code, jump, sizeof(jump));
   std::memcpy(code + sizeof(jump), static_cast<const void *>(&target), sizeof(target));
 }

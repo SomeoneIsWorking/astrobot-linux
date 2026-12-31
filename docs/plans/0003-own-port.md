@@ -154,7 +154,11 @@ on it, not by what it saves. Two parts at a time, one a helper:
    d. the frame itself, in three pieces:
       - the render graphs (`render_graph.*`, `frame_timer.*`, decomp `docs/notes/render-graph.md`): `render_graph_execute`, `render_graph_node_execute`, `render_graph_times_read`, `frame_timer_lap`. Written
         12-31; `render_graph_test` compares 100,000 random graphs, the same; faults planted in each are caught. No start of the game has shown them yet;
-      - the draw threads;
+      - the draw threads (`draw_thread.*`, `draw_worker.*`, `kick_gate.h`, decomp `docs/notes/draw-threads.md`): `draw_thread_loop`, `draw_worker_loop`, the four jobs and `frame_flip_wait`, put in together or not
+        at all. Written 12-31. `draw_threads_test` draws 10,000 random frames
+        with six real threads, delayed at random and woken without a signal, through the game's loops and the native ones: the same calls and memory. Faults planted in every hand-over are caught.
+        ThreadSanitizer reports nothing in the native threads on the same 10,000 frames, and 49 races once a kick no longer takes its mutex. No start of the game has shown them yet.
+        The native ones keep the order that `astrobot_probe/game_fixes.py` patches into the game's (issue 0013). Still the game's: the headset's jobs and its frame, never seen running; a frame in a headset mode goes back to the game's loop;
       - `renderer_begin_frame`, by sections.
    e. `dir_shadow_cascade_setup`: the constants of all lights (ambient, sun, point and spot), a part of its own.
    After e no code of the game stands between its scene and the renderer, and the console's packets can go.

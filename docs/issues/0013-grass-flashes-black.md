@@ -198,6 +198,10 @@ or skipped, and each consumer waits for its own count before it runs the list. T
 `tests.test_game_fixes` runs the appended code natively (publish, wait and release on the
 producer's store), `tests.test_run_root` the `play` root.
 
+In the native draw threads (`native/src/draw_thread.*`, 2026-12-31) `KickGate` keeps the same order, without the patched instructions. `draw_threads_test` counts how often a list is
+drawn before what it reads was prepared, over 10,000 frames of threads delayed at random: 7,500 to 9,400 times by the game's own loops, never by the native ones. No start of the game has shown them yet. The patch
+stays for `ASTROBOT_NATIVE=0` and for an executable the native threads were not written for.
+
 Proof, the scripted hidden route (`diag_run4.py`, diag renderer `KYTY_DIAG_BLACK`, 11 loops, 127 s,
 `scratch/grass-flash/fix1`): 0 black spikes, 0 desync frames (diag13: 19 and 39 in 81 s), and the
 simulation never stored into the same field twice running (diag13: 98 repeats), at the same 16.7 fps

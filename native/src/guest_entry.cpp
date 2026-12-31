@@ -3,9 +3,11 @@
 #include "guest_code.h"
 #include "guest_memory.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <link.h>
+#include <vector>
 
 namespace astrobot {
 namespace {
@@ -50,16 +52,26 @@ std::uint64_t GuestEntry::hash(std::span<const std::byte> bytes) noexcept {
   return value;
 }
 
+std::uint64_t GuestEntry::hash() const {
+  const auto code = body();
+  std::vector<std::byte> original(code.begin(), code.end());
+  for (const auto &patch : m_replacement.patches) {
+    std::ranges::fill(std::span(original).subspan(patch.address - m_replacement.entry, patch.size),
+                      std::byte{});
+  }
+  return hash(original);
+}
+
 std::span<std::byte> GuestEntry::body() const noexcept {
   return {guest::pointer<std::byte>(m_replacement.entry), m_replacement.size};
 }
 
-GuestEntry::State GuestEntry::state() const noexcept {
+GuestEntry::State GuestEntry::state() const {
   const auto code = body();
   if (!programHolds(m_replacement.entry + guest::kRelinkOffset, code.size())) {
     return State::Absent;
   }
-  return hash(code) == m_replacement.hash ? State::Original : State::Changed;
+  return hash() == m_replacement.hash ? State::Original : State::Changed;
 }
 
 const std::byte *GuestEntry::keepOriginal() const {
