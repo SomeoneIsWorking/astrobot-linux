@@ -22,6 +22,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import renderer_check
+
 REPO = Path(__file__).resolve().parent.parent
 HOST = "ally"
 REMOTE = "agents/astrobot"
@@ -70,6 +72,7 @@ def main(argv: list[str]) -> int:
     missing = [name for name in PROBE_FILES if not (REPO / name).exists()]
     if missing:
         raise SystemExit(f"missing here: {', '.join(missing)} (tools/kyty_build.py, tools/anyps5_build.py)")
+    renderer_check.check(REPO / "build" / "kyty" / "kyty_gpu.so")
     ssh("mkdir", "-p", f"{REMOTE}/astrobot-linux", ".local/bin", REMOTE_GAME)
 
     if args.game_files:

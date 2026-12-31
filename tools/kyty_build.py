@@ -12,6 +12,9 @@ Profile-guided optimization:
      contents (build/kyty/pgo-<hash>.profdata): the compile flags then change with the profile, so
      every object is rebuilt with it (the fork's rule: a new profile, a new file name).
 
+A module built to be installed (build/kyty, --optimized) is checked by renderer_check.py; when the port cannot use it,
+the build fails and the module that was there comes back.
+
 Worktrees of the fork (agents' branches): --source <worktree> builds it into its own build dir
 (default build/<worktree name>-build, plain release without PGO so two branches compare alike),
 --target picks other targets (e.g. test programs). --sanitize thread builds a worktree with
@@ -52,6 +55,7 @@ import sys
 from pathlib import Path
 
 import dxc
+import renderer_check
 
 REPO = Path(__file__).resolve().parent.parent
 SOURCE = REPO / "external" / "KytyPS5"
@@ -321,7 +325,10 @@ def main(argv: list[str]) -> int:
         print(build_on_ally(source, directory.resolve(), options, min(args.jobs or 6, 6), targets,
                             args.sanitize))
         return 0
-    print(build(source, directory.resolve(), options, args.jobs or build_jobs(), targets))
+    installable = targets == ["kyty_gpu"] and (args.optimized or directory.resolve() == BUILD)
+    with renderer_check.guarded(directory.resolve() / "kyty_gpu.so") if installable else contextlib.nullcontext():
+        built = build(source, directory.resolve(), options, args.jobs or build_jobs(), targets)
+    print(built)
     return 0
 
 

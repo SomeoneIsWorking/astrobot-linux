@@ -94,6 +94,7 @@ class Optimized(unittest.TestCase):
                     mock.patch.object(kyty_build, "BUILD", Path(temp) / "installed"), \
                     mock.patch.object(kyty_build, "PROFILE", Path(temp) / "gpu.profdata"), \
                     mock.patch.object(kyty_build, "REPO", Path(temp)), \
+                    mock.patch.object(kyty_build.renderer_check, "check"), \
                     mock.patch.object(kyty_build, "check_tools"):
                 (Path(temp) / "CMakeLists.txt").write_text("")
                 (Path(temp) / "gpu.profdata").write_bytes(b"profile")
@@ -107,6 +108,25 @@ class Optimized(unittest.TestCase):
                     kyty_build.main(["--optimized"])
         finally:
             kyty_build.build = original
+
+
+class Refused(unittest.TestCase):
+    def test_a_module_the_port_cannot_use_does_not_replace_the_installed_one(self):
+        def build(source, directory, options, jobs, targets):
+            (directory / "kyty_gpu.so").write_text("new")
+
+        SCRATCH.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as temp, \
+                mock.patch.object(kyty_build, "SOURCE", Path(temp)), \
+                mock.patch.object(kyty_build, "BUILD", Path(temp).resolve()), \
+                mock.patch.object(kyty_build, "PROFILE", Path(temp) / "none"), \
+                mock.patch.object(kyty_build, "build", build), \
+                mock.patch.object(kyty_build.renderer_check, "check", side_effect=SystemExit("refused")):
+            (Path(temp) / "CMakeLists.txt").write_text("")
+            (Path(temp) / "kyty_gpu.so").write_text("old")
+            with self.assertRaises(SystemExit):
+                kyty_build.main([])
+            self.assertEqual((Path(temp) / "kyty_gpu.so").read_text(), "old")
 
 
 if __name__ == "__main__":

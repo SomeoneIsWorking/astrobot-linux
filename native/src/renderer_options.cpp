@@ -2,23 +2,15 @@
 
 #include "hybrid/kytyGpuOptions.h"
 #include "lucent/log.h"
+#include "renderer_functions.h"
 
-#include <dlfcn.h>
 #include <utility>
 
 namespace astrobot {
 namespace {
 
-template <typename Function> Function renderer(const char *name) noexcept {
-  return reinterpret_cast<Function>(dlsym(RTLD_DEFAULT, name));
-}
-
-// Whether the renderer takes a change of the option.
-bool tell(std::uint32_t option, bool &chosen, bool value) noexcept {
-  if (std::exchange(chosen, value) == value) {
-    return false;
-  }
-  const auto set = renderer<decltype(&KytyGpuSetOption)>("KytyGpuSetOption");
+bool tell(std::uint32_t option, bool value) noexcept {
+  const auto set = rendererFunction<decltype(&KytyGpuSetOption)>("KytyGpuSetOption");
   if (set == nullptr || set(option, value ? 1 : 0) == 0) {
     lucent::warn("options", "the renderer does not take option {}", option);
     return false;
@@ -26,8 +18,13 @@ bool tell(std::uint32_t option, bool &chosen, bool value) noexcept {
   return true;
 }
 
+// False where the renderer does not take the change.
+bool change(std::uint32_t option, bool &chosen, bool value) noexcept {
+  return std::exchange(chosen, value) == value || tell(option, value);
+}
+
 bool available(std::uint32_t option) noexcept {
-  const auto ask = renderer<decltype(&KytyGpuOptionAvailable)>("KytyGpuOptionAvailable");
+  const auto ask = rendererFunction<decltype(&KytyGpuOptionAvailable)>("KytyGpuOptionAvailable");
   return ask == nullptr || ask(option) != 0;
 }
 
@@ -45,26 +42,32 @@ void RendererOptions::start(const Choices &choices) noexcept {
   s_chosen = choices;
 }
 
-void RendererOptions::choose(const Choices &choices) noexcept {
-  tell(KYTY_GPU_OPTION_MOTION_CONTROLS, s_chosen.motion_controls, choices.motion_controls);
-  tell(KYTY_GPU_OPTION_FULLSCREEN, s_chosen.fullscreen, choices.fullscreen);
-  tell(KYTY_GPU_OPTION_FRAME_GENERATION, s_chosen.frame_generation, choices.frame_generation);
+bool RendererOptions::choose(const Choices &choices) noexcept {
+  const bool motion =
+      change(KYTY_GPU_OPTION_MOTION_CONTROLS, s_chosen.motion_controls, choices.motion_controls);
+  const bool screen = change(KYTY_GPU_OPTION_FULLSCREEN, s_chosen.fullscreen, choices.fullscreen);
+  const bool frames =
+      change(KYTY_GPU_OPTION_FRAME_GENERATION, s_chosen.frame_generation, choices.frame_generation);
+  return motion && screen && frames;
 }
 
 bool RendererOptions::chooseUpscaling(bool on) noexcept {
-  return tell(KYTY_GPU_OPTION_FSR_UPSCALING, s_chosen.upscaling, on);
+  return std::exchange(s_chosen.upscaling, on) != on && tell(KYTY_GPU_OPTION_FSR_UPSCALING, on);
 }
 
-void RendererOptions::upscaleFrom(std::uint32_t frame, bool on) noexcept {
-  const auto from = renderer<decltype(&KytyGpuUpscaleFrom)>("KytyGpuUpscaleFrom");
-  if ((from == nullptr || from(frame, on ? 1 : 0) == 0) && canUpscale()) {
+bool RendererOptions::upscaleFrom(std::uint32_t frame, bool on) noexcept {
+  const auto from = rendererFunction<decltype(&KytyGpuUpscaleFrom)>("KytyGpuUpscaleFrom");
+  const bool taken = from != nullptr && from(frame, on ? 1 : 0) != 0;
+  if (!taken && canUpscale()) {
     lucent::warn("options", "this renderer keeps its upscaling");
   }
+  return taken;
 }
 
 void RendererOptions::listen(FullscreenChanged changed) noexcept {
   s_fullscreen_changed = changed;
-  if (const auto listen = renderer<decltype(&KytyGpuListenOptions)>("KytyGpuListenOptions")) {
+  if (const auto listen =
+          rendererFunction<decltype(&KytyGpuListenOptions)>("KytyGpuListenOptions")) {
     // The renderer's signature. NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
     listen([](std::uint32_t option, std::uint32_t value) {
       if (option == KYTY_GPU_OPTION_FULLSCREEN) {

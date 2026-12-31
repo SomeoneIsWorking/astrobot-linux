@@ -1,11 +1,11 @@
 #include "renderer_depth.h"
 
 #include "lucent/log.h"
+#include "renderer_functions.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <dlfcn.h>
 #include <span>
 #include <utility>
 
@@ -49,7 +49,7 @@ std::shared_ptr<const SceneDepth> RendererDepth::newest(Clock::time_point now) {
   const std::scoped_lock lock(m_mutex);
   if (!m_looked) {
     m_looked = true;
-    m_read = reinterpret_cast<Read>(dlsym(RTLD_DEFAULT, "KytyGpuSceneDepth"));
+    m_read = rendererFunction<Read>("KytyGpuSceneDepth");
   }
   if (m_read == nullptr) {
     return nullptr;

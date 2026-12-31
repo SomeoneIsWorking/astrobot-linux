@@ -4,11 +4,11 @@
 #include "graphics_state.h"
 #include "lucent/log.h"
 #include "register_writer.h"
+#include "renderer_functions.h"
 #include "shader_record.h"
 
 #include <algorithm>
 #include <cstring>
-#include <dlfcn.h>
 #include <optional>
 #include <span>
 
@@ -379,9 +379,8 @@ DrawPackets::~DrawPackets() {
 DrawPackets::Reader DrawPackets::reader() noexcept {
   auto reader = s_reader.load(std::memory_order_relaxed);
   if (reader == Reader::Unknown) {
-    const auto version = [](const char *name) {
-      const auto ask = reinterpret_cast<decltype(&KytyGpuDrawPacketVersion)>( //
-          dlsym(RTLD_DEFAULT, name));
+    const auto version = [](RendererFunctionName name) {
+      const auto ask = rendererFunction<decltype(&KytyGpuDrawPacketVersion)>(name);
       return ask != nullptr ? ask() : 0;
     };
     reader = version("KytyGpuDrawPacketVersion") != KYTY_GPU_DRAW_GROUP_VERSION ? Reader::Lacks

@@ -91,6 +91,9 @@ foreach(piece display_list_arrays display_list_build display_list_walk draw_laye
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
 endforeach()
 target_link_libraries(output_volumes_test PRIVATE ${CMAKE_DL_LIBS})
+# Run by tools/renderer_check.py with a built renderer preloaded.
+add_executable(renderer_module_check EXCLUDE_FROM_ALL tests/renderer_module_check.cpp)
+target_link_libraries(renderer_module_check PRIVATE astrobot_pieces)
 # In place of the renderer's functions.
 target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption

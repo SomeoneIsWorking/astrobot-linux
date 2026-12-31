@@ -16,7 +16,8 @@ public:
     bool upscaling;
   };
   static void start(const Choices &choices) noexcept;
-  static void choose(const Choices &choices) noexcept;
+  // False when the renderer does not take one of the changes.
+  static bool choose(const Choices &choices) noexcept;
 
   // Whether the renderer can: not on every graphics device, nor beside DLSS, and no longer once FSR
   // has failed. Known by the game's first frame; it may change while the game runs.
@@ -26,8 +27,8 @@ public:
   // FSR's upscaling follows the frames (frame_upscale.h), so it is told apart: true for a change
   // the renderer is ready for.
   [[nodiscard]] static bool chooseUpscaling(bool on) noexcept;
-  // The game's first frame with it.
-  static void upscaleFrom(std::uint32_t frame, bool on) noexcept;
+  // The game's first frame with it. False when the renderer keeps what it has.
+  static bool upscaleFrom(std::uint32_t frame, bool on) noexcept;
 
   // `changed` hears of each change the player makes past the menu (F11), on the window's thread.
   using FullscreenChanged = void (*)(bool fullscreen);
