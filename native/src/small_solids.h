@@ -11,9 +11,9 @@
 
 namespace astrobot {
 
-// Leaves scenery out of the solid objects' lists while it is low on the screen. A copy comes back
-// at a larger size than it went, so that none flickers at the limit. A copy has the same size in
-// the depth prepass as in the picture, so both leave out the same.
+// Leaves scenery that stands alone (scenery.h) out of the solid objects' lists while it is low on
+// the screen. A copy comes back at a larger size than it went, so that none flickers at the limit.
+// A copy has the same size in the depth prepass as in the picture, so both leave out the same.
 class SmallSolids {
 public:
   static constexpr float kPictureLines = 1080;
@@ -37,7 +37,7 @@ public:
     SmallSolids &m_solids;
     const std::size_t m_pass;
     const float m_gone_below; // shares of the view's height
-    Scenery m_scenery;
+    SceneryOf m_scenery{Scenery::standsAlone};
     Copies m_before;
     Copies m_now;
   };

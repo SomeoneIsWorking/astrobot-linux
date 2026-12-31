@@ -1,8 +1,11 @@
 // Walks away from random copies and back with an unsteady camera, and checks what a player would
 // notice: a model that flickers, one that stays away, a depth without its picture, a coin, a box or
-// an animal that is gone. The models lie in objects as the running game had them.
+// an animal that is gone, a trunk without its crown, a wall without its vines. The models lie in
+// objects as the running game had them; with a recording of Aerial Garden (`ctl record_lists`) each
+// thing in it is looked at.
 
 #include "held_instance.h"
+#include "recorded_lists.h"
 #include "small_solids.h"
 
 #include <algorithm>
@@ -10,6 +13,11 @@
 #include <cstdio>
 #include <initializer_list>
 #include <random>
+#include <set>
+#include <span>
+#include <string>
+#include <tuple>
+#include <vector>
 
 #include <sys/mman.h>
 
@@ -48,7 +56,7 @@ bool leavesOut(const DrawRequest &request) {
 int whatGoes() {
   int failed = 0;
   for (const auto *const file :
-       {"data/prein/bg/gfx/general_rock_s_b.jxm", "data/prein/bg/gfx/aerial_garden_moss_a.jxm",
+       {"data/prein/bg/gfx/general_rock_s_b.jxm", "data/prein/bg/gfx/veg_flower_e.jxm",
         "data/prein/characters/gfx/wildlife_flamingo_far_bg.jxm"}) {
     for (auto distance = Holder::nearest; distance <= Holder::farthest; distance += Holder::step) {
       HeldInstance held;
@@ -60,7 +68,9 @@ int whatGoes() {
        {"data/prein/common/gfx/coin.jxm", "data/prein/common/gfx/puzzle_piece.jxm",
         "data/prein/common/gfx/treasure_box.jxm", "data/prein/characters/gfx/enemy_basic.jxm",
         "data/prein/characters/gfx/wildlife_flamingo.jxm", "data/prein/bg/gfx/headbuttboard_a.jxm",
-        "data/prein/bg/gfx/water_garden_jump_board_a.jxm"}) {
+        "data/prein/bg/gfx/water_garden_jump_board_a.jxm",
+        "data/prein/bg/gfx/veg_tree_ponpon_foliage_c.jxm",
+        "data/prein/bg/gfx/veg_tree_ponpon_3v.jxm", "data/prein/bg/gfx/veg_hangingplant_a.jxm"}) {
     HeldInstance held;
     held.hold(file);
     failed += check(!leavesOut(of(held)), "goes:", file);
@@ -121,6 +131,84 @@ int walk(const ListCuts &cuts, unsigned seed) {
          check(left_once > 0 && std::ranges::count(gone, true) == 0, "a model stayed away");
 }
 
+struct Thing {
+  std::string name;
+  const float *center;
+  const float *half_size;
+  bool gone;
+
+  [[nodiscard]] bool isOneOf(std::initializer_list<const char *> parts) const {
+    return std::ranges::any_of(parts, [this](const char *part) {
+      return name.find(part) != std::string::npos;
+    });
+  }
+  [[nodiscard]] bool touches(const Thing &other) const {
+    for (int axis = 0; axis < 3; ++axis) {
+      if (std::fabs(center[axis] - other.center[axis]) > half_size[axis] + other.half_size[axis]) {
+        return false;
+      }
+    }
+    return true;
+  }
+};
+
+std::vector<Thing> thingsIn(const astrobot::recording::Recording &garden, const ListCuts &cuts) {
+  std::vector<Thing> result;
+  std::set<std::tuple<std::uint64_t, float, float, float>> known;
+  for (const auto &list : garden.lists) {
+    if (list.header.orthographic != 0 || !ListCuts::takesHidden(list.header.bucket)) {
+      continue;
+    }
+    for (const auto &item : list.items) {
+      const auto file = garden.files.find(item.model);
+      if (file == garden.files.end() ||
+          !known.emplace(item.instance, item.center[0], item.center[1], item.center[2]).second) {
+        continue;
+      }
+      HeldInstance held;
+      held.hold(file->second.c_str());
+      SmallSolids solids;
+      SmallSolids::List cut(solids, cuts, list.header.bucket);
+      result.push_back({.name = garden.name(item.model),
+                        .center = item.center,
+                        .half_size = item.half_size,
+                        .gone = cut.leavesOut(item.share, of(held), 0)});
+    }
+  }
+  return result;
+}
+
+int inTheGarden(const astrobot::recording::Recording &garden, const ListCuts &cuts) {
+  const auto things = thingsIn(garden, cuts);
+  int failed = 0;
+  int trees = 0;
+  int grown = 0;
+  for (const auto &part : things) {
+    const bool crown = part.isOneOf({"foliage"});
+    if (!crown && !part.isOneOf({"moss", "hangingplant", "ivy", "panel", "clamp"})) {
+      continue;
+    }
+    for (const auto &whole : things) {
+      if (crown ? whole.isOneOf({"veg_tree_"}) && !whole.isOneOf({"foliage"})
+                : std::ranges::max(std::span(whole.half_size, 3)) >
+                      4 * std::ranges::max(std::span(part.half_size, 3))) {
+        if (part.touches(whole)) {
+          ++(crown ? trees : grown);
+          failed += check(part.gone == whole.gone || (!crown && whole.gone),
+                          crown ? "a crown without its trunk or a trunk without it:"
+                                : "gone from a larger thing:",
+                          part.name.c_str());
+        }
+      }
+    }
+  }
+  const auto gone = std::ranges::count(things, true, &Thing::gone);
+  std::printf("%u lines in the garden: %td of %zu go; %d crowns on trunks, %d growths on larger "
+              "things looked at\n",
+              cuts.small_solids, gone, things.size(), trees, grown);
+  return failed + check(gone > 0 && trees > 0 && grown > 0, "nothing to look at in the recording");
+}
+
 int byName() {
   const auto lines = [](std::string_view name) {
     return int{ListChoices::named({&name, 1}).cuts.small_solids};
@@ -136,11 +224,13 @@ int byName() {
 
 } // namespace
 
-int main(int argc, char ** /*argv*/) {
-  const auto seed = static_cast<unsigned>(argc); // the same walk every time
-  return whatGoes() + walk({.small_solids = 12}, seed) + walk({.small_solids = 32}, seed) +
-                     byName() ==
-                 0
-             ? 0
-             : 1;
+int main(int argc, char **argv) {
+  constexpr unsigned seed = 2; // the same walk every time
+  int failed =
+      whatGoes() + walk({.small_solids = 12}, seed) + walk({.small_solids = 32}, seed) + byName();
+  if (argc > 2) {
+    const astrobot::recording::Recording garden(argv[2]);
+    failed += inTheGarden(garden, {.small_solids = 32}) + inTheGarden(garden, {.small_solids = 48});
+  }
+  return failed == 0 ? 0 : 1;
 }

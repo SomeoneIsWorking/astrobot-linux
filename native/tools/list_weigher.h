@@ -4,6 +4,7 @@
 #include "list_cuts.h"
 #include "recorded_lists.h"
 #include "scene_depth.h"
+#include "scenery.h"
 #include "shared_poses.h"
 
 #include <cstddef>
@@ -150,7 +151,7 @@ private:
   void build(const RecordedList &recorded);
   void cut(const ListHeader &header);
   void tryOut(const RecordedList &recorded);
-  [[nodiscard]] bool isScenery(const RecordedItem &item) const;
+  [[nodiscard]] bool is(SceneryOf::Kind kind, const RecordedItem &item) const;
   [[nodiscard]] bool sharesMaterial(const RecordedList &recorded,
                                     const DisplayListItem &item) const;
   void still();

@@ -376,7 +376,7 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `no-grass` and `no-transparents` leave whole parts of the picture out to see what they cost; `no-transparents` knows the list `Transparent` only, not the dust layers of `rocket_hourglass`.
   `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.
   `joined-grass` gives clumps of one grass mesh that differ only in their colour pattern one pattern, `far-materials` gives copies of scenery
-  below 64 lines (of 1080) one material when theirs run the same shader, and `no-small-solids` leaves out scenery below 32 lines until it is
+  below 64 lines (of 1080) one material when theirs run the same shader, and `no-small-solids` leaves out scenery that stands alone (grass, flowers, loose stones, far birds; no piece of a tree or a wall) below 32 lines until it is
   above 37 again, in the picture and the depth prepass; `no-small-solids:48` names another height, `no-tiny-models` is 12.
   `no-half-size-effects` leaves out mist, wind, dust, spray and the ship's jets, not sparks and shots. `joined-pieces` makes rigid meshes that follow each other under one material binding, in the same buffers, one draw of
   many index ranges, when the renderer reads them (the fork's `docs/DRAW-RESOLVE.md`). Scenery is what the game keeps in its folder `bg` (`native/src/scenery.cpp`). Off for the player (plan 0022, part 9).

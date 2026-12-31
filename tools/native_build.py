@@ -19,6 +19,8 @@ from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
 from tools import machine_turn, menu_pages  # noqa: E402
 
 BUILD = LIBRARY.parent
+# Lists of Aerial Garden with the models' files (`ctl record_lists`), where they were recorded.
+GARDEN = REPO / "env-assets/display-lists/garden-files.lists"
 TESTS = ("contact_shadows_test", "display_list_arrays_test", "display_list_build_test", "display_list_walk_test",
          "draw_layer_test", "draw_packets_test", "far_shadows_test", "half_size_effects_test", "joined_pieces_test", "list_choices_test",
          "menu_pages_test", "option_commands_test", "options_menu_test", "output_volumes_test", "render_levels_test",
@@ -48,7 +50,7 @@ def main() -> None:
         pages = args.build / "menu_pages.txt"
         menu_pages.write(config.run_folder, pages)
         for test in TESTS:
-            inputs = [str(pages)] if test == "menu_pages_test" else []
+            inputs = {"menu_pages_test": [str(pages)], "small_solids_test": [str(GARDEN)] if GARDEN.is_file() else []}.get(test, [])
             subprocess.run([str(args.build / test), str(config.run_folder / config.variant), *inputs], check=True)
 
 

@@ -489,7 +489,7 @@ int main(int argc, char **argv) {
       "  --one-material P  models lower than this: one material for all copies of a mesh\n"
       "  --joined-grass    clumps of one grass mesh take one material\n"
       "  --far-materials P the same for copies of scenery lower than this\n"
-      "  --small-solids P  scenery lower than this is left out\n"
+      "  --small-solids P  scenery that stands alone and is lower than this is left out\n"
       "  --joined-pieces   rigid meshes that follow each other in a binding are one draw, in every "
       "list\n"
       "  --by-material     equal material, mesh and pose follow each other\n"

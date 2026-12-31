@@ -942,7 +942,7 @@ solid objects. All c, sums of the rows.
 
 ### Two of the cuts as switches, 12-31
 
-Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both off for the player, no menu row, not seen in the game yet. Counted offline (c): the list recording with
+Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both off for the player, no menu row. Seen in the game on 12-31 (below), which broke the first and changed its rule. Counted offline before that (c): the list recording with
 `joined-pieces`, scaled as the table is, and three frames of `aerial-5` for the effects.
 
 | choice | draws | changes | prepass draws | thread, ms, by the table's prices |
@@ -954,12 +954,38 @@ Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both 
 **Small solids.** `no-small-solids` and `no-tiny-models` (12 lines) are one rule with two heights (`native/src/small_solids.h`), in the G-buffer and in the prepass alike; before, `no-tiny-models` left the grass
 and the prepass alone.
 
-- What may go is no longer a list of names: each model's file lies in the game's folder of what it is, and only `bg` goes (decomp `docs/notes/model-files.md`). Coins, boxes, puzzle pieces, power-ups, ladders, balls are
+- What scenery is, is no list of names: each model's file lies in the game's folder of what it is, and only `bg` goes (decomp `docs/notes/model-files.md`). Coins, boxes, puzzle pieces, power-ups, ladders, balls are
   `common`; enemies, bots and all animals `characters`. Seven beginnings of names in `bg` stay, as the player uses them (jump boards, the pearl, secret rooms and the like); names ending in `_far_bg` go from any folder.
 - The table's 431 are not reached because the game calls animals characters: the clown fish alone hold 58 draws of the recording. Fish, near flamingos, ladders, balls and parasols stay; the far flamingos go.
 - A copy leaves below 32 lines and comes back above 37 (7/6), so an unsteady camera does not make it flicker. It still appears at once.
 - Where the game does not tell a model's file, the object stays. In the garden these are the loaded prototypes and some of the level's geometry.
 - `far-materials` uses the same rule for what scenery is, so it covers more models than in the measurements above.
+
+**Seen in the game, 12-31, and repaired.** One hidden run, renderer of 12-31, one undisturbed window each at 1080p (m):
+
+| | frame, ms | commits, ms | draws | instructions of the thread, M | fps |
+|---|---|---|---|---|---|
+| installed | 26.7 | 14.9 | 1,982 | 82.6 | 38.9 |
+| `no-small-solids`, 32 lines, as it was | 25.3 | 13.7 | 1,737 | 75.2 | 40.1 |
+
+- It saved 1.4 ms of frame, 1.2 of it in commits, inside the forecast. The windows `both` and the second `installed` are void: a compile ran beside them. The half-size effects have no valid figure (0.0 ms in draws in
+  a window half disturbed) and are left alone for now.
+- **What a player saw at once:** the far trees lost their crowns and left bare poles, the tower its moss, vines and panels; at 48 lines a crown hung in the air without its trunk. Each model was judged by its own size, but
+  a tree is a trunk and crowns, each an instance of its own, and what grows on a wall is one as well.
+- The game does not tell what belongs together: the 6,679 level objects in a capture of the garden have no field for a parent (decomp `docs/notes/model-files.md`), and trunk and crown lie in different lists, so neither knows the other's size.
+- **The rule now:** only scenery that is a whole thing by itself may go: grass, flowers, leaves, bushes, loose stones, far birds (`Scenery::standsAlone`). Every other model may be a piece of something larger and stays, trees whole
+  and all growth, panels and clamps among them. Other levels' models that nobody has judged stay as well.
+- Test: `small_solids_test` with the recording of that run (`env-assets/display-lists/garden-files.lists`) looks at 53 crowns on trunks and 800 growths on larger things, at 32 and 48 lines. The old rule fails it in both ways
+  a player saw; the new one does not.
+
+| what is left, counted in that recording with hidden models out | draws of the G-buffer | of the prepass | part of the old saving | thread, ms (c) |
+|---|---|---|---|---|
+| 32 lines, before | 261 | 23 | all | 1.2 m |
+| 32 lines, now | 120 | 19 | 49 % | **0.6** |
+| 48 lines, now | 170 | 27 | 67 % | 0.8 |
+
+- That is just above the 0.5 ms below which the cut is dropped, about 0.7 ms of frame. **About two thirds of it are the far flamingos**, whose flock leaves the sky; without them 0.2 ms would be left. They make 84 draws for 70 birds,
+  though they share poses. Whether the empty sky is worth 0.4 ms is for the user to judge, with a picture of the new rule; if not, the cut is dropped.
 
 **Half-size effects.** The 70 draws of that pass in every captured frame, two of them its own steps:
 
@@ -976,8 +1002,8 @@ and the prepass alone.
   mist, wind, dust, what feet and wheels stir up, splashes of animals, the ship's jets. An unknown one stays.
 - `ground_cloud_*`, quicksand, all shots and all power-ups stay.
 
-**Only a run of the game can show** the look, whether the distance appearing on approach disturbs, that the sparks are still there, and the real saving. `routes/cut-pictures.json` is prepared for it (one hidden
-run, six pictures at one spot, the installed one first and last, and a new recording that holds the models' files). A walk is needed for the appearing; still pictures do not show it.
+**Only a run of the game can show** the look of the new rule, whether the distance appearing on approach disturbs, and the real saving. `routes/cut-pictures.json` is prepared for it (one hidden
+run, four pictures at one spot, the installed one first and last). A walk is needed for the appearing; still pictures do not show it.
 
 ```sh
 uv run --frozen python -m astrobot_probe serve --hidden --renderer ours --save level-20261205 --level underwater_aerial_garden \

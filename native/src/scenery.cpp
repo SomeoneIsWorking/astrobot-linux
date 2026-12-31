@@ -25,11 +25,34 @@ bool Scenery::has(std::string_view file) noexcept {
   });
 }
 
-bool Scenery::has(const DrawRequest &request) noexcept {
+bool Scenery::standsAlone(std::string_view file) noexcept {
+  if (!has(file)) {
+    return false;
+  }
+  constexpr std::string_view kWhole[]{"fallen_leaf_",
+                                      "general_rock_s_",
+                                      "general_rock_xs_",
+                                      "veg_bush_",
+                                      "veg_flower_",
+                                      "veg_desert_daisylirion",
+                                      "veg_desert_triangle_",
+                                      "veg_grass_",
+                                      "veg_graveyard_grass",
+                                      "veg_graveyard_skull_",
+                                      "veg_leaf_",
+                                      "veg_ruin_fern_"};
+  const auto name = file.substr(file.rfind('/') + 1);
+  return (name.starts_with("wildlife_") && name.ends_with("_far_bg.jxm")) ||
+         std::ranges::any_of(kWhole, [name](std::string_view beginning) {
+           return name.starts_with(beginning);
+         });
+}
+
+bool SceneryOf::has(const DrawRequest &request) noexcept {
   if (request.instance != m_instance) {
     m_instance = request.instance;
     const auto *const file = m_instance != nullptr ? ModelFile::of(m_instance) : nullptr;
-    m_known = file != nullptr && has(std::string_view(file));
+    m_known = file != nullptr && m_kind(file);
   }
   return m_known;
 }
