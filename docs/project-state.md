@@ -31,9 +31,9 @@ judged by the user. The cheaper plants are installed with it. Rigid meshes of on
 since 12-31 (Aerial Garden 40 fps before, 42 to 43 with them, 1080p; the picture is the same byte for byte in a replay). Far sun shadows kept over several
 frames are off; coarser leaves and pillars in Aerial Garden gained nothing and stay off. The sun's contact shadows are no longer drawn, as the installed game never reads them. Counted
 12-31: no set of things left out of the picture brings the garden to 60 fps by the cautious figures (50 to 52 at best); the chip can reach 16.7 ms,
-the command processor's thread cannot without cheaper work outside its draws (plan 0022). Designed, not built: the sun shadows, which write only their own maps, committed
-by a second thread; with every step after it that thread would have 19.9 to 15.3 ms left of 23.6 (plan 0022, last section). The counter that decides whether it is
-built is in the renderer and tested, not yet run on the garden. The waits
+the command processor's thread cannot without cheaper work outside its draws (plan 0022). Not built: the sun shadows
+committed by a second thread, since they cost only 1.5 ms in the replay and about 1.1 in the game. What is left of that design gives 44 to 46 fps, about 53 with the plainer picture and
+a texture table. Next: how much the thread would save if solid objects, prepass and sun shadows went a way of their own (plan 0022, last section); the replays for it are prepared, and under 6 ms it is dropped. The waits
 for the graphics chip in `rocket_hourglass` (issue 0005, plan 0021) follow the chip's work: the fix for them (fork 9eb0ac14) won no
 frames in one run and is not installed; the copies ahead of time (fork 4655bb27) are proven in a test only.
 

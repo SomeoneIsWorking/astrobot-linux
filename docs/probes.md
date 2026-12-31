@@ -305,7 +305,8 @@ Game facts the routes rely on:
   the command processor's time ledger (`CpGaps`) when the session runs with `KYTY_CP_GAP_STATS=1`,
   and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too. The same two switches print a
   `CpLead:` line for each size of depth-only pass (the sun shadows are `2048x2048`): which of its draws a second thread could commit and why
-  not the others, how early they are prepared, parsed and submitted, and constants that changed in between (fields: fork
+  not the others, how early they are prepared, parsed and submitted, and constants that changed in between. Only a live run shows the times and the changes; a replay hands over each submission late and writes
+  the game's memory with it (fields: fork
   `docs/CP-PARALLEL-COMMIT.md`, Checking it). The lines come every 10 s; `KYTY_CP_GAP_STATS_INTERVAL_MS=2000` gets several into one window.
   `DrawResolve` lines are the draw-resolve census (fork `docs/DRAW-RESOLVE.md`) with
   `KYTY_DRAW_RESOLVE_CENSUS=1`.
@@ -440,7 +441,9 @@ interval's command-processor write covers when they already hold that write (a l
 completed sooner than the game). A replay still running after `--timeout-s` (300) is killed; a
 failed feed ends the replay at once with its results written. `--set KYTY_CP_REPLAY_OPTION=<option>@<frames>[:<first>],...` switches options of the
 fork's `hybrid/kytyGpuOptions.h` (`fsr` for the upscaling) off and on every so many frames, on first with `:1`; with `--set KYTY_VRAM_STATS=1`
-each change says what the renderer's images hold, FSR's own not among them. The last switch needs about four recorded frames after it to show. And `--set KYTY_CP_REPLAY_MARKS=1` prints each frame with the presents
+each change says what the renderer's images hold, FSR's own not among them. The last switch needs about four recorded frames after it to show. `--set KYTY_CP_REPLAY_LEAVE_OUT=<colours>@<width>x<height>,...`
+drops the indexed draws of whole passes before they become work, a pass named by the colour targets it writes and the size of its depth target (`0@2048x2048` the sun shadows), and prints how many; the digest then differs from the capture's.
+It shows the most a pass can cost the command processor's thread, never a picture. And `--set KYTY_CP_REPLAY_MARKS=1` prints each frame with the presents
 so far, to place what else is logged. Each run writes `replay-<feed>-<n>/frames.csv` and
 `replay.json` (the op digest: every op the command processors executed, with each draw's register
 state). `--label L` names the runs `replay-L-<n>` so two builds sit side by side; `--profile` records
