@@ -452,5 +452,9 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 |---|---|
 | `routes/title.json` | the title, taking input |
 | `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
+| `routes/lighter-lists.json` | the same spot, 300 frames for each new choice of `ctl lighter` in turn, twice, with the installed lists before, between and after |
+
+`lighter-lists` needs `serve --native-control` and a fixed render size, or the game's own controller changes it between the windows: `--env ASTROBOT_OPTIONS FILE`
+with `{"render_resolution": "1080p"}` in FILE.
 
 A route sends no input. Walking a level live through `ctl` is the last resort, after a small program that shows the defect.
