@@ -444,7 +444,8 @@ state). `--label L` names the runs `replay-L-<n>` so two builds sit side by side
 each run with perf (instructions:u every 100003, frame-pointer chains) and writes `profile.txt`:
 the GPU thread's functions in instructions per draw, including callees and own code. `--profile time` samples
 every 0.1 ms the thread runs and writes milliseconds a frame, without the first `--warmup` frames; time in the
-kernel is not seen.
+kernel is not seen. `--profile counters` writes the thread's cycles, page table walks and cache misses a frame instead, and how
+much of the process lay in large pages; `--set GLIBC_TUNABLES=glibc.malloc.hugetlb=1` asks for those, for that process alone.
 `compare NAME --warmup W [--labels L...]` prints the table of game against replays, whether each
 label's digests agree, and whether all of them do.
 

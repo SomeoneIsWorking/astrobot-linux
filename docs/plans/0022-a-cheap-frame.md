@@ -718,25 +718,28 @@ The profile is flat: the largest function has 1.23 ms, and 22 functions make hal
 
 Nothing is left without a name. Missing are the time of each kind of service command, the kernel's share of the thread, and cycles with cache and TLB misses.
 
-**What a draw costs.** Three sets of choices live give about 2.5 us for a draw that the cuts take away, those that continue the draw before. Taking that price
-for the 1,167 such draws leaves about 15 us for each of the other 822; the older prices were 4 and 11. So a change is worth 7 to 12 us. Changes of shader, state or textures in the
-capture, and how few there would be if equal draws of a target followed each other:
+**What a draw costs**, from the live windows of 12-31 (time in draws; the first of each set that had not settled left out):
 
-| target | draws | changes | distinct |
+| against `installed` | draws fewer | ms less | us a draw, and between the extreme windows |
 |---|---|---|---|
-| solid objects | 1,016 | 387 (216 textures only) | 308 |
-| sun shadows | 426 | 152 | 90 |
-| lit colour | 184 | 83 | 31 |
-| effects, full and half size | 155 | 76 | 38 |
-| three targets | 71 | 59 | 49 |
-| all others | 137 | 65 | 63 |
+| `joined-pieces` | 647 | 1.40 | 2.2 (1.6 to 2.7) |
+| `kept-far-shadows` | 430 | 0.54 | 1.3 (0.2 to 2.1) |
+| all eight cuts | 1,117 | 2.73 | 2.4 (1.9 to 2.8) |
+
+- That is the price of a draw which continues the one before. A draw that changes shaders, state or textures cannot be priced from these sets: they
+  leave the changes almost alone (820 a frame in `same` and `joined-pieces`, 769 in `all`). If all the remaining time belonged to changes, one would cost 13 us
+  (12 to 15) more. That is a ceiling.
+- `joined-grass` and `far-materials` together take 39 changes away and no window shows it.
+- By instructions a change costs 25,000 to 38,000 more than a draw that continues (the counters of part 7, scaled to today's 17,500 for one that
+  continues). That is 3 to 10 us, by whether the thread runs them as fast as the draws the cuts took away or as its mean.
+- So a change taken away is worth 3 to 10 us. The 12.5 used before was the ceiling.
 
 **Ranking**, live milliseconds of the thread:
 
 | | cut | at most | expected | size | risk |
 |---|---|---|---|---|---|
-| 1 | Solid objects of different textures joined: the shader reads its textures through a table by the draw's number | 1.5 to 2.6 | 1.2 | large: shader recompiler, descriptors, packets | the chip pays for the indirect reads |
-| 2 | Solid objects and sun shadows sorted so that equal draws follow each other | 1.0 to 1.7 | 0.9 | medium, `native/` | front to back order is lost, more overdraw |
+| 1 | Solid objects read their textures from a table, so other textures no longer end a run (the checks below) | 0.8 to 2.5 | 1.2 | large: shader recompiler, descriptors, lifetime of the table's entries | an image replaced or moved while its entry is in use |
+| 2 | Sun shadows sorted so that equal draws follow each other; solid objects no more once 1 is in | 0.6 | 0.3 | medium, `native/` | front to back order is lost, more overdraw |
 | 3 | A resolved draw handed over as a small record; the recorder's side builds descriptor writes and commands | 1.8 | 0.9 | large | the recorder gets the work and must not become the limit |
 | 4 | Textures resolved by the threads that prepare draws, checked by an epoch on the thread | 2.0 | 0.6 | medium to large | an image replaced or moved in between; more waiting for workers |
 | 5 | Interrupts to the game delivered by a thread of their own, in order, after the label is written | 0.8 | 0.5 | small | order against labels; the cause is a guess until each kind is timed |
@@ -746,16 +749,81 @@ capture, and how few there would be if equal draws of a target followed each oth
 | 9 | BDA pass, page protection, waiting for workers | 3.0 | 0.3 | small each | earlier tries gained nothing |
 | ? | Large memory pages for the renderer's heap | not known | not known | a setting | more memory; never tried here |
 
-- Overlap: 1 and 2 act on the same changes, and each draw they cheapen takes its share from 3, 4 and 8. The column's sum of 5.6 ms is therefore not
-  reachable; with the overlap about 4 is a fair guess. The maxima must not be added at all.
+- Overlap: each draw that 1 and 2 cheapen takes its share from 3, 4 and 8. The column's sum of 5.0 ms is therefore not
+  reachable; with the overlap about 3.5 is a fair guess. The maxima must not be added at all.
 - **These cuts do not reach 6 ms together.** Those that leave the game's draws alone (3, 4, 5, 7, 8, 9) are expected to give 3 ms before overlap.
-- What 6 ms need: about 400 of the 822 changing draws not sent at all (15 us each), or 500 and more made to continue the draw before (7 to 12 us each). Sorting
-  removes at most 243 changes over all targets, and only 141 where the order is free. The rest must be materials that become equal for the renderer (cut 1 carried to the shadows, the lit colour and the three-target draws), or
-  fewer different things drawn: `far-materials`, `no-tiny-models`, fewer effect layers. The last three change the picture.
+- What 6 ms need is not in the list: even every cut to the changes, in every pass (820 to 435), is worth 1.2 to 3.9 ms, and leaving out effect layers about 0.5.
 - The thread is not the only limit: the chip took 16 to 18 ms in the garden, so 60 frames need its cuts as well.
 
-**Proof in the replay**, for all: same digest, targets of turns 25 and 60 equal, instructions of the thread against the base in pairs. Cuts 1, 2 and 6
+**Proof in the replay**, for all: same digest, targets of turns 25 and 60 equal, instructions of the thread against the base in pairs. Cuts 2 and 6
 change the lists and need a new recorded set; 5 shows only live, since a replay has no game threads to wake. A replay cannot prove milliseconds for 5 and 9.
 
-**Order proposed:** first what decides cheaply: the time of each kind of service command (for 5), a replay with large pages and cycle counters, and an offline
-count with `weigh_lists` of what sorting leaves (for 2). Then 2 and 5, then 1, which is the only cut that grows further. 3 and 4 only if the thread still limits.
+### The checks before any of it is built
+
+Decided 12-31: cuts 3, 4, 7, 8 and 9 wait, 6 waits for the user's eye, 5 for its counter. Four checks came first.
+
+**1. The changes that would be left.** Five frames of `aerial-5` for each recorded set, draws that change shaders, state or textures against the draw before in the same target. The
+stencil reference is left out, as the renderer sets it without ending a run. Sorted are only draws whose order cannot show: no blending, depth tested and
+written (or tested for equality), within an uninterrupted stretch of one target. Joined by the table are draws whose textures are of the same kinds (2D, cube).
+
+| a frame of `joined-pieces` | solid objects | sun shadows | lit colour | effects and full screen | three targets | others | all |
+|---|---|---|---|---|---|---|---|
+| draws | 1,016 | 429 | 184 | 165 | 71 | 124 | 1,989 |
+| changes today | 383 | 155 | 82 | 83 | 59 | 58 | 820 |
+| a. sorted | 304 | 93 | 82 | 83 | 59 | 58 | 679 |
+| b. texture table for solid objects | 133 | 155 | 82 | 83 | 59 | 58 | 570 |
+| c. both | 103 | 93 | 82 | 83 | 59 | 58 | 479 |
+| c. with the table in every pass | 103 | 84 | 81 | 63 | 54 | 51 | 435 |
+
+| | changes fewer | live ms | at the old 12.5 us |
+|---|---|---|---|
+| a | 141 | 0.4 to 1.4 | 1.8 |
+| b | 250 | 0.8 to 2.5 | 3.1 |
+| c | 341 | 1.0 to 3.4 | 4.3 |
+| c, table in every pass | 385 | 1.2 to 3.9 | 4.8 |
+
+- With the table in, sorting takes only 30 more changes from the solid objects, so it is not built for them. In the sun shadows it still takes 62, but
+  shadow draws are the cheapest ones.
+- The table does not spare finding a draw's textures and their layouts; only the descriptors and the start of a new run fall away. Its lower half is the likelier.
+- Two draws of coincident surfaces at equal depth would show their order. None were searched for.
+
+Cuts that change the picture, on top of c, each alone:
+
+| cut | changes left of 479 | draws fewer | live ms | what a player sees |
+|---|---|---|---|---|
+| `joined-grass` with `far-materials` | 478 | 137 of `joined-grass`, some 45 of the other | 0.4 | tall grass loses its yellow clumps, petals on the pond their mix of colours |
+| `no-tiny-models` | 481 | about 40 | 0.1 | scenery below 12 lines missing in the distance |
+| effects drawn in half size left out | about 443 | 72 | 0.5, and 0.2 to 0.4 of the chip | no shimmer, fewer soft particles; which effect is which was not looked at |
+
+So with a table the two material cuts and the tiny models are not worth their look. Leaving out effect layers is the only one of them that still removes changes.
+
+**2. What the shaders allow.** The 43 pixel shaders of the solid objects in a frame, disassembled:
+
+- All read their descriptors at fixed offsets from one pointer in the user data; the first textures and their sampler lie in the user data itself. None picks a texture by a number
+  computed in the shader. A shader has 3 to 44 instructions that read textures.
+- The number of the draw does not reach the pixel shader. It need not: one more word in each draw's user data, the place of its textures in the table, does.
+  That word is constant over the draw, and draws stay separate commands that continue each other. Sending them as one command would need the number as a flat output
+  (written on the branch `join-draws`, never validated) and spare only a fifth of a continuing draw.
+- To emit: the image index becomes that word plus the texture's number. The emitter already indexes its image arrays by a value (indirect images). New are a
+  descriptor set that may be written while in use, and entries that live as long as a submission may read them.
+- So the shaders allow it.
+
+Chip cost, `scratch/texture-table` (RX 6700 XT, 1,600 draws of 64 materials into five targets at 1080p, 13 samples of 7 textures a pixel, 60 rounds of 8 passes in
+turn; the three pictures are equal bit for bit; without the samples the pass takes 0.23 ms instead of 1.2, so the reads do limit it):
+
+| textures read | each draw covers one tile | cells of all draws mixed |
+|---|---|---|
+| bound for each draw | 1.205 ms | 1.464 ms |
+| table, place constant over the draw | 1.004 of it (quartiles 0.98 to 1.02) | 0.990 (0.98 to 1.01) |
+| table by the draw's number, one command | 1.012 (0.99 to 1.04) | 0.920 (0.90 to 0.93) |
+
+The table with a constant place costs nothing that this test can show. It is a test shader with textures of 256x256, not the game's; no capture of the garden's pass exists.
+
+**3. Large memory pages.** This PC leaves them to each program's request (`madvise`), so nothing of the system changes: `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` makes the
+C library ask for its heap; tried in a small program. The game's own memory is shared memory, for which the system never gives large pages. `cp_replay.py --profile counters` counts cycles, page table
+walks and cache misses of the thread. Not run yet.
+
+**4. Service commands.** The `CpGaps` line names each kind (`service.label`, `service.interrupt` and so on), and `interrupt` is the raising of events for
+the game's threads, wherever it happens. `service` is what is left: taking commands from the queue. The next live run tells what cut 5 could give.
+
+`scratch/checks/run.py` holds what needs the machine alone: five pairs of replays for 3, and the table's test again.

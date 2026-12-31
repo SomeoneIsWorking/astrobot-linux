@@ -88,8 +88,15 @@ echo "exit $?"
 # instructions:u per sample of a profiled replay (about 50 k samples on the GPU thread for 30 frames).
 PROFILE_PERIOD = 100_003
 PROFILE_SAMPLE_NS = 100_000
+# Counted by samples of their own periods. Four beside the renderer's own instruction counter are what the processor counts
+# at once while the kernel's watchdog holds one; a fifth would make perf take turns.
+COUNTERS = {"cycles": ("cycles/period=500009/u", "M cycles", 1e6),
+            "tlb": ("cpu/l2_dtlb_misses,period=2003/u", "k address lookups that walked the page table", 1e3),
+            "l2": ("cpu/l2_cache_misses_from_dc_misses,period=5003/u", "k data reads that missed the second cache", 1e3),
+            "memory": ("cpu/ls_dmnd_fills_from_sys.mem_io_local,period=2003/u", "k data reads served by the memory", 1e3)}
 PROFILES = {"instructions": ("-e", "instructions:u", "-c", str(PROFILE_PERIOD)),
-            "time": ("-e", "cpu-clock:u", "-c", str(PROFILE_SAMPLE_NS))}
+            "time": ("-e", "cpu-clock:u", "-c", str(PROFILE_SAMPLE_NS)),
+            "counters": tuple(part for event, _, _ in COUNTERS.values() for part in ("-e", event))}
 
 
 def wait_for(condition, timeout_s: float, serve: subprocess.Popen) -> bool:
@@ -263,6 +270,9 @@ def replay(args) -> int:
                                        env=os.environ | replay_environment(args, out))
             pictures = threading.Thread(target=take_pictures, args=(process, out, args.pictures))
             pictures.start()
+            pages = threading.Thread(target=watch_large_pages, args=(process, out / "large-pages.txt"))
+            if args.profile == "counters":
+                pages.start()
             try:
                 returncode = process.wait(timeout=args.timeout_s)
             except subprocess.TimeoutExpired:
@@ -270,6 +280,8 @@ def replay(args) -> int:
                 process.wait()
                 returncode = 124
             pictures.join()
+            if args.profile == "counters":
+                pages.join()
         summary = [line for line in (out / "log.txt").read_text(errors="replace").splitlines()
                    if line.startswith("kyty_cp_replay:")]
         if returncode == 124:
@@ -277,10 +289,24 @@ def replay(args) -> int:
         print(f"{out.name}: exit {returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
         status |= returncode
         if args.profile and returncode == 0:
-            report = gpu_thread_times(out, args.warmup) if args.profile == "time" else gpu_thread_profile(out)
+            report = {"time": lambda: gpu_thread_times(out, args.warmup), "instructions": lambda: gpu_thread_profile(out),
+                      "counters": lambda: gpu_thread_counters(out, args.warmup)}[args.profile]()
             (out / "profile.txt").write_text("\n".join(report) + "\n")
             print("\n".join(report[:args.profile_lines + 2]), flush=True)
     return status
+
+
+def watch_large_pages(process: subprocess.Popen, path: Path) -> None:
+    """Writes the most memory in large pages (AnonHugePages, kB) the replay under `process` (perf) had, read every second."""
+    most = 0
+    while process.poll() is None:
+        with contextlib.suppress(OSError, ValueError):
+            children = Path(f"/proc/{process.pid}/task/{process.pid}/children").read_text().split()
+            for child in children:
+                found = re.search(r"^AnonHugePages:\s+(\d+) kB", Path(f"/proc/{child}/smaps_rollup").read_text(), re.M)
+                most = max(most, int(found[1]) if found else 0)
+        time.sleep(1)
+    path.write_text(f"{most}\n")
 
 
 def gpu_thread_profile(out: Path) -> list[str]:
@@ -326,6 +352,24 @@ def gpu_thread_times(out: Path, warmup: int) -> list[str]:
     for name, own, inclusive in profile.functions(data, tid, window):
         if inclusive * total / 100 >= 0.03 or own * total / 100 >= 0.03:
             lines.append(f"{inclusive * total / 100:8.2f} {own * total / 100:8.2f}  {profile.short_name(name)}")
+    return lines
+
+
+def gpu_thread_counters(out: Path, warmup: int) -> list[str]:
+    """The GPU thread's COUNTERS a frame after the warm-up, beside its time and instructions of the same frames."""
+    data = out / "perf.data"
+    rows = frames(out / "frames.csv", None)[warmup:]
+    tid = gpu_thread(data)
+    end = profile.sample_times(data, tid)[-1]
+    counts = profile.event_counts(data, tid, (end - sum(row["wall_ns"] for row in rows) / 1e9, end))
+    busy = sum(row["wall_ns"] - row["idle_ns"] for row in rows) / 1e6 / len(rows)
+    commits = sum(row["commit_ns"] for row in rows) / 1e6 / len(rows)
+    instructions = sum(row["instructions"] for row in rows) / 1e6 / len(rows)
+    lines = [f"GPU thread {tid}, a frame over {len(rows)} frames; large pages of the process: "
+             f"{int((out / 'large-pages.txt').read_text()) / 1024:.0f} MB",
+             f"{busy:10.2f}  ms not idle", f"{commits:10.2f}  ms in draws", f"{instructions:10.2f}  M instructions"]
+    for event, name, unit in COUNTERS.values():
+        lines.append(f"{counts.get(event, 0) / unit / len(rows):10.2f}  {name}")
     return lines
 
 
@@ -430,8 +474,9 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--label", help="names the runs replay-LABEL-N (default: the feed), so builds compare side by side")
     rep.add_argument("--profile", nargs="?", const="instructions", choices=PROFILES,
                      help="record the replay with perf (call chains) and write profile.txt: the GPU thread's functions in "
-                          "instructions per draw (the default), or in milliseconds a frame after the warm-up (time)")
-    rep.add_argument("--warmup", type=int, default=8, help="replay frames that --profile time leaves out (default 8)")
+                          "instructions per draw (the default) or in milliseconds a frame after the warm-up (time), or what the "
+                          "processor counted in it a frame: cycles, page table walks, cache misses (counters)")
+    rep.add_argument("--warmup", type=int, default=8, help="replay frames that --profile time and counters leave out (default 8)")
     rep.add_argument("--profile-lines", type=int, default=40, help="profile lines printed (all are in profile.txt)")
     rep.add_argument("--on", choices=("pc", "ally"), default="pc",
                      help="where the replay runs (default: pc, here under the game lock; ally: the second machine)")

@@ -62,9 +62,20 @@ def sample_times(data: Path, tid: str) -> list[float]:
     return [float(line.strip().rstrip(":")) for line in lines if line.strip()]
 
 
+def event_counts(data: Path, tid: str, window: tuple[float, float]) -> dict[str, int]:
+    """What each recorded event of one thread counted within a window, in perf's seconds, from its samples' periods."""
+    counts: dict[str, int] = {}
+    for line in _perf("script", "-i", str(data), "--tid", tid, "-F", "time,period,event", "-G").splitlines():
+        fields = line.split()
+        if len(fields) == 3 and window[0] <= float(fields[0].rstrip(":")) <= window[1]:
+            event = fields[2].rstrip(":")
+            counts[event] = counts.get(event, 0) + int(fields[1])
+    return counts
+
+
 def threads(data: Path) -> list[str]:
-    """Thread ids by share of the samples, busiest first."""
-    return [fields[1].split(":", 1)[0] for fields in _report(data, "-s", "pid")]
+    """Thread ids by share of the samples, busiest first (by the first event where several are recorded)."""
+    return list(dict.fromkeys(fields[1].split(":", 1)[0] for fields in _report(data, "-s", "pid")))
 
 
 def short_name(symbol: str) -> str:

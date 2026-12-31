@@ -46,6 +46,16 @@ class Metrics(unittest.TestCase):
         self.assertEqual(out["instr/draw"], [])
 
 
+class Counters(unittest.TestCase):
+    def test_counts_only_the_window(self) -> None:
+        samples = ("  10.5:  500009 cycles/period=500009/u: \n  11.5:  500009 cycles/period=500009/u: \n"
+                   "  11.6:    2003 cpu/l2_dtlb_misses,period=2003/u: \n  13.0:  500009 cycles/period=500009/u: \n")
+        with mock.patch.object(cp_replay.profile, "_perf", return_value=samples):
+            counts = cp_replay.profile.event_counts(Path("perf.data"), "7", (11.0, 12.0))
+        self.assertEqual({name: counts.get(event) for name, (event, _, _) in cp_replay.COUNTERS.items()},
+                         {"cycles": 500009, "tlb": 2003, "l2": None, "memory": None})
+
+
 class Compare(unittest.TestCase):
     def test_digests(self) -> None:
         with tempfile.TemporaryDirectory() as root:
