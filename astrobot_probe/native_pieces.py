@@ -28,6 +28,9 @@ LIGHTER = ("shared-poses", "no-depth-prepass", "no-small-shadows", "no-grass-sha
            "joined-grass", "far-materials",  # copies drawn with one material: all grass, scenery below 64 lines of 1080
            "joined-pieces",  # rigid meshes of one material and buffer drawn as one draw of many index ranges
            "no-tiny-models",  # scenery below 12 lines of 1080
+           "coarser-leaves", "no-leaves",  # Aerial Garden's small leaves over the ground
+           "coarser-pillars",  # its rock pillars one level coarser, in the picture and the sun shadows
+           "no-contact-shadows",  # the sun's fine shadows near the camera
            "no-sun-shadows", "no-grass", "no-transparents")  # only to see what they cost
 
 
