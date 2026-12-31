@@ -87,6 +87,9 @@ echo "exit $?"
 """
 # instructions:u per sample of a profiled replay (about 50 k samples on the GPU thread for 30 frames).
 PROFILE_PERIOD = 100_003
+PROFILE_SAMPLE_NS = 100_000
+PROFILES = {"instructions": ("-e", "instructions:u", "-c", str(PROFILE_PERIOD)),
+            "time": ("-e", "cpu-clock:u", "-c", str(PROFILE_SAMPLE_NS))}
 
 
 def wait_for(condition, timeout_s: float, serve: subprocess.Popen) -> bool:
@@ -249,8 +252,8 @@ def replay(args) -> int:
         out.mkdir()
         command = [str(binary), str(directory), "--out", str(out), "--feed", args.feed]
         if args.profile:
-            command = ["perf", "record", "-q", "-e", "instructions:u", "-c", str(PROFILE_PERIOD), "--call-graph", "fp",
-                       "--user-callchain", "-o", str(out / "perf.data"), "--", *command]
+            command = ["perf", "record", "-q", *PROFILES[args.profile], "--call-graph", "fp", "--user-callchain",
+                       "-o", str(out / "perf.data"), "--", *command]
         # The renderer's pipeline and program caches (_PipelineCache/) live beside the capture, so
         # every replay after the first starts warm.
         cache = directory / "replay-cache"
@@ -274,7 +277,7 @@ def replay(args) -> int:
         print(f"{out.name}: exit {returncode}: {summary[-1] if summary else 'see log.txt'}", flush=True)
         status |= returncode
         if args.profile and returncode == 0:
-            report = gpu_thread_profile(out)
+            report = gpu_thread_times(out, args.warmup) if args.profile == "time" else gpu_thread_profile(out)
             (out / "profile.txt").write_text("\n".join(report) + "\n")
             print("\n".join(report[:args.profile_lines + 2]), flush=True)
     return status
@@ -287,12 +290,8 @@ def gpu_thread_profile(out: Path) -> list[str]:
     rows = frames(out / "frames.csv", None)
     draws = sum(row["commits"] for row in rows)
     instructions = sum(row["instructions"] for row in rows)
-    for tid in profile.threads(data)[:8]:
-        table = profile.functions(data, tid)
-        if any("GuestGpu::ThreadRun" in name for name, _, _ in table[:40]):
-            break
-    else:
-        return ["no thread runs GuestGpu::ThreadRun"]
+    tid = gpu_thread(data)
+    table = profile.functions(data, tid)
     per_draw = instructions / max(draws, 1)
     lines = [f"GPU thread {tid}: {per_draw:.0f} instructions:u per draw over {draws} draws "
              f"(frames.csv); per function, including callees and own code",
@@ -301,6 +300,32 @@ def gpu_thread_profile(out: Path) -> list[str]:
         if inclusive < 0.2 and own < 0.2:
             continue
         lines.append(f"{inclusive * per_draw / 100:10.0f} {own * per_draw / 100:9.0f}  {profile.short_name(name)}")
+    return lines
+
+
+def gpu_thread(data: Path) -> str:
+    for tid in profile.threads(data)[:8]:
+        if any("GuestGpu::ThreadRun" in name for name, _, _ in profile.functions(data, tid)[:40]):
+            return tid
+    raise RuntimeError(f"{data}: no thread runs GuestGpu::ThreadRun")
+
+
+def gpu_thread_times(out: Path, warmup: int) -> list[str]:
+    """The GPU thread's functions in milliseconds a frame, own code and including callees, over the frames after the
+    warm-up. A sample is taken every PROFILE_SAMPLE_NS the thread runs; those in the kernel are not seen."""
+    data = out / "perf.data"
+    rows = frames(out / "frames.csv", None)[warmup:]
+    tid = gpu_thread(data)
+    times = profile.sample_times(data, tid)
+    window = (times[-1] - sum(row["wall_ns"] for row in rows) / 1e9, times[-1])
+    total = sum(time >= window[0] for time in times) * PROFILE_SAMPLE_NS / 1e6 / len(rows)
+    busy = sum(row["wall_ns"] - row["idle_ns"] for row in rows) / 1e6 / len(rows)
+    lines = [f"GPU thread {tid}: {total:.2f} ms a frame in its own code, of {busy:.2f} ms not idle, over {len(rows)} frames; "
+             "per function, including callees and own code",
+             f"{'incl ms':>8} {'own ms':>8}  function"]
+    for name, own, inclusive in profile.functions(data, tid, window):
+        if inclusive * total / 100 >= 0.03 or own * total / 100 >= 0.03:
+            lines.append(f"{inclusive * total / 100:8.2f} {own * total / 100:8.2f}  {profile.short_name(name)}")
     return lines
 
 
@@ -403,9 +428,10 @@ def main(argv: list[str]) -> int:
     rep.add_argument("--timeout-s", type=float, default=300.0,
                      help="kill a replay still running after this long (it holds the game lock)")
     rep.add_argument("--label", help="names the runs replay-LABEL-N (default: the feed), so builds compare side by side")
-    rep.add_argument("--profile", action="store_true",
-                     help="record the replay with perf (instructions:u, call chains) and write profile.txt: "
-                          "the GPU thread's functions in instructions per draw")
+    rep.add_argument("--profile", nargs="?", const="instructions", choices=PROFILES,
+                     help="record the replay with perf (call chains) and write profile.txt: the GPU thread's functions in "
+                          "instructions per draw (the default), or in milliseconds a frame after the warm-up (time)")
+    rep.add_argument("--warmup", type=int, default=8, help="replay frames that --profile time leaves out (default 8)")
     rep.add_argument("--profile-lines", type=int, default=40, help="profile lines printed (all are in profile.txt)")
     rep.add_argument("--on", choices=("pc", "ally"), default="pc",
                      help="where the replay runs (default: pc, here under the game lock; ally: the second machine)")

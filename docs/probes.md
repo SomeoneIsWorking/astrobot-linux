@@ -195,8 +195,8 @@ plays the unmodded game. `--renderer installed` runs the renderer the install sh
 `env-assets/saves/NAME` instead. With our renderer FSR 3.1 frame generation is on
 (`--no-frame-generation` turns it off); `--fsr-upscale` (also on `serve`) replaces the game's temporal
 upscale with FSR 3.1 writing 3840x2160, runs the game's post-processing at 3840x2160 at every
-DRS level (`post_size`) and widens the game's jitter to FSR's (`fsr_jitter`, plan 0010), and
-`--render-scale FRACTION` renders smaller, as for `serve`.
+DRS level and widens the game's jitter to FSR's (plan 0010). The game's options menu has the port's pages (plan 0019),
+with the player's settings in `~/.config/astrobot-linux/settings.json`.
 With our renderer `play` runs with crash tracing on (`KYTY_GPU_BREADCRUMBS`,
 `KYTY_DEVICE_FAULT_DIAGNOSTICS`): a GPU fault or hang logs the operations in flight to `game.log`
 (issue 0009; up to about 6% more CP instructions per present).
@@ -441,7 +441,9 @@ so far, to place what else is logged. Each run writes `replay-<feed>-<n>/frames.
 `replay.json` (the op digest: every op the command processors executed, with each draw's register
 state). `--label L` names the runs `replay-L-<n>` so two builds sit side by side; `--profile` records
 each run with perf (instructions:u every 100003, frame-pointer chains) and writes `profile.txt`:
-the GPU thread's functions in instructions per draw, including callees and own code.
+the GPU thread's functions in instructions per draw, including callees and own code. `--profile time` samples
+every 0.1 ms the thread runs and writes milliseconds a frame, without the first `--warmup` frames; time in the
+kernel is not seen.
 `compare NAME --warmup W [--labels L...]` prints the table of game against replays, whether each
 label's digests agree, and whether all of them do.
 
@@ -457,6 +459,7 @@ uv run --frozen python tools/choice_capture.py derive NAME joined-pieces # env-a
 uv run --frozen python tools/cp_replay.py replay NAME-joined-pieces      # as any capture
 ```
 
+- `derive NAME all --lists 9dc7dc4c=joined-pieces --out OTHER` takes the lists of one bucket (here `OpaqueGrass`) from another set.
 - `derive` prints per kind of list the lists, items, draws and words a frame, installed and with the set. A list stays as it was where the set
   found no memory, a listener watched the walk, or the game wrote to the commands after it; those are counted.
 - The game writes only the registers that change. After each replaced list the ones the installed list would have left are therefore set again

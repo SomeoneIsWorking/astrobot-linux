@@ -19,6 +19,8 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
                                                  (with `serve --native-control`)
   {"spot": 60}                                   the camera has stopped, at the place of the session's first `spot`;
                                                  an error after that many seconds (needs --native-control)
+  {"steady": 120}                                the frame rate has settled: three times 5 s within 3 %;
+                                                 an error after that many seconds
   {"keep": "until ..."}                          cleaning up scratch leaves the session's folder alone
   {"lighter": ["shared-poses"]}                  what the draw lists leave out, [] for nothing (same option;
                                                  names: native_pieces.LIGHTER)
@@ -37,6 +39,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 
 from . import capture, cp_capture, memory, native_pieces
@@ -51,6 +54,8 @@ from .spot import Camera, Spot, cameras
 KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
+STEADY_WINDOW_S = 5
+STEADY_SPREAD = 1.03
 KEEP_MARKER = ".scratch-keep"  # scratch_gc.py passes over a folder with it
 CONTROL = "native-control"  # the native pieces' folder in the session's
 INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
@@ -81,6 +86,19 @@ class StepRunner:
 
     def wait(self, frames: int, timeout_s: float = STEP_TIMEOUT_S) -> None:
         self.game.wait_frame(self.game.frame + frames, timeout_s)
+
+    def steady(self, timeout_s: float) -> str:
+        """Waits until the frame rate no longer changes: after a load, shaders and pictures still arrive."""
+        deadline = time.monotonic() + timeout_s
+        rates: list[float] = []
+        while len(rates) < 3 or max(rates[-3:]) > min(rates[-3:]) * STEADY_SPREAD:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"the frame rate has not settled in {timeout_s:.0f} s: {', '.join(f'{r:.1f}' for r in rates)}")
+            first, start = self.game.frame, time.monotonic()
+            while time.monotonic() < start + STEADY_WINDOW_S:
+                self.wait(1)
+            rates.append((self.game.frame - first) / (time.monotonic() - start))
+        return f"{rates[-1]:.1f} fps after {len(rates)} windows"
 
     def step(self, step: dict) -> None:
         """A wait_log matches lines logged since the previous step began."""
@@ -113,6 +131,8 @@ class StepRunner:
             self.files.append(native_pieces.record_lists(self.out / CONTROL, self.out / f"{step['record_lists']}.lists"))
         elif "spot" in step:
             self.report.append(f"[spot] {self.spot.reach(float(step['spot']))}")
+        elif "steady" in step:
+            self.report.append(f"[steady] {self.steady(float(step['steady']))}")
         elif "keep" in step:
             (self.out / KEEP_MARKER).write_text(f"{step['keep']}\n", encoding="utf-8")
         elif "lighter" in step:

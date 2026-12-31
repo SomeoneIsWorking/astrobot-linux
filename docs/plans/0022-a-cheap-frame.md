@@ -474,9 +474,9 @@ After the temporal upscale four targets of 2432x1368 are written (13.3 M pixels)
 - Not known: whether anything drawn there reads its pixel position, which would break. The recorded frames have no text in that pass.
 - Nothing is saved on a 4K window.
 
-## The next shared run
+## The shared run of the garden's cuts, 12-31
 
-One start for the garden, after the renderer reads index ranges and `joined-pieces` is in:
+One start for the garden, renderer of fork 4db2d6e3 with PGO:
 
 ```sh
 uv run --frozen python -m astrobot_probe serve --hidden --save level-20261205 --level underwater_aerial_garden \
@@ -493,7 +493,7 @@ at 1080p without upscaling or generated frames, but for `720p`. Pictures of each
   when it is more than 0.25 m or 1 degree from there. So no window falls on the flight in.
 - Each window reports the size it was drawn at, the chip's clock beside its busy time, every pass, and the ledger with the draws a frame. Its
   `-gpu.json` holds each pass and shader of each captured frame.
-- The session's folder is marked `.scratch-keep`. The mark goes when the results are in this plan.
+- `steady` waits for a frame time that has settled; it was added after this run, whose first two windows fell in the warm-up.
 
 A difference counts when all windows of a choice lie outside the range of the three of `installed`. Chip times are compared only between
 windows whose median clocks are within 3 %; others are given with their clock and called not comparable.
@@ -507,6 +507,31 @@ windows whose median clocks are within 3 %; others are given with their clock an
 | a cut has a shorter frame | it is proposed to the user with its picture; `all` tells what the cuts give together |
 | fewer instructions, the same frame | kept as a choice, not installed |
 | `far-shadows` has a shorter frame, or less busy time at the same clock | proposed to the user; else it stays off |
+
+**What it gave**, at 1920x1080, means of a window; the thread is that of the command processor:
+
+| choice | frame, ms | draws | M instructions | in commits, ms |
+|---|---|---|---|---|
+| installed | 25.20, 25.24 | 2,598, 2,566 | 91.6, 90.9 | 16.6, 16.4 |
+| all eight cuts | 22.29, 22.38, 22.37 | 1,464 to 1,468 | 71.7 to 72.4 | 13.6 to 13.9 |
+| `joined-pieces` | 24.29, 23.91 | 1,896, 1,972 | 79.0, 80.8 | 15.0, 15.2 |
+| `kept-far-shadows` | 24.84, 24.92 | 2,153, 2,151 | 87.1, 86.0 | 15.8, 16.1 |
+| `joined-grass` | 25.19 | 2,520 | 89.9 | 16.3 |
+| `far-materials` | 25.32, 25.08 | 2,580, 2,561 | 91.5, 91.0 | 16.9, 16.3 |
+| `no-tiny-models` | 25.10, 25.06 | 2,597, 2,569 | 90.4, 89.8 | 16.5, 16.2 |
+| `coarser-leaves` | 25.37, 26.12 | 2,605, 2,632 | 91.6, 93.4 | 16.7, 17.1 |
+| `coarser-pillars` | 25.47, 25.43 | 2,636, 2,648 | 91.8, 92.6 | 16.7, 16.5 |
+| `no-contact-shadows` | 24.84, 26.22 | 2,592, 2,622 | 90.3, 91.7 | 16.2, 17.1 |
+| installed, at 1280x720 | 24.92, 25.44 | 2,632, 2,666 | 89.4, 88.6 | 16.3, 16.7 |
+| the pond: installed, all | 24.30, 22.33 | 2,350, 1,305 | 88.6, 70.5 | 15.4, 13.4 |
+
+- Left out: `installed-1` (33.31 ms) and `joined-grass-1` (28.52). The camera stood still, but the frame rate had not settled.
+- The command processor's thread is the limit: 720p gives nothing, the thread starves 0.2 ms a frame and waits 1.6 to 1.8 ms for prepared draws.
+- 40 frames a second become 45 with all cuts. Of the cuts alone only `joined-pieces` lies outside the spread of `installed`.
+- The pictures with all cuts: the petals on the pond lose their mix of colours, one patch turns from pink to purple between two pictures at one
+  spot, and the tall grass loses its yellow clumps. That is `joined-grass` and `far-materials`. Both are out of the package unless the replays
+  below show them to be worth more than 0.5 ms together.
+- The chip was busy 12.9 to 14.8 ms with all cuts at 2,376 to 2,415 MHz. In its passes the sun shadows fall from 0.8 to 0.2 ms with `kept-far-shadows`.
 
 ### The recording of every choice
 
@@ -532,4 +557,24 @@ appearance until the capture is done. Without a capture nothing of it exists.
   instructions, chip time and the scene picture; `joined-pieces` has to match `same` exactly. Contact shadows are the renderer's and in no list: a
   replay switches them with `KYTY_CP_REPLAY_OPTION=5@100000:0`.
 - Checked: in 61 submissions of `aerial-4` the middle half gave way to its own first half (1,354 of 2,861 draws a frame), and every register then
-  held what the installed commands leave, by about 291 registers set again a frame. No such capture was replayed, and the game has not run this yet.
+  held what the installed commands leave, by about 291 registers set again a frame. 
+- `aerial-5` was taken at the end of the run above: 30 frames, seven sets, every list replaceable, the game's memory never disturbed. The first tool
+  read what an installed list leaves from its own commands only; it also adds registers to packets before it, so it is now read off the whole
+  stream, and after every submission all registers are as installed. Not replayed yet.
+
+What the lists of a frame of `aerial-5` hold, the same frames for every set (draws a frame, of 2,257 installed):
+
+| set | draws | words of commands |
+|---|---|---|
+| hidden models drawn | 2,704 | 178,468 |
+| installed (`same`) | 2,259 | 145,503 |
+| `coarser-meshes` | 2,257 | 145,464 |
+| `no-tiny-models` | 2,217 | 142,367 |
+| `materials` (`joined-grass`, `far-materials`) | 2,064 | 132,080 |
+| `joined-pieces` | 1,595 | 115,970 |
+| `joined-pieces`, `far-materials`, `no-tiny-models` | 1,508 | 109,564 |
+| `joined-pieces`, `joined-grass` | 1,458 | 106,756 |
+| `joined-pieces`, `joined-grass`, `far-materials`, `no-tiny-models` | 1,371 | 100,350 |
+
+So `joined-grass` takes 137 draws more when pieces are joined, and `far-materials` with `no-tiny-models` takes 87. The two sets that were not recorded
+take the grass lists from one recorded set and the others from another (`choice_capture.py derive --lists`).

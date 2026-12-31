@@ -80,11 +80,6 @@ class Registers:
         self.draws = 0
         self.other = collections.Counter()  # packets that are neither state nor draws
 
-    def copy(self) -> Registers:
-        result = Registers(self.memory)
-        result.registers, result.single = dict(self.registers), dict(self.single)
-        return result
-
     def walk(self, words: tuple[int, ...] | list[int]) -> None:
         at = 0
         while at < len(words):
@@ -233,9 +228,10 @@ class Region:
 class Splicer:
     """Puts an arm's lists into the graphics queue's submissions."""
 
-    def __init__(self, memory: draw_groups.Memory, region: Region, arm: int) -> None:
-        self.memory, self.region, self.arm = memory, region, arm
+    def __init__(self, memory: draw_groups.Memory, region: Region, arm: int, arm_of: dict[int, int] | None = None) -> None:
+        self.memory, self.region, self.arm, self.arm_of = memory, region, arm, arm_of or {}
         self.registers = Registers(memory)
+        self.installed = Registers(memory)  # after the packets the game submitted
         self.used = 0  # of the free memory, taken in turn
         self.counts = collections.Counter()
         self.buckets: dict[int, collections.Counter] = collections.defaultdict(collections.Counter)
@@ -246,7 +242,7 @@ class Splicer:
         newest: dict[int, Entry] = {}
         for entry in self.region.lists():
             if entry.installed_words and address <= entry.installed < address + words * 4 and (
-                    entry.outcome or entry.arm == self.arm):
+                    entry.outcome or entry.arm == self.arm_of.get(entry.bucket, self.arm)):
                 if entry.installed not in newest or newest[entry.installed].sequence < entry.sequence:
                     newest[entry.installed] = entry
         result: list[Entry] = []
@@ -254,7 +250,7 @@ class Splicer:
             size = entry.installed_words * 4
             if entry.installed + size > address + words * 4 or not entry.copy or (
                     self.memory.read(entry.installed, size) != self.memory.read(entry.copy, size)):
-                self.counts["changed after the walk"] += 1
+                self.counts["of an earlier frame or changed since"] += 1
             elif entry.outcome:
                 self.counts[OUTCOMES[entry.outcome]] += 1
             elif result and entry.installed < result[-1].installed + result[-1].installed_words * 4:
@@ -276,10 +272,11 @@ class Splicer:
     def splice(self, address: int, count: int) -> tuple[int, int, list[tuple[int, bytes]]]:
         """The submission to make instead, and what to write before it."""
         words = list(self.memory.words(address, count))
+        submitted = tuple(words)
         written: list[tuple[int, bytes]] = []
         entries = self._entries(address, count)
-        for entry in entries:
-            # The installed list may have added registers to packets that were open before it.
+        for entry in reversed(entries):
+            # The installed lists may have added registers to packets that were open before them.
             for at, before in entry.open:
                 if address <= at < address + count * 4:
                     begin = (at - address) // 4
@@ -289,9 +286,12 @@ class Splicer:
         for entry in entries:
             begin = (entry.installed - address) // 4
             self._show(result, words[at:begin])
-            at = begin + entry.installed_words
-            wanted = self.registers.copy()
-            wanted.walk(words[begin:at])
+            before, at = at, begin + entry.installed_words
+            # An installed list also adds registers to packets before it, so what it leaves is read off the whole stream.
+            wanted = self.installed
+            wanted.walk(submitted[before:begin])
+            wanted.draws = 0
+            wanted.walk(submitted[begin:at])
             commands = list(self.memory.words(entry.commands, entry.command_words)) if entry.command_words else []
             self.registers.draws = 0
             self._show(result, commands)
@@ -315,6 +315,8 @@ class Splicer:
                 repair[place + 1:place + 3] = [target & 0xFFFFFFFF, target >> 32]
             self._show(result, repair)
         self._show(result, words[at:])
+        self.installed.walk(submitted[at:])
+        self.counts["registers left otherwise"] += self.registers.back_to(self.installed)[2]
         if not entries:
             return address, count, []
         data = struct.pack(f"<{len(result)}I", *result)
@@ -408,7 +410,7 @@ def arms(name: str) -> int:
     return 0
 
 
-def derive(name: str, arm: str, out: str | None) -> int:
+def derive(name: str, arm: str, out: str | None, others: dict[int, str]) -> int:
     target = CAPTURES / (out or f"{name}-{arm}")
     if target.exists():
         sys.exit(f"{target} exists; remove it or pick another name with --out")
@@ -423,9 +425,10 @@ def derive(name: str, arm: str, out: str | None) -> int:
             for group in capture.events():
                 if splicer is None:
                     region = Region(capture.memory, capture.region_start)
-                    if arm not in region.arms:
+                    if not {arm, *others.values()} <= set(region.arms):
                         sys.exit(f"{name} has the arms {', '.join(region.arms)}")
-                    splicer = Splicer(capture.memory, region, region.arms.index(arm))
+                    splicer = Splicer(capture.memory, region, region.arms.index(arm),
+                                       {bucket: region.arms.index(other) for bucket, other in others.items()})
                 frames += sum(kind == draw_groups.DONE for kind, _ in group)
                 file.write(zstd.compress(spliced(group, splicer), options=options))
                 if group and group[-1][0] == SUBMIT:
@@ -436,6 +439,9 @@ def derive(name: str, arm: str, out: str | None) -> int:
         for part in ("env.txt", "capture.json", "done"):
             if (capture.folder / part).exists():
                 shutil.copy(capture.folder / part, partial / part)
+        # The same pipelines: one warm cache for all of them.
+        (capture.folder / "replay-cache").mkdir(exist_ok=True)
+        (partial / "replay-cache").symlink_to(capture.folder / "replay-cache")
         partial.rename(target)
         report(splicer, max(frames, 1))
         print(target)
@@ -480,7 +486,7 @@ def report(splicer: Splicer, frames: int) -> None:
         total += counts
         print(f"{bucket:>10x}", *(f"{counts[name] / frames:>18.1f}" for name in names))
     print(f"{'all':>10}", *(f"{total[name] / frames:>18.1f}" for name in names))
-    print("lists left as they were:", dict(splicer.counts) or "none")
+    print("not replaced, and faults:", {name: count for name, count in splicer.counts.items() if count} or "none")
 
 
 def main() -> int:
@@ -491,9 +497,16 @@ def main() -> int:
     command = commands.add_parser("derive", help="write the capture of one arm")
     command.add_argument("capture", help="its name under env-assets/cp-captures/")
     command.add_argument("arm", help="a name `arms` prints")
+    command.add_argument("--lists", metavar="BUCKET=ARM", action="append", default=[],
+                         help="take the lists of this bucket (as `derive` prints it) from another arm; may be repeated")
     command.add_argument("--out", help="the new capture's name (default: CAPTURE-ARM)")
     args = parser.parse_args()
-    return arms(args.capture) if args.command == "arms" else derive(args.capture, args.arm, args.out)
+    if args.command == "arms":
+        return arms(args.capture)
+    others = {int(bucket, 16): arm for bucket, _, arm in (part.partition("=") for part in args.lists)}
+    if others and not args.out:
+        parser.error("--lists needs --out")
+    return derive(args.capture, args.arm, args.out, others)
 
 
 if __name__ == "__main__":

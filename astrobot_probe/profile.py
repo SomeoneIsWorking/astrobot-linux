@@ -38,16 +38,25 @@ def _report(data: Path, *options: str, children: bool = False) -> list[list[str]
     return rows
 
 
-def functions(data: Path, tid: str) -> list[tuple[str, float, float]]:
+def functions(data: Path, tid: str, window: tuple[float, float] | None = None) -> list[tuple[str, float, float]]:
     """Each function of one thread as (name, own share, share including callees) of the thread's
-    samples, highest including callees first."""
+    samples, highest including callees first; of all of them or of a window, in perf's seconds."""
+    chosen = ["--tid", tid, "--percentage", "relative", "-s", "sym"]
+    if window:
+        chosen += ["--time", f"{window[0]:.6f},{window[1]:.6f}"]
     own = {fields[-1].removeprefix("[.] "): float(fields[0].rstrip("%"))
-           for fields in _report(data, "--tid", tid, "--percentage", "relative", "-s", "sym")}
+           for fields in _report(data, *chosen)}
     rows = []
-    for fields in _report(data, "--tid", tid, "--percentage", "relative", "-s", "sym", children=True):
+    for fields in _report(data, *chosen, children=True):
         name = fields[-1].removeprefix("[.] ")
         rows.append((name, own.get(name, 0.0), float(fields[0].rstrip("%"))))
     return rows
+
+
+def sample_times(data: Path, tid: str) -> list[float]:
+    """When each sample of one thread was taken, in perf's seconds."""
+    lines = _perf("script", "-i", str(data), "--tid", tid, "-F", "time", "-G").splitlines()
+    return [float(line.strip().rstrip(":")) for line in lines if line.strip()]
 
 
 def threads(data: Path) -> list[str]:

@@ -20,6 +20,7 @@ SUBMISSION, LISTS = GAME, GAME + 0x8000
 ENTRIES, ARM, COPY, FREE = EXTRA + 0x1000, EXTRA + 0x8000, EXTRA + 0x10000, EXTRA + 0x20000
 DRAW = packet(0x2D, (3, 2))
 SHARED = 0x28  # a register only the installed list writes, 0x29 one that both do, 0x2A only the arm
+THROUGH = 0x30  # the installed list writes it by adding to the packet before it
 
 
 def words(values: list[int]) -> bytes:
@@ -47,14 +48,15 @@ class Derived(unittest.TestCase):
 
     def capture(self, copy_is_current: bool = True) -> None:
         """One submission: an open packet, a list of two draws, and a draw that relies on what the list set."""
-        before = packet(0x76, (0x8C, 7)) + context(LISTS, 2)
+        early = packet(0x69, (THROUGH, 6))
+        before = early + packet(0x76, (0x8C, 7)) + context(LISTS, 2)
         installed = context(LISTS + 0x100, 2) + DRAW + packet(0x76, (0x8C, 9)) + packet(0x2F, (4,)) + DRAW
-        arm = context(ARM + 0x400, 2) + packet(0x2F, (8,)) + DRAW
+        arm = context(ARM + 0x400, 3) + packet(0x2F, (8,)) + DRAW
         submission = before + installed + DRAW
         at = SUBMISSION + len(before) * 4
-        opened = SUBMISSION + 12  # the register list's packet, which held one pair before the installed walk
+        opened = SUBMISSION + (len(early) + 3) * 4  # the register list's packet, which held one pair before the installed walk
         entry = ENTRY.pack(1, 0, 0, at, COPY, ARM, len(installed), len(arm), 0x1234, 2, 1, 0,
-                           opened, *before[3:6], 0x80000000, 1, 0, *[0] * 14)
+                           opened, *before[6:9], 0x80000000, 1, 0, *[0] * 14)
         header = HEADER.pack(MAGIC, VERSION, 1, ENTRY.size, ENTRIES - EXTRA, 4, FREE - EXTRA, 0x10000)
         folder = self.folder / "garden"
         folder.mkdir()
@@ -64,8 +66,8 @@ class Derived(unittest.TestCase):
             record(draw_groups.VIEW, struct.pack("<QQQ", GAME, SIZE, 0)),
             record(draw_groups.VIEW, struct.pack("<QQQ", EXTRA, SIZE, SIZE))))))
         (folder / "memory.zst").write_bytes(zstd.compress(b"".join((
-            data(LISTS, words([SHARED, 1, SHARED + 1, 1])), data(LISTS + 0x100, words([SHARED, 2, SHARED + 1, 2])),
-            data(ARM, words(arm)), data(ARM + 0x400, words([SHARED + 1, 5, SHARED + 2, 5])),
+            data(LISTS, words([SHARED, 1, THROUGH, 7])), data(LISTS + 0x100, words([SHARED, 2, SHARED + 1, 2])),
+            data(ARM, words(arm)), data(ARM + 0x400, words([SHARED + 1, 5, SHARED + 2, 5, THROUGH, 7])),
             data(COPY, words(installed if copy_is_current else [0] * len(installed)))))))
         delta = struct.pack("<QIIII", 0, 0, 3, 0, 0)
         (folder / "events.zst").write_bytes(zstd.compress(b"".join((
@@ -76,7 +78,7 @@ class Derived(unittest.TestCase):
 
     def derived(self) -> tuple[tuple[int, ...], Registers, int]:
         """The submitted words of the arm's capture, what they set, and the runs its delta states."""
-        choice_capture.derive("garden", "other", None)
+        choice_capture.derive("garden", "other", None, {})
         with Capture("garden-other") as capture:
             group = next(capture.events())
             address, count, _ = struct.unpack_from("<QII", group[-1][1])
@@ -91,11 +93,12 @@ class Derived(unittest.TestCase):
         self.capture()
         submitted, registers, _ = self.derived()
         self.assertEqual(registers.draws, 2)  # the arm's one and the game's after it
-        self.assertEqual(submitted[6], 0x80000000)
-        self.assertEqual(submitted[7], 1)  # as the packet was before the installed list added to it
+        self.assertEqual(submitted[9], 0x80000000)
+        self.assertEqual(submitted[10], 1)  # as the packet was before the installed list added to it
         values = {key: written.value for key, written in registers.registers.items()}
         self.assertEqual(values[draw_groups.CX, SHARED], 2)
         self.assertEqual(values[draw_groups.CX, SHARED + 1], 2)
+        self.assertEqual(values[draw_groups.CX, THROUGH], 7)
         self.assertEqual(values[draw_groups.SH, 0x8C], 9)
         self.assertEqual(registers.single[0x2F, 0], (4,))
         self.assertEqual(submitted[-len(DRAW):], tuple(DRAW))

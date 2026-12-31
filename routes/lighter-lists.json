@@ -7,6 +7,7 @@
  {"wait_frames": 300},
  {"spot": 180},
  {"lighter": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]},
+ {"steady": 180},
  {"spot": 60},
  {"wait_frames": 90},
  {"measure": "installed-1", "frames": 240},
