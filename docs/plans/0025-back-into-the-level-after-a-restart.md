@@ -54,6 +54,8 @@ Built on 12-31 (`native/src/level_resume.*`, on with `ASTROBOT_RESUME=<file>`, w
     picture goes dark, the room waits until nothing loads, the players are taken out. Now the way back is entered at state 1, as by a death.
   - The coarse rocks are not explained yet. The game fetches only the coarse levels of a texture while its pool of 4608 MB is more than nine tenths full, and none while the streamer is paused. Both coarse starts were also the only ones with
     the memory limit and through the title, so the next session reads the streamer's state and compares with a start without a note.
+  - The user on those pictures (12-31, device not noted): it looks as if the texture was not loaded properly and its low-resolution version is
+    shown. To tell apart: the game never fetched the fine levels, or it has them and the renderer still draws the coarse copy.
   - The pause menu's Restart, Leave planet and Title want the button held (0.7 s by the settings; a press of 1.2 s was not enough), so leaving a level that was come back to is still to be seen.
 - **A note is tried once.** It is marked on the disk before the level is loaded and cleared after three seconds of play at the checkpoint, so one that led to a crash or a level that did not load gives a normal start the next time.
 - **The note goes** when the title, the map, the hub or the final stage is reached. The pause menu keeps it, so a player who is stuck leaves the level there.
