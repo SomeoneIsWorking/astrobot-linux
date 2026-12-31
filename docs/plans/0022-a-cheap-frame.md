@@ -1037,7 +1037,7 @@ state, and saves time by itself. Step 3 starts with `Image::binding` moved out o
 - The hash is taken when a worker has prepared the draw, since the addresses of the constants are known only then, and again at the commit. A change before the first or after the second is not seen, and with a window of 32
   the time between them (`checked_age_ms`) is short. A live run with 1,024 tests the span a second thread would really use.
 
-**The result, 12-31: not built.** Seven replays of `joined-pieces`, one digest (`scratch/pass-lead/run.py`); frames after the first eight, a frame, median (least to most) of three:
+**The result, 12-31: not built.** Seven replays of `joined-pieces`, one digest; frames after the first eight, a frame, median (least to most) of three:
 
 | | window of 32 | window of 1,024 | not built if |
 |---|---|---|---|

@@ -40,8 +40,8 @@ The user, 2026-12-05 (Fedora): parallel work through subagents is fine; 30 fps w
 is welcome.
 
 Direction (the user, 2026-12-28, Fedora, after the renderer stops of issue 0015): more of the game should be ported.
-Which parts, and in what order, was not said. The nearest work under way is plan 0024 (groups of draws made the PC
-way, sun shadows first); the port as a whole is plan 0003. Further parts get plans of their own as they are chosen.
+Which parts, and in what order, was not said. The nearest work under way is plan 0024 (solid objects,
+prepass and sun shadows past the command processor's thread); the port as a whole is plan 0003. Further parts get plans of their own as they are chosen.
 
 Direction (the user, 2026-12-29, Fedora): more work on Astro Bot, starting with porting parts of the game. The parts and
 their order are chosen by measured cost and by what the decomp can prove (plan 0003, "Native pieces").
