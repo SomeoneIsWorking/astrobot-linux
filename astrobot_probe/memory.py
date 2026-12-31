@@ -1,8 +1,9 @@
-"""Where a running game's memory is: /proc/<pid>/smaps summed per mapping."""
+"""Where a running game's memory is (/proc/<pid>/smaps summed per mapping), and a limit on what it keeps in RAM."""
 
 from __future__ import annotations
 
 import re
+import shutil
 import struct
 from collections import defaultdict
 from pathlib import Path
@@ -31,6 +32,32 @@ def snapshot(pid: int) -> dict[str, dict[str, int]]:
         if current is not None and name in FIELDS:
             current[name] += int(value.split()[0])
     return totals
+
+
+def limited(command: list[str], resident_mb: int | None) -> list[str]:
+    """`command` in a control group of its own that keeps at most `resident_mb` in RAM; the kernel moves what was not
+    used for longest to swap. systemd-run becomes the command, so its PID is the command's."""
+    if resident_mb is None:
+        return command
+    if shutil.which("systemd-run") is None:
+        raise SystemExit("a memory limit needs systemd-run (part of systemd)")
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", f"MemoryHigh={resident_mb}M", "--", *command]
+
+
+def limit_state(group: Path) -> str | None:
+    """What a control group with a limit holds now, or None when it has none."""
+    def read(name: str) -> str:
+        return (group / name).read_text().strip()
+    if read("memory.high") == "max":
+        return None
+    used, peak, swap, high = (int(read(f"memory.{name}")) / 2**20 for name in ("current", "peak", "swap.current", "high"))
+    waited = int(re.search(r"^full .*total=(\d+)", read("memory.pressure"), re.M).group(1)) / 1e6
+    return (f"limit {high:.0f} MiB: {used:.0f} MiB in RAM (peak {peak:.0f}), {swap:.0f} MiB in swap, "
+            f"{waited:.1f} s waited for memory since the start")
+
+
+def control_group(pid: int) -> Path:
+    return Path("/sys/fs/cgroup" + Path(f"/proc/{pid}/cgroup").read_text().strip().split("::")[1])
 
 
 PAGE = 4096
@@ -129,6 +156,8 @@ def report(pid: int, label: str, out: Path, top: int = 12, zero_scan: str | None
     rss = sum(fields["Rss"] for fields in totals.values())
     swap = sum(fields["Swap"] for fields in totals.values())
     lines.append(f"[mem] {label}: total rss {rss / 2**20:.2f} GiB, swap {swap / 2**20:.2f} GiB")
+    if state := limit_state(control_group(pid)):
+        lines.append(f"[mem] {label}: {state}")
     if zero_scan:
         resident, zeros = zero_filled(pid, zero_scan)
         lines.append(f"[mem] {label}: {zero_scan}: {resident / 2**30:.2f} GiB resident file pages, "

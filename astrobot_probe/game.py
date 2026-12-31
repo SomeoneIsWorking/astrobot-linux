@@ -14,6 +14,7 @@ import time
 import tty
 from pathlib import Path
 
+from . import memory
 from .config import GameConfig
 from .pad import Cancelled
 
@@ -54,14 +55,15 @@ class GameRun:
     """Starts the game through AstroHybrid's own helper and follows its per-second frame line."""
 
     def __init__(self, config: GameConfig, pad_socket: Path | None, log_path: Path,
-                 first_out_of_memory: bool = False) -> None:
+                 first_out_of_memory: bool = False, resident_mb: int | None = None) -> None:
         """`pad_socket`: where our libScePad serves its pad control (APS5_PAD_CONTROL);
-        `first_out_of_memory`: the kernel kills this game before anything else when memory runs out."""
+        `first_out_of_memory`: the kernel kills this game before anything else when memory runs out;
+        `resident_mb`: what the game may keep in RAM, the rest goes to swap (memory.py)."""
         env = os.environ.copy()
         env["ASTROHYBRID_FPS_LOG"] = "1"
         if pad_socket is not None:
             env["APS5_PAD_CONTROL"] = str(pad_socket)
-        command = config.launch_command()
+        command = memory.limited(config.launch_command(), resident_mb)
         # Line-buffered: a run that is killed (openSU closing it, a crash) keeps its last lines.
         self._log = log_path.open("w", buffering=1, encoding="utf-8", errors="replace")
         self._frame = 0

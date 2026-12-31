@@ -34,6 +34,11 @@ the game's own `checkpoint_restore` and `checkpoint_request_at` (`native/src/che
 of a `respawn_marker` in the level's `.lvx` files. What lies between stays as it is: coins, bots and pieces are not collected,
 enemies live, and what triggers on the way switch, sub-levels above all, does not happen; a marker in a part that is not loaded is refused.
 
+`--memory MB` keeps at most that much of the game in RAM (a control group of its own with `MemoryHigh`); the kernel moves
+what was not used for longest to swap, above all the game's copies of textures that are already on the graphics card (3.7 GB in
+Aerial Garden). For checks of behaviour and pictures only: what comes back from swap makes a frame late. `ctl memory` then also
+says what is in RAM and in swap and how long the game waited for memory. The start itself is checked with `--check-start`; the game has not yet played under a limit.
+
 `--check-start` (our renderer) does not run the game. It loads the session's executable with its own libraries, settings and
 address space, installs the native pieces, ends before the game's first instruction and exits 1 if a piece was refused:
 about three seconds, hidden. Run it with a run's own switches before that run. The native tests cannot stand in for it: they map

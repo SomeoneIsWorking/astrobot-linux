@@ -11,7 +11,7 @@ without the user's word, which was wrong).
 
 | Date | Asked for | State |
 |---|---|---|
-| 12-31 | Testing is to need less memory: find a way to run the checks with a smaller footprint (device not noted) | **open**: a hidden start takes about 6.7 GB of this 15 GB machine and has to wait for other work. Being looked at |
+| 12-31 | Testing is to need less memory: find a way to run the checks with a smaller footprint (device not noted) | **open**: a hidden start takes about 6.7 GB of this 15 GB machine and has to wait for other work. `serve --memory MB` keeps the rest in swap; it is not yet run with the game |
 | 12-31 | Go on porting the game, not hunting for quick gains in frame rate (device not noted) | **open**, first. The night of 12-31 went into frame rate instead, which was the agent's mistake. Frame rate work in progress is finished and landed, nothing new is started. The order of the next parts is in plan 0003 |
 | 12-31 | A suspended game is kept on disk and comes back after a restart; openSU offers it only for games that can do it themselves (passed on by the openSU session; device not noted) | **open**: Astro Bot cannot yet and is not offered there. It may follow from the restart at the checkpoint, the next row. Plan 0025 |
 | 12-31 | The game saves at checkpoints as well, and both are built whatever the reading finds: the save at checkpoints and resuming from them (device not noted) | **built, not installed**: save and note seen in one hidden run on 12-31, the way back not yet seen in the game. Plan 0025 |

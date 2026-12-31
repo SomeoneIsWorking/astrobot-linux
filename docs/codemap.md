@@ -29,7 +29,7 @@
 - `astrobot_probe/start_check.py`, `native/tests/start_stop.cpp`: `serve --check-start`, whether the native pieces install in a real start, ended before the game's first instruction.
 - `astrobot_probe/native_pieces.py`: preloads that library into the games `serve` and `play` start; `tools/native_build.py` builds it (`--test` compares it with the game's own code); `tools/guest_symbols.py` writes its header of guest addresses from the decomp.
 - `astrobot_probe/spot.py`: where the camera stands, read from a recording of display lists, so that a window is measured only at its spot (`spot` steps).
-- `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts.
+- `astrobot_probe/memory.py`: resident and swapped memory per mapping, zero-page counts, and the limit on what a test start keeps in RAM.
 - `astrobot_probe/watchdog.py`: freeze reports for a running game.
 - `astrobot_probe/meter.py`: a measured window: perf per-thread instructions per present, host readings.
 - `astrobot_probe/gpu_time.py`: `serve --gpu-time`, the renderer's gated GPU timestamp captures of a measured window summed per render pass and pipeline, and the per-batch report.

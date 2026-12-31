@@ -86,6 +86,8 @@ def add_serve(sub) -> None:
                      "(our renderer only)")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
+    run.add_argument("--memory", type=int, metavar="MB",
+                     help="keep at most this much of the game in RAM and the rest in swap; for runs that measure no speed")
     run.add_argument("--check-start", action="store_true",
                      help="do not run the game: load it as this start would, hidden, install the native pieces, end "
                      "before its first instruction, and exit 1 if one was refused (our renderer only)")
@@ -289,6 +291,8 @@ def renderer_env(args, out: Path) -> dict[str, str]:
 
 
 def run_serve(args) -> int:
+    if args.memory and (args.gpu_time or args.cp_capture):
+        raise SystemExit("--memory slows the game at times: not with --gpu-time or --cp-capture")
     with game_lock.held():
         return run_serve_locked(args)
 
@@ -331,12 +335,12 @@ def run_serve_locked(args) -> int:
                                   game_options.from_args(args, menu=args.options_menu))
     if args.check_start:
         try:
-            return start_check.run(config, args.native_file.resolve(), out / "game.log")
+            return start_check.run(config, args.native_file.resolve(), out / "game.log", args.memory)
         finally:
             shutil.rmtree(out / "root")
             shutil.rmtree(out / "menu", ignore_errors=True)
     pad = PadControl(out / "pad.sock")
-    game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
+    game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True, resident_mb=args.memory)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
     gpu = gpu_time.GpuTimeWindow(game, out / GPU_TIME_FOLDER) if args.gpu_time else None
     session = Session(game, StepRunner(game, pad, out, grass, gpu,
