@@ -93,9 +93,8 @@ One Aerial Garden frame draws 9.7 million vertices in one shadow pipeline, 4.4 i
 hourglass flight 9.4 million in the G-buffer and 10.1 in shadows, for a picture of 2 million pixels. `--lod-level-bias 1` gave the
 Ally 7 % more frames, and the ratio bias was never measured.
 
-- Hook: the game's own choice, `model_lod_job_a` and `model_lod_job_b`, through its settings (`native/src/model_detail.*`). Next: the
-  jobs in native code, a coarser level for shadows only, which nobody sees up close, and a limit by triangles per pixel.
-- Test: `list_choices_test`; `ctl lighter coarser-models` in the running game.
+- Hook: the native choice of a model's level (`native/src/model_levels.*`). Next: a coarser level for shadows only, which nobody sees up close, and a limit by triangles per pixel.
+- Test: `scene_model_jobs_test`; `ctl lighter coarser-models` in the running game.
 
 ### 3. Foliage and grass with a simple vertex shader
 

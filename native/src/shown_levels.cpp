@@ -1,6 +1,7 @@
 #include "shown_levels.h"
 
 #include "guest_memory.h"
+#include "model_levels.h"
 #include "shared_poses.h"
 
 #include <algorithm>
@@ -16,36 +17,12 @@ using guest::field;
 constexpr std::string_view kLeaves = "aerial_garden_area_1v_small_leaves";
 constexpr std::string_view kPillar = "general_rock_l_pillar_d";
 
-struct Model {
-  static constexpr std::size_t groups = 0x42, detailed_parts = 0x66, details = 0x1d0;
-};
-
-// One level of a part with levels of its own.
-struct Level {
-  const std::uint8_t *groups;
-  std::byte unknown_08[0x14];
-  float smallest; // on the screen
-};
-static_assert(sizeof(Level) == 0x20);
-
-struct PartDetail {
-  const Level *levels;
-  std::byte unknown_08[0xe];
-  std::uint16_t level_count;
-  std::byte unknown_18[0x8];
-};
-static_assert(sizeof(PartDetail) == 0x20 && offsetof(PartDetail, level_count) == 0x16);
-
-std::span<const PartDetail> details(void *model) noexcept {
-  const auto *const all = field<const PartDetail *>(model, Model::details);
-  return {all,
-          all != nullptr ? field<std::uint16_t>(model, Model::detailed_parts) : std::size_t{0}};
-}
+constexpr std::size_t kGroups = 0x42; // of the model
 
 // Each part of the finest level is drawn in its second one.
 void coarserParts(void *model, std::span<std::uint8_t> shown) noexcept {
-  for (const auto &part : details(model)) {
-    if (part.level_count < 2) {
+  for (const auto &part : PartLevels::of(model)) {
+    if (part.count < 2) {
       continue;
     }
     const auto *const finest = part.levels[0].groups;
@@ -85,10 +62,10 @@ const std::uint8_t *ShownLevels::of(const DrawRequest &request) noexcept {
   }
   const auto *const text = field<const char *>(request.model, Pose::kModelName);
   const std::string_view name(text != nullptr ? text : "");
-  const std::size_t count = field<std::uint16_t>(request.model, Model::groups);
+  const std::size_t count = field<std::uint16_t>(request.model, kGroups);
   const bool is_leaves = leaves && name == kLeaves;
   const bool is_pillar =
-      m_cuts.fine_pillars && name == kPillar && count > 1 && details(request.model).empty();
+      m_cuts.fine_pillars && name == kPillar && count > 1 && PartLevels::of(request.model).empty();
   if (!is_leaves && !is_pillar) {
     return request.group_shown;
   }

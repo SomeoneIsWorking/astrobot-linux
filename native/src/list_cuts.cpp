@@ -48,7 +48,6 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
   const auto chosen = [names](std::string_view name) {
     return std::ranges::find(names, name) != names.end();
   };
-  using Level = ModelDetail::Level;
   return {.shares_poses = chosen("shared-poses"),
           .cuts = {.depth_prepass = chosen("no-depth-prepass"),
                    .small_shadows = chosen("no-small-shadows"),
@@ -60,9 +59,9 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                    .leaves = chosen("no-leaves"),
                    .fine_leaves = chosen("coarser-leaves"),
                    .fine_pillars = chosen("coarser-pillars")},
-          .detail = chosen("coarsest-models")  ? Level::Coarsest
-                    : chosen("coarser-models") ? Level::Coarser
-                                               : Level::Game,
+          .detail = chosen("coarsest-models")  ? ModelDetail::Coarsest
+                    : chosen("coarser-models") ? ModelDetail::Coarser
+                                               : ModelDetail::Game,
           .keeps_far_shadows = chosen("kept-far-shadows"),
           .joined_grass = chosen("joined-grass"),
           .far_materials = chosen("far-materials"),

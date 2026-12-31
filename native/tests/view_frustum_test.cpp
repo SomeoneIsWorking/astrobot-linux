@@ -7,6 +7,7 @@
 #include "model_parts.h"
 #include "original_code.h"
 #include "view_frustum.h"
+#include "view_volume.h"
 
 #include <array>
 #include <bit>
@@ -31,6 +32,7 @@ using astrobot::PartSelection;
 using astrobot::Plane;
 using astrobot::TurnedBox;
 using astrobot::ViewFrustum;
+using astrobot::ViewVolume;
 using astrobot::guest::pointer;
 using astrobot::test::OriginalCode;
 
@@ -113,6 +115,18 @@ public:
       bounds.half_size[i] = size(limit);
     }
     return bounds;
+  }
+
+  ViewVolume volume() {
+    ViewVolume volume{};
+    for (int i = 0; i < 6; ++i) {
+      for (int axis = 0; axis < 3; ++axis) {
+        volume.planes[i][axis] = number(1.0F);
+      }
+      volume.planes[i][3] = number(10.0F) - 20.0F;
+      volume.corners[i] = static_cast<std::uint32_t>(below(8));
+    }
+    return volume;
   }
 
   ModelPartGroup group() {
@@ -224,6 +238,19 @@ void compareShapes(const ViewFrustum &frustum, Random &random, std::uint64_t see
       ModelPartGroup::test(&group, &frustum, &place, smallest), "model_part_group_test", seed);
 }
 
+void compareVolumes(Random &random, std::uint64_t seed, Comparison &comparison) {
+  using Test = std::remove_pointer_t<decltype(&ViewVolume::isOutside)>;
+  const auto volume = random.volume();
+  const auto box = random.box();
+  const auto test = [&](Test *run) {
+    return run(volume.planes, volume.corners, box.center, box.half_size);
+  };
+  comparison.answer(test(pointer<Test>(symbols::view_volume_outside_test)),
+                    test(&ViewVolume::isOutside), "view_volume_outside_test", seed);
+  comparison.answer(test(pointer<Test>(symbols::view_volume_inside_test)),
+                    test(&ViewVolume::isInside), "view_volume_inside_test", seed);
+}
+
 void compareParts(const ViewFrustum &frustum, Random &random, std::uint64_t seed,
                   Comparison &comparison) {
   using Select = std::remove_pointer_t<decltype(&PartSelection::run)>;
@@ -272,6 +299,7 @@ void compare(std::uint64_t seed, Comparison &comparison) {
   constexpr int kShapes = 8;
   for (int i = 0; i < kShapes; ++i) {
     compareShapes(game, random, seed, comparison);
+    compareVolumes(random, seed, comparison);
   }
   compareParts(game, random, seed, comparison);
 }
@@ -287,7 +315,7 @@ int main(int argc, char **argv) {
   std::uint64_t guard = 0x1234;
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
   constexpr std::uint64_t kSeeds = 200000;
-  constexpr std::size_t kAnswers = 3 + 2 + 2 + (kParts + 1);
+  constexpr std::size_t kAnswers = 3 + 2 + 2 + 2 + 2 + (kParts + 1);
   Comparison comparison;
   for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
     compare(seed, comparison);

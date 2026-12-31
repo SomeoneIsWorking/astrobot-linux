@@ -121,13 +121,9 @@ public:
                             const GuestHook *sort_key) noexcept;
 
 private:
-  // Lets the game choose its models by this detail; its own settings stay untouched before one.
-  static void detail(ModelDetail::Level level) noexcept;
-
   // Lists are built on several threads while the options menu chooses.
   static inline std::atomic<ListChoices> s_choices{kInstalledChoices};
   static_assert(std::atomic<ListChoices>::is_always_lock_free);
-  static inline std::atomic<bool> s_detailed{false};
   static inline std::filesystem::path s_control;
 };
 

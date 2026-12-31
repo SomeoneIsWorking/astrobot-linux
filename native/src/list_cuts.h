@@ -80,7 +80,7 @@ struct ListCuts {
 struct alignas(std::uint64_t) ListChoices {
   bool shares_poses = false; // shared_poses.h
   ListCuts cuts;
-  ModelDetail::Level detail = ModelDetail::Level::Game;
+  ModelDetail detail = ModelDetail::Game;
   bool keeps_far_shadows : 1 = false; // far_shadows.h
   // shared_materials.h
   bool joined_grass : 1 = false;

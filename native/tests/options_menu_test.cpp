@@ -326,7 +326,7 @@ int menu(const std::filesystem::path &file) {
                   "small shadows go at once");
   failed += check(PortOptions(file).values().at("small_shadows") == "off", "and stay off");
   detail.step(symbols::ui_toggle_row_previous);
-  failed += check(DisplayListBuild::choices().detail == ModelDetail::Level::Coarser,
+  failed += check(DisplayListBuild::choices().detail == ModelDetail::Coarser,
                   "coarser models are chosen at once");
   grass.step(symbols::ui_toggle_row_next);
   failed += check(!DisplayListBuild::choices().cuts.grass_shadows, "grass shadows come at once");

@@ -17,6 +17,11 @@
 #include "level_choice.h"
 #include "level_resume.h"
 #include "list_recorder.h"
+#include "model_levels.h"
+#include "model_parts.h"
+#include "scene_model_jobs.h"
+#include "view_frustum.h"
+#include "view_volume.h"
 #include "lucent/log.h"
 #include "option_commands.h"
 #include "options_menu.h"
@@ -96,6 +101,36 @@ const Replacement kPieces[]{
      .size = 0x82e,
      .hash = 0xf602f380d8afbe62,
      .native = reinterpret_cast<void (*)()>(&PartSelection::run)},
+    {.name = "view_volume_outside_test",
+     .entry = guest_symbols::view_volume_outside_test,
+     .size = 0x132,
+     .hash = 0x611b980dd0254deb,
+     .native = reinterpret_cast<void (*)()>(&ViewVolume::isOutside)},
+    {.name = "view_volume_inside_test",
+     .entry = guest_symbols::view_volume_inside_test,
+     .size = 0x1e8,
+     .hash = 0x41ac193d44908319,
+     .native = reinterpret_cast<void (*)()>(&ViewVolume::isInside)},
+    {.name = "lod_select",
+     .entry = guest_symbols::lod_select,
+     .size = 0x4e7,
+     .hash = 0x5e5f4bd6691b5841,
+     .native = reinterpret_cast<void (*)()>(&ModelLevels::select)},
+    {.name = "model_instance_level_show",
+     .entry = guest_symbols::model_instance_level_show,
+     .size = 0xd9,
+     .hash = 0x6eb85b1fae770ba8,
+     .native = reinterpret_cast<void (*)()>(&ModelLevels::show)},
+    {.name = "model_lod_job_a",
+     .entry = guest_symbols::model_lod_job_a,
+     .size = 0x33f,
+     .hash = 0x40306a8bc88772db,
+     .native = reinterpret_cast<void (*)()>(&SceneModelJobs::fileThirdSet)},
+    {.name = "model_lod_job_b",
+     .entry = guest_symbols::model_lod_job_b,
+     .size = 0xcab,
+     .hash = 0xf6a03154a958b49c,
+     .native = reinterpret_cast<void (*)()>(&SceneModelJobs::fileViews)},
     {.name = "gfx_state_flush",
      .entry = guest_symbols::gfx_state_flush,
      .size = 0xe0e,

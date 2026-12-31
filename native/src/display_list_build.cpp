@@ -8,6 +8,7 @@
 #include "guest_symbols.h"
 #include "list_cuts.h"
 #include "list_recorder.h"
+#include "model_levels.h"
 #include "port_cuts.h"
 #include "recorded_choices.h"
 #include "shared_materials.h"
@@ -656,14 +657,6 @@ void DisplayListBuild::choose(const ListChoices &choices) noexcept {
   s_choices.store(choices, std::memory_order_relaxed);
 }
 
-void DisplayListBuild::detail(ModelDetail::Level level) noexcept {
-  const bool other = level != ModelDetail::Level::Game;
-  if (other || s_detailed.load(std::memory_order_relaxed)) {
-    ModelDetail(level).apply();
-    s_detailed.store(other, std::memory_order_relaxed);
-  }
-}
-
 ListChoices DisplayListBuild::choices() {
   const auto chosen = s_choices.load(std::memory_order_relaxed);
   if (s_control.empty()) {
@@ -700,7 +693,7 @@ DisplayList *DisplayListBuild::build(BuildJob *job, const BuildServices *service
       .parts = static_cast<std::int32_t *>(__builtin_alloca(bytes<std::int32_t>(most_parts + 1)))};
   const auto bucket = OfBucket::name();
   const auto chosen = choices();
-  detail(chosen.detail);
+  ModelLevels::choose(chosen.detail);
   ContactShadows::choose(!chosen.no_contact_shadows);
   PortCuts::see(bucket, *job);
   const std::span all{list, static_cast<std::size_t>(request_count)};

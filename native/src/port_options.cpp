@@ -86,8 +86,7 @@ void PortOptions::apply() const noexcept {
   auto choices = kInstalledChoices;
   choices.cuts.small_shadows = chosen("small_shadows") != "on";
   choices.cuts.grass_shadows = chosen("grass_shadows") == "off";
-  choices.detail =
-      chosen("model_detail") == "reduced" ? ModelDetail::Level::Coarser : ModelDetail::Level::Game;
+  choices.detail = chosen("model_detail") == "reduced" ? ModelDetail::Coarser : ModelDetail::Game;
   DisplayListBuild::choose(choices);
   OutputVolumes::choose({.sound = part("volume"), .vibration = part("vibration")});
   SoundCategories::choose({.music = part("music_volume"), .effects = part("effects_volume")});
