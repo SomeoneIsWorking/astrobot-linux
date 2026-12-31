@@ -24,7 +24,7 @@ builds a worktree with the command processor's per-draw diagnostics compiled in
 every other build leaves them out, as the product does. --optimized with --build-dir builds with PGO and
 ThinLTO there, as build/kyty is built, to try a renderer without replacing the installed one. Every build holds
 build/.build.lock, so builds from several agents run one at a time instead of exhausting this
-machine's memory.
+machine's memory, and takes its own turn in the machine's queue (machine_turn.py).
 
 Second machine (--on ally, worktree and plain builds only): the source is synced to the Ally and
 built there in a podman container with the same toolchain (tools/kyty-build.Containerfile, image
@@ -55,6 +55,7 @@ import sys
 from pathlib import Path
 
 import dxc
+import machine_turn
 import renderer_check
 
 REPO = Path(__file__).resolve().parent.parent
@@ -153,6 +154,7 @@ def configure_command(source: Path, build: Path, options: list[str]) -> list[str
 
 
 def build(source: Path, directory: Path, options: list[str], jobs: int, targets: list[str]) -> Path:
+    machine_turn.take(jobs)
     with build_lock():
         checkout_sdk(source)
         pin = dxc.pinned(source)
@@ -235,11 +237,6 @@ def merge(raw: list[Path]) -> Path:
     return PROFILE
 
 
-def build_jobs() -> int:
-    """The jobs build_turn.py granted this build, else every core."""
-    return int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or os.cpu_count())
-
-
 def profile_copy(directory: Path) -> Path:
     """The profile in the build directory, under a name that changes with its contents."""
     data = PROFILE.read_bytes()
@@ -267,7 +264,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--target", action="append", default=[], metavar="NAME",
                         help="build this target instead of kyty_gpu (repeatable), e.g. "
                         "shader_recompiler_compute_tests")
-    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: what build_turn.py grants, else all CPUs; 6 on the Ally)")
+    parser.add_argument("--jobs", type=int, help="parallel compile jobs (default: what build_turn.py grants, 8; 6 on the Ally)")
     parser.add_argument("--sanitize", choices=("thread",),
                         help="worktree builds: build with ThreadSanitizer into build/<worktree name>-tsan-build "
                         "(the CP bench's kyty_cp_replay and test programs; the runtime is linked shared)")
@@ -327,7 +324,7 @@ def main(argv: list[str]) -> int:
         return 0
     installable = targets == ["kyty_gpu"] and (args.optimized or directory.resolve() == BUILD)
     with renderer_check.guarded(directory.resolve() / "kyty_gpu.so") if installable else contextlib.nullcontext():
-        built = build(source, directory.resolve(), options, args.jobs or build_jobs(), targets)
+        built = build(source, directory.resolve(), options, args.jobs or machine_turn.jobs_granted(), targets)
     print(built)
     return 0
 

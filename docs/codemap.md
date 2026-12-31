@@ -47,6 +47,7 @@
 - `tools/cp_replay.py`: captures the game's command-processor input (fork `KYTY_CP_CAPTURE`) into `env-assets/cp-captures/`, replays it through `kyty_cp_replay` and compares the per-frame CP cost (plan 0011).
 - `tools/draw_groups.py`: counts from a capture alone, without the game or a graphics device, how many draws share shaders and state (plan 0017).
 - `tools/kyty_build.py`: builds `kyty_gpu.so` (or other targets) from the KytyPS5 fork or a worktree of it with Clang, one build at a time under `build/.build.lock`.
+- `tools/machine_turn.py`: starts `kyty_build.py` and `native_build.py` again as a job of the machine's queue (`build_turn.py`), so no build runs into a measurement.
 - `tools/renderer_check.py`: whether a built `kyty_gpu.so` has every function the port finds by name (`native/src/renderer_functions.h`, their only list) and takes the port's calls; `kyty_build.py` and `ally_deploy.py` run it before a module is installed.
 - `tools/dxc.py`: the DXC release the fork's FidelityFX SDK pins (`dxc.json`), installed under `~/dev` from its checked archive for `kyty_build.py`.
 - `docs/probes.md`: how it all works.

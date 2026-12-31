@@ -1,13 +1,12 @@
 """Builds the native pieces (`native/`) into build/native/astrobot_native.so with Clang.
 
 `--test` then runs the tests of the pieces: the game's own functions, mapped from the installed executable, against the
-native ones on the same input.
+native ones on the same input. The build and its tests take their own turn in the machine's queue (machine_turn.py).
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -17,7 +16,7 @@ sys.path.insert(0, str(REPO))
 
 from astrobot_probe import config as game_config  # noqa: E402
 from astrobot_probe.native_pieces import LIBRARY  # noqa: E402
-from tools import menu_pages  # noqa: E402
+from tools import machine_turn, menu_pages  # noqa: E402
 
 BUILD = LIBRARY.parent
 TESTS = ("contact_shadows_test", "display_list_arrays_test", "display_list_build_test", "display_list_walk_test",
@@ -35,13 +34,15 @@ def build(folder: Path, jobs: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--jobs", type=int, default=int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", os.cpu_count() or 1)),
-                        help="parallel compile jobs (default: what build_turn.py grants, else all CPUs)")
+    parser.add_argument("--jobs", type=int,
+                        help="parallel compile jobs (default: what build_turn.py grants, 8)")
     parser.add_argument("--build", type=Path, default=BUILD, metavar="FOLDER",
                         help="another build folder, for a library beside the one `play` uses (serve --native-file)")
     parser.add_argument("--test", action="store_true", help="compare the pieces with the game's own code afterwards")
     args = parser.parse_args()
-    build(args.build, args.jobs)
+    jobs = args.jobs or machine_turn.jobs_granted()
+    machine_turn.take(jobs)
+    build(args.build, jobs)
     if args.test:
         config = game_config.load(None, None)
         pages = args.build / "menu_pages.txt"
