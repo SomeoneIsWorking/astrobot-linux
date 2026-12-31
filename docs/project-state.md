@@ -34,7 +34,7 @@ frames are off; coarser leaves and pillars in Aerial Garden gained nothing and s
 the command processor's thread cannot without cheaper work outside its draws (plan 0022). Not built: the sun shadows
 committed by a second thread, since they cost only 1.5 ms in the replay and about 1.1 in the game. What is left of that design gives 44 to 46 fps, about 53 with the plainer picture and
 a texture table. Two cuts of the picture are built as switches and off, not yet seen in the game: small scenery in the distance and decorating half-size effects (`no-small-solids`, `no-half-size-effects`; `routes/cut-pictures.json` takes the pictures).
-Next: solid objects, prepass and sun shadows built into finished blocks by other threads (plan 0024). Leaving them out takes 7.9 to 9.9 ms of 23.6 from the thread (computed from replays); designed, step 1 not built. Whether a block would be ready in time is counted by `CpBlock:` lines (fork 8813937a), not yet seen live. The waits
+Next: solid objects, prepass and sun shadows built into finished blocks by other threads (plan 0024). Leaving them out takes 7.9 to 9.9 ms of 23.6 from the thread (computed from replays); designed, step 1 not built. One live run (12-31): with two threads preparing, the block of all solid objects would be 8 ms late, with the six there are 1 to 3 (computed); step 1 waits until the 24 us of preparing a draw are measured by parts. The waits
 for the graphics chip in `rocket_hourglass` (issue 0005, plan 0021) follow the chip's work: the fix for them (fork 9eb0ac14) won no
 frames in one run and is not installed; the copies ahead of time (fork 4655bb27) are proven in a test only.
 

@@ -1,7 +1,7 @@
 ---
 id: 24
 title: Solid objects, prepass and sun shadows past the command processor's thread
-status: designed, step 1 next
+status: designed; step 1 paused until preparing a draw is measured by its parts
 created: 2026-12-31
 ---
 
@@ -118,6 +118,52 @@ ready when the thread has drawn the rest.
 
 Not in the figures: the parser's own time for the pass, which counts at `open` in step 2, and that a faster thread reaches the pass earlier, so the lead shrinks with the gain. `waits` counts
 waits inside the pass; with any, `open` looks better than it is.
+
+## What the live run said
+
+12-31, 1080p in the garden, the choices installed. The window `installed-1` had no other work beside it (38.9 fps, 947 solid draws); later windows shared the machine with a compile.
+
+| solid objects, a frame | ms |
+|---|---|
+| the thread, first commit to last (m) | 9.2 |
+| from the game's submission to the thread's arrival, median and worst tenth (m) | 3.0, 2.4 |
+| preparing the draws, all threads together (m) | 22.9 |
+
+**The counter was wrong in three points**, so its `need_ms`, `spare_ms` and `ready_pct` do not decide:
+
+- It divides by two threads. The renderer has six preparing threads; two of them stay awake, the other four wake when draws pile up and did 42 % of the work (c, processor time by thread). Two was never the limit.
+- `ready_pct` lets the thread draw the rest the old way meanwhile, but that rest must be prepared by the same threads. The pass ends no earlier than submission plus all preparing.
+- `changed_draws` is 0 in all 42 lines, but only passes without colours are compared. For the solid objects the question is open.
+
+**What decides instead: wait = preparing over the threads, less the lead.** The slowdown for sharing cores is judged, 1.0 to 1.5 times.
+
+| | two threads | four | six |
+|---|---|---|---|
+| a draw costs 24 us, as today | 8.4 to 14.1 | 2.7 to 5.5 | **0.8 to 2.7** |
+| shared work done once for each change, 15 us (c, j) | 4.0 to 7.5 | 0.5 to 2.2 | **0 to 0.5** |
+
+- **Why 24 us.** It is work, not waiting: about 95,000 instructions a draw (c). A shadow draw costs 6 us, a grass prepass draw 19, a solid one 24 (m). So 18 us go to what a shadow draw does not have: the pixel shader's
+  constants, textures and samplers, and larger vertex shaders. The split by parts is not measured; `KYTY_DRAW_PREP_PHASES=1` prints it.
+- **What can be shared.** At most those 18 us, once for each of the 381 changes. Knowing that a draw changes nothing needs its constants read, 1 us (j).
+- **Six threads.** The game uses about 11 of 16 hardware threads, preparing 1.8 of them (m). The CP has a core of its own, which leaves 14; the rest take 8.6 on average. Six at once fill the machine for 4 to 6 ms, so the game's own threads lose some of
+  that time. The work of a frame does not grow. Nothing in the code limits the number (`KYTY_DRAW_PREP_WORKERS`, `KYTY_DRAW_PREP_HOT`), but the window of 32 draws keeps the threads from running ahead: 2.4 work at once today.
+- **Starting earlier.** The parser is there 0.05 ms after the submission, so only the game could hand over earlier. Halves make the block's last part ready no sooner, but they let the builder work beside the preparing threads and must be
+  used: one builder of 5 us a draw needs 4.7 ms alone. Going past the block and filling it in later would remove the wait, but then no draw of it can fall back to the old way.
+
+**New range**, ms off the thread:
+
+| | six threads, as today | and the shared work once |
+|---|---|---|
+| step 1 (no wait: the other draws give the time) | 1.3 to 2.6 | 1.3 to 2.6 |
+| step 2 | **1.7 to 4.6**, middle 3.2 | **3.9 to 5.4**, middle 4.7 |
+| step 3, whose gain turns into waiting where step 2 waits | 0 to 1.6 | 0 to 1.6 |
+| thread left of 23.6 | 20.6 to 14.8, middle 17.8 | 18.4 to 14.0, middle 16.1 |
+
+The chip's 17.8 ms stays the limit in the middle of both. In the worst tenth of the frames the wait is 0.6 ms longer.
+
+**Order from here.** 1. The split of the 24 us. 2. If at least 10 us of it can be shared, that comes first: it is needed for step 2, helps the draws of today (the thread waits 1.7 ms a frame for prepared draws, m), and can be tried in a replay.
+Under 10 us, step 2 is not safe above its stop of 2.4 and the path ends. 3. One start with six threads awake and a window of 1,024 shows how long six threads really need; the counter must print the last preparation of the solid
+objects first. 4. Then step 1.
 
 ## The chip
 
