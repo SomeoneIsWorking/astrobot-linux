@@ -116,7 +116,7 @@ prepass (`vs:7c5921c7`) another 1.0.
 
 Three maps of the sun's shadow are drawn every frame, 1,589 draws in Aerial Garden. The two far ones change little.
 
-- Hook: `native/src/far_shadows.*`, around the game's `dir_shadow_cascades_fit` (decomp `docs/notes/shadows.md`). The middle map is
+- Hook: `native/src/far_shadows.*`, after the fit of the maps (`native/src/shadow_cascades.*`; decomp `docs/notes/shadows.md`). The middle map is
   drawn every second frame and the far one every fourth; in between both keep the matrices they were drawn with, their lists are
   empty and their pass does not clear them. Such a map is drawn 15 % wider, so it still covers its part of the picture after the
   camera has moved, and is drawn at once when it does not. Its shadows get 15 % coarser, and moving things in the distance step.

@@ -48,9 +48,6 @@ void ViewFrustum::planesOf(Plane (&planes)[6], const Matrix &view_projection) no
   auto z = row(view_projection, 2);
   auto w = row(view_projection, 3);
   _MM_TRANSPOSE4_PS(x, y, z, w);
-  const auto unit = [](__m128 plane) {
-    return _mm_mul_ps(plane, inverseRoot(sum3(_mm_mul_ps(plane, plane))));
-  };
   const auto near_plane = unit(_mm_add_ps(w, z));
   const auto store = [&planes](std::size_t i, __m128 plane) {
     _mm_storeu_ps(planes[i].normal, plane);

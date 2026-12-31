@@ -69,8 +69,8 @@ private:
 // The game's functions around these maps, each called through.
 class FarShadowEntries {
 public:
-  static void fit(void *setup, void *camera, const float *sun, void *parameters,
-                  std::uint32_t flags, std::uint32_t extra) noexcept;
+  // This frame's maps are fitted in the shadow setup state; those that are kept go back in.
+  static void fitted(void *setup) noexcept;
   static std::uint64_t stage(void *stage, std::uint32_t slice, void *a, void *b, void *c,
                              void *d) noexcept;
   static void clearDepth(void *context, std::uint32_t texture, std::int32_t slice,
@@ -86,8 +86,7 @@ public:
 
 private:
   static inline FarShadowReport s_report;
-  static const std::array<Replacement, 3> s_replacements;
-  static inline void (*s_fit)() = nullptr;
+  static const std::array<Replacement, 2> s_replacements;
   static inline void (*s_stage)() = nullptr;
   static inline void (*s_clear_depth)() = nullptr;
 

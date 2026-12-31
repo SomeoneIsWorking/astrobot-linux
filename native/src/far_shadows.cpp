@@ -5,6 +5,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "lucent/log.h"
+#include "shadow_setup.h"
 #include "view_frustum.h"
 
 #include <algorithm>
@@ -15,22 +16,6 @@ namespace astrobot {
 namespace {
 
 using guest::field;
-
-// The shadow setup state.
-struct Setup {
-  static constexpr std::size_t maps = 0x24, suns = 0x28, constants = 0x88, to_map = 0x98,
-                               from_map = 0xb8, map_size = 0x37e8, reversed_depth = 0x37ec,
-                               spheres = 0x3820, views = 0x3cb0;
-};
-// The constants the lighting shaders read.
-struct Constants {
-  static constexpr std::size_t projections = 0x0, views = 0x100, eyes = 0x200, sun = 0x240;
-};
-// What the caster jobs read of a map.
-struct CasterView {
-  static constexpr std::size_t size = 0x190, projection = 0x0, view = 0x40, eye = 0x100,
-                               planes = 0x130;
-};
 
 struct Sphere {
   float center[3];
@@ -119,29 +104,30 @@ bool FarShadows::keeps(const Matrix &view, const Matrix &projection) const noexc
 }
 
 void FarShadows::fitted(void *setup) noexcept {
-  const auto count = field<std::uint32_t>(setup, Setup::maps);
-  // The other kind of depth has no spheres, and a second sun takes the maps of the first.
-  if (count > kMaps || field<std::uint32_t>(setup, Setup::suns) != 0 ||
-      field<std::uint32_t>(setup, Setup::reversed_depth) != 0) {
+  const auto count = field<std::uint32_t>(setup, ShadowSetup::maps);
+  // Warped maps have no spheres, and a second sun takes the maps of the first.
+  if (count > kMaps || field<std::uint32_t>(setup, ShadowSetup::suns) != 0 ||
+      field<std::uint32_t>(setup, ShadowSetup::warps) != 0) {
     forget();
     return;
   }
-  auto *const constants = field<std::byte *>(setup, Setup::constants);
-  auto *const to_maps = field<Matrix *>(setup, Setup::to_map);
-  auto *const from_maps = field<Matrix *>(setup, Setup::from_map);
-  auto *const spheres = &field<Sphere>(setup, Setup::spheres);
-  const auto size = field<std::int32_t>(setup, Setup::map_size);
+  auto *const constants = field<std::byte *>(setup, ShadowSetup::constants);
+  auto *const to_maps = field<Matrix *>(setup, ShadowSetup::to_map);
+  auto *const from_maps = field<Matrix *>(setup, ShadowSetup::from_map);
+  auto *const spheres = &field<Sphere>(setup, ShadowSetup::spheres);
+  const auto size = field<std::int32_t>(setup, ShadowSetup::map_size);
 
   std::array<float, 4> sun{};
-  copy(sun, constants + Constants::sun);
+  copy(sun, constants + ShadowConstants::sun);
 
   std::uint32_t kept = 0;
   for (std::size_t i = 1; i < count; ++i) {
     auto &map = m_maps[i];
-    auto &view = field<Matrix>(constants, Constants::views + i * sizeof(Matrix));
-    auto &projection = field<Matrix>(constants, Constants::projections + i * sizeof(Matrix));
-    auto *const eye = constants + Constants::eyes + i * sizeof(map.eye);
-    auto *const casters = static_cast<std::byte *>(setup) + Setup::views + i * CasterView::size;
+    auto &view = field<Matrix>(constants, ShadowConstants::views + i * sizeof(Matrix));
+    auto &projection = field<Matrix>(constants, ShadowConstants::projections + i * sizeof(Matrix));
+    auto *const eye = constants + ShadowConstants::eyes + i * sizeof(map.eye);
+    auto *const casters =
+        static_cast<std::byte *>(setup) + ShadowSetup::views + i * CasterView::size;
     const auto &sphere = spheres[i];
     const float radius = std::sqrt(sphere.radius_squared);
     // A caster inside the nearer map's sphere is not drawn into this one, which stays while the
@@ -208,14 +194,7 @@ void FarShadowReport::add(const FarShadows &shadows) noexcept {
   }
 }
 
-const std::array<Replacement, 3> FarShadowEntries::s_replacements{{
-    {.name = "dir_shadow_cascades_fit",
-     .entry = guest_symbols::dir_shadow_cascades_fit,
-     .size = 0x2a43,
-     .hash = 0xc3bdcf6b0b68f7f7,
-     .native = reinterpret_cast<void (*)()>(&FarShadowEntries::fit),
-     .original = &s_fit,
-     .moved = 20},
+const std::array<Replacement, 2> FarShadowEntries::s_replacements{{
     {.name = "dir_shadow_stage_draw",
      .entry = guest_symbols::dir_shadow_stage_draw,
      .size = 0x156d,
@@ -236,9 +215,7 @@ std::span<const Replacement> FarShadowEntries::replacements() noexcept {
   return s_replacements;
 }
 
-void FarShadowEntries::fit(void *setup, void *camera, const float *sun, void *parameters,
-                           std::uint32_t flags, std::uint32_t extra) noexcept {
-  reinterpret_cast<decltype(&fit)>(s_fit)(setup, camera, sun, parameters, flags, extra);
+void FarShadowEntries::fitted(void *setup) noexcept {
   // A kept map needs both of the others.
   if (s_stage == nullptr || s_clear_depth == nullptr ||
       !DisplayListBuild::choices().keeps_far_shadows) {

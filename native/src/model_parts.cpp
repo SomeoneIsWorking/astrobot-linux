@@ -3,25 +3,11 @@
 #include "guest_math.h"
 
 #include <algorithm>
-#include <limits>
 
 namespace astrobot {
 namespace {
 
 using namespace guest_math; // NOLINT(google-build-using-namespace)
-
-// How much the matrix lengthens a row; 0 for one too short.
-float lengthOf(__m128 axis) noexcept {
-  const auto squares = sum3(_mm_mul_ps(axis, axis));
-  if (!(_mm_cvtss_f32(squares) > std::numeric_limits<float>::min())) {
-    return 0;
-  }
-  return _mm_cvtss_f32(rootOf(squares));
-}
-
-__m128 unit(__m128 axis) noexcept {
-  return _mm_mul_ps(axis, inverseRoot(sum3(_mm_mul_ps(axis, axis))));
-}
 
 TurnedBox boxAt(const Matrix &place, __m128 half_size) noexcept {
   auto x = unit(row(place, 0));

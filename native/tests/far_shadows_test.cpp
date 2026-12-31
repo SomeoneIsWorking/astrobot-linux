@@ -5,6 +5,7 @@
 #include "guest_symbols.h"
 #include "original_code.h"
 #include "port_cuts.h"
+#include "shadow_cascades.h"
 
 #include <algorithm>
 #include <array>
@@ -26,7 +27,6 @@ using astrobot::test::OriginalCode;
 namespace symbols = astrobot::guest_symbols;
 
 constexpr std::uint64_t kStackGuard = 0x8e51418;
-constexpr std::uint64_t kPowStub = 0x74bcb00;
 constexpr std::int32_t kSize = 2048;
 constexpr std::uint32_t kCount = 3;
 
@@ -260,6 +260,7 @@ int entries() {
   }
   OriginalCode::redirect(symbols::gfx_depth_target_clear, code(Calls::clear));
   OriginalCode::redirect(symbols::dir_shadow_stage_draw, code(Calls::stage));
+  OriginalCode::redirect(symbols::dir_shadow_cascades_fit, code(astrobot::ShadowCascades::fit));
   for (const auto &piece : FarShadowEntries::replacements()) {
     GuestEntry(piece).replace();
   }
@@ -302,7 +303,7 @@ int main(int argc, char **argv) {
   const OriginalCode original(argv[1]);
   std::uint64_t guard = 0x1234;
   *pointer<std::uint64_t *>(kStackGuard) = &guard;
-  OriginalCode::redirect(kPowStub, code(power));
+  OriginalCode::redirect(symbols::import_powf, code(power));
   const int failed = movingCamera() + entries();
   std::printf("%s\n", failed == 0 ? "far shadows: passed" : "far shadows: FAILED");
   return failed == 0 ? 0 : 1;

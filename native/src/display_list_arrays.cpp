@@ -4,7 +4,6 @@
 #include "guest_memory.h"
 
 #include <cstring>
-#include <limits>
 #include <span>
 
 namespace astrobot {
@@ -16,13 +15,6 @@ using guest::field;
 using namespace guest_math; // NOLINT(google-build-using-namespace)
 
 constexpr std::size_t kAlignment = 0x10; // of an item's material data
-
-// The length of a row's first three lanes, in every lane; 0 for a row too short to have one.
-__m128 length(__m128 row) noexcept {
-  const auto squares = sum3(_mm_mul_ps(row, row));
-  const auto valid = _mm_cmplt_ps(_mm_set1_ps(std::numeric_limits<float>::min()), squares);
-  return _mm_and_ps(valid, rootOf(_mm_blendv_ps(_mm_set1_ps(1.0F), squares, valid)));
-}
 
 // The axes of a model that stands upright in the world and turns to the camera. `camera` is the
 // inverse of `view`.

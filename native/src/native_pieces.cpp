@@ -20,6 +20,7 @@
 #include "model_levels.h"
 #include "model_parts.h"
 #include "scene_model_jobs.h"
+#include "shadow_cascades.h"
 #include "view_frustum.h"
 #include "view_volume.h"
 #include "lucent/log.h"
@@ -186,6 +187,11 @@ const Replacement kPieces[]{
      .size = 0x143,
      .hash = 0x6196fd5f9cf69653,
      .native = reinterpret_cast<void (*)()>(&RegisterWriter::putUserConfig)},
+    {.name = "dir_shadow_cascades_fit",
+     .entry = guest_symbols::dir_shadow_cascades_fit,
+     .size = 0x2a43,
+     .hash = 0xc3bdcf6b0b68f7f7,
+     .native = reinterpret_cast<void (*)()>(&ShadowCascades::fit)},
     {.name = "draw_request_submit",
      .entry = guest_symbols::draw_request_submit,
      .size = 0x11a6,

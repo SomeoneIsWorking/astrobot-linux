@@ -4,6 +4,8 @@
 
 #include <immintrin.h>
 
+#include <limits>
+
 // The game's vector arithmetic, for sources compiled with AVX and FMA.
 namespace astrobot::guest_math {
 
@@ -78,6 +80,21 @@ template <int Lane> [[nodiscard]] __m128 lane(__m128 value) noexcept {
   const auto no_root =
       _mm_or_ps(_mm_cmpeq_ps(squares, zero()), _mm_cmpeq_ps(_mm_rsqrt_ps(squares), zero()));
   return _mm_mul_ps(_mm_blendv_ps(inverseRoot(squares), _mm_set1_ps(1.0F), no_root), squares);
+}
+
+// The length of the first three lanes, in every lane; 0 for a vector too short to have one.
+[[nodiscard]] inline __m128 length(__m128 vector) noexcept {
+  const auto squares = sum3(_mm_mul_ps(vector, vector));
+  const auto valid = _mm_cmplt_ps(_mm_set1_ps(std::numeric_limits<float>::min()), squares);
+  return _mm_and_ps(valid, rootOf(_mm_blendv_ps(_mm_set1_ps(1.0F), squares, valid)));
+}
+
+[[nodiscard]] inline float lengthOf(__m128 vector) noexcept {
+  return _mm_cvtss_f32(length(vector));
+}
+
+[[nodiscard]] inline __m128 unit(__m128 vector) noexcept {
+  return _mm_mul_ps(vector, inverseRoot(sum3(_mm_mul_ps(vector, vector))));
 }
 
 [[nodiscard]] inline __m128 row(const Matrix &matrix, int index) noexcept {
@@ -178,6 +195,45 @@ template <int Column> [[nodiscard]] __m128 columnForMinors(const Matrix &matrix)
   _mm_storeu_ps(result.rows[2], _mm_mul_ps(left.withRight(columnForMinors<3>(matrix)), scale));
   _mm_storeu_ps(result.rows[3], _mm_mul_ps(left.withLeft(columnForMinors<2>(matrix)), scale));
   return result;
+}
+
+[[nodiscard]] inline __m128 negated(__m128 value) noexcept {
+  return _mm_xor_ps(value, _mm_set1_ps(-0.0F));
+}
+
+// The estimate after two Newton steps, the second on the quotient.
+[[nodiscard]] inline __m128 quotient(__m128 value, __m128 by) noexcept {
+  const auto estimate = _mm_rcp_ps(by);
+  const auto inverse =
+      _mm_fnmadd_ps(estimate, _mm_mul_ps(estimate, by), _mm_add_ps(estimate, estimate));
+  const auto first = _mm_mul_ps(value, inverse);
+  return _mm_fnmadd_ps(first, _mm_mul_ps(by, inverse), _mm_add_ps(first, first));
+}
+
+[[nodiscard]] inline Matrix matrixOf(__m128 x, __m128 y, __m128 z, __m128 w) noexcept {
+  Matrix result;
+  _mm_storeu_ps(result.rows[0], x);
+  _mm_storeu_ps(result.rows[1], y);
+  _mm_storeu_ps(result.rows[2], z);
+  _mm_storeu_ps(result.rows[3], w);
+  return result;
+}
+
+// What a view sees at its near plane.
+struct Window {
+  float left, right, bottom, top;
+};
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+[[nodiscard]] inline Matrix perspective(const Window &window, float near, float far) noexcept {
+  const auto low = _mm_setr_ps(window.left, window.bottom, far, 0);
+  const auto high = _mm_setr_ps(window.right, window.top, near, 0);
+  const auto over = reciprocal(_mm_sub_ps(high, low));
+  const auto scale = _mm_mul_ps(_mm_set1_ps(near + near), over);
+  const auto middle = _mm_mul_ps(_mm_add_ps(high, low), over);
+  return matrixOf(_mm_blend_ps(zero(), scale, 0x1), _mm_blend_ps(zero(), scale, 0x2),
+                  _mm_insert_ps(middle, _mm_set_ss(-1.0F), 0x30),
+                  _mm_blend_ps(zero(), _mm_mul_ps(scale, _mm_set1_ps(far)), 0x4));
 }
 
 } // namespace astrobot::guest_math
