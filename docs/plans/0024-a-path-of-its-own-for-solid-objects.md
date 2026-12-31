@@ -1,11 +1,15 @@
 ---
 id: 24
 title: Solid objects, prepass and sun shadows past the command processor's thread
-status: designed; step 1 paused until preparing a draw is measured by its parts
+status: on hold since 2026-12-31; the port comes first (plan 0003)
 created: 2026-12-31
 ---
 
 # Solid objects, prepass and sun shadows past the command processor's thread
+
+**On hold (2026-12-31).** The path itself is not built; the design and its numbers below stand.
+In the renderer fork (`c49cefbf`), its tests pass; no replay or game has run with it: the corrected counter of the blocks (split of the preparing by pass, all threads counted), and step a, an argument table's neighbouring words read at once.
+Not started: the count of what the argument tables hold, and steps b and c.
 
 In Aerial Garden the command processor's thread needs 23.6 ms a frame. Three groups of draws make more than half of it: solid objects (1,014 draws), sun shadows (426)
 and the grass prepass (59). They are built into one finished block by other threads, and the thread only checks the block and puts it in its place. This is plan 0017 taken to the
@@ -135,6 +139,8 @@ waits inside the pass; with any, `open` looks better than it is.
 - `ready_pct` lets the thread draw the rest the old way meanwhile, but that rest must be prepared by the same threads. The pass ends no earlier than submission plus all preparing.
 - `changed_draws` is 0 in all 42 lines, but only passes without colours are compared. For the solid objects the question is open.
 
+The counter is corrected: all preparing threads count, a part of the pass is ready only after the rest is prepared as well, and `CpLead` has a line for the solid objects (`c5`) with their changed constants and last preparation. No live run has shown it yet.
+
 **What decides instead: wait = preparing over the threads, less the lead.** The slowdown for sharing cores is judged, 1.0 to 1.5 times.
 
 | | two threads | four | six |
@@ -160,6 +166,18 @@ waits inside the pass; with any, `open` looks better than it is.
 | thread left of 23.6 | 20.6 to 14.8, middle 17.8 | 18.4 to 14.0, middle 16.1 |
 
 The chip's 17.8 ms stays the limit in the middle of both. In the worst tenth of the frames the wait is 0.6 ms longer.
+
+**Checking a prepared draw against what changed since** (`CertificateHolds`, `ResolutionHolds`) walks every logged change since its preparation. An index by region is no step of its own at today's window of 32: the thread spends 0.2 to 0.3 ms a frame
+on both checks altogether (m, two profiled replays), 0.14 to 0.21 of it in the walks at most; an index still looks up the 10 to 14 ranges of each draw, so 0.05 to 0.15 ms would be left to gain (j). A window of 1,024 makes the walk long, and there it
+could be worth most of the 9 ms the thread lost, if the profile confirms the walk as the cause. Then the thread keeps the index itself: it enters each change once, under its region, and a draw looks only at its own regions; the exact walk
+stays for a hit. The threads that log changes stay as they are.
+
+**The split, from replays** (12-31, three of each way, us a draw, m): solid object 28.6, prepass 23.7, shadow 5.5, all others 31.8. Of a solid one the pixel stage takes 16.8. The largest single item is walking the shader's argument tables, both stages: 10.6 of 28.6, 12.8 of 31.8,
+about 17 ms of the preparing threads' time a frame (c).
+
+- 1,009 solid draws have 198 different sets of textures, so at most 13.5 us can be shared; 5.5 of it without the walk (c). That no two whole pixel stages are the same says nothing: the game writes each draw's argument table at a new address, and that address was compared too. What the
+  tables hold has to be compared instead.
+- A window of 128 with six threads awake costs the thread 0.8 ms and 5.3 M instructions a frame and makes preparing a solid draw 4 us dearer. Six awake at a window of 32 change nothing.
 
 **Order from here.** 1. The split of the 24 us. 2. If at least 10 us of it can be shared, that comes first: it is needed for step 2, helps the draws of today (the thread waits 1.7 ms a frame for prepared draws, m), and can be tried in a replay.
 Under 10 us, step 2 is not safe above its stop of 2.4 and the path ends. 3. One start with six threads awake and a window of 1,024 shows how long six threads really need; the counter must print the last preparation of the solid
