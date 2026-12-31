@@ -306,7 +306,8 @@ Game facts the routes rely on:
   and its per-pass draws and commit time (`CpPass:`, by attachments) with `KYTY_CP_PASS_STATS=1` too. The same two switches print a
   `CpLead:` line for each size of depth-only pass (the sun shadows are `2048x2048`): which of its draws a second thread could commit and why
   not the others, how early they are prepared, parsed and submitted, and constants that changed in between. Only a live run shows the times and the changes; a replay hands over each submission late and writes
-  the game's memory with it (fields: fork
+  the game's memory with it. A `CpBlock:` line for the same passes and the solid objects (`1920x1080 c5`) says whether the pass, built by other threads, would be
+  ready in time (plan 0024 has the lead that is enough; fields: fork
   `docs/CP-PARALLEL-COMMIT.md`, Checking it). The lines come every 10 s; `KYTY_CP_GAP_STATS_INTERVAL_MS=2000` gets several into one window.
   `DrawResolve` lines are the draw-resolve census (fork `docs/DRAW-RESOLVE.md`) with
   `KYTY_DRAW_RESOLVE_CENSUS=1`.

@@ -95,8 +95,29 @@ Live ms of the thread (c). A solid object that continues the draw before costs 2
 - **Why step 1 is these two.** They are 23 % of the solid draws and 38 % of their changes, so they carry the most time for the fewest shaders, write no memory, and stand clear of the noise of a window (about 1 ms). The untextured shadows give 0.9 at most. Shadows with the prepass give 1.1 to 1.6, the same size, but leave out what the
   larger steps need: textures and five targets.
 - **Expected of step 1: 1.9 ms.** Under 0.95 live the work stops. Step 2: 4.9, stop under 2.4. Step 3: 1.3, stop under 0.65.
-- By the thread, all steps give 60 to 71 fps. The figures assume that the block is ready when the thread reaches it. Nobody has measured that; it is the largest risk, and the step 1 counter (how long the thread waited for the block) shows it.
+- By the thread, all steps give 60 to 71 fps. The figures assume that the block is ready when the thread reaches it. Nobody has measured that; it is the largest risk, and the next section measures it.
 - Workers: preparing a draw costs them as much as today. The builder adds about one third of a thread (j).
+
+## Is the block ready in time
+
+One live start with `KYTY_CP_GAP_STATS=1 KYTY_CP_PASS_STATS=1` answers it, before the hand-over is built. A replay cannot: it hands submissions over late. The line is
+`CpBlock: 1920x1080 c5` (solid objects); `1920x1080 c0` is the prepass, `2048x2048 c0` the shadows. Each has three starting points, as median and worst tenth of the frames:
+
+- `submitted`: the game handed the packets over. The most there is.
+- `open`: the parser's last wait for the thread is over as well. What a parser gets that the window does not hold.
+- `parsed`: the first draw is parsed, behind the window of 32 as today. What step 1 gets without another change.
+
+`need_ms` is the preparing time measured for all draws of the pass over the hot threads, or 5 us a draw (j) for the builder, whichever is longer. `ready_pct` is the part of the pass that is
+ready when the thread has drawn the rest.
+
+**Enough, fixed before the run:**
+
+- **Step 1: `ready_pct` of 40 or more in the worst tenth.** Its draws are 23 % of the pass and 26 to 34 % of its time (c). At `parsed` it is built as designed. Only at `open`: the parser has to
+  get past the window first, with more slots. Under 40 at `open`: the step stops, and `submitted` says whether the waits hold it or the threads are too slow.
+- **Step 2: `spare_ms` of 0 or more at `open` in the median, and `ready_pct` of 90 in the worst tenth.** The whole pass is in the block then, and nothing is left to draw meanwhile.
+
+Not in the figures: the parser's own time for the pass, which counts at `open` in step 2, and that a faster thread reaches the pass earlier, so the lead shrinks with the gain. `waits` counts
+waits inside the pass; with any, `open` looks better than it is.
 
 ## The chip
 

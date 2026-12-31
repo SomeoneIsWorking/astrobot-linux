@@ -51,7 +51,7 @@ from .meter import WindowMeter
 from .pad import PadControl
 from .spot import Camera, Spot, cameras
 
-KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |CpLead: |DrawResolve )")
+KYTY_STATS = re.compile(r"(Kyty |DispatchOverlap |DrawPrep |CpGaps |CpPass: |CpLead: |CpBlock: |DrawResolve )")
 BOOT_TIMEOUT_S = 180
 STEP_TIMEOUT_S = 600
 STEADY_WINDOW_S = 5
