@@ -371,8 +371,49 @@ What can go, all savings estimated:
 - The renderer's own 3.6 ms are not all overhead: that time holds the end of the draws and compute its barriers wait for.
 - Half of the pairs of dispatches in a row need no barrier between them (counted, 51 %). `KYTY_DISPATCH_OVERLAP` drops it and stays off: 0.29 ms,
   against a reported driver reset (issue 0005, decision of 12-08).
-- Of the compute, only two shaders are placed: 26 memory fills (0.4 ms on 12-06) and 39 small dispatches that look like skinning (0.4).
+- The compute is named in "Four cuts" below. The 26 dispatches of `cs:173677e4` are skinning, not memory fills.
 - The far flamingos (0.4 ms) stay.
+
+### Four cuts to the chip's largest parts
+
+Found 12-31 in `aerial-4` and in the list recording of 12-30. None is built. All milliseconds are estimates: the recordings give counts and the
+time of each pass and dispatch at an unknown clock, and only the shares are carried over to the 4.8, 3.3 and 0.9 ms above.
+
+- **G-buffer:** the times of its passes in six frames were fitted to the indices of each shader; 16 % of the variation is unexplained. Plants
+  (`vs:a93d2973`, `vs:3f4ade30`) take about half the time with 31 % of the indices, 0.75 to 0.95 ns an index against 0.18 for rock.
+- **Compute:** each dispatch has a time of its own. Its work was read from the shader's code, inputs and outputs, and its hash found by
+  the order and size of the dispatches.
+- **Models:** named by the list recording and matched to the shaders by equal index counts.
+
+| what | now | estimated cost | what would replace it | estimated saving | what is seen |
+|---|---|---|---|---|---|
+| the small leaves over the ground | model `aerial_garden_area_1v_small_leaves`, `vs:a93d2973` with `ps:c88ebedb`, bucket `OpaqueGrass`: 35 draws, 1.96 M of 17.3 M indices, no depth prepass, no shadow, one level | 0.8 | half of each mesh's indices | 0.4 | thinner leaves |
+| | | | all left out | 0.8 | bare ground there |
+| short sun shadows by screen march | `cs:cae14211` (guest 0x5007cd200), one dispatch, 960x540 | 0.5 | the image filled with 1.0 | 0.5 | no fine contact shadows within 10 m |
+| | | | 16 steps at most, not 32 | under 0.25 | not seen yet, expected to be little |
+| skinning | `cs:173677e4` (26) and `cs:7db3d851` (13), then normals `cs:d6ddecc4` (37) and `cs:3276e23c` (39): 159,000 vertices | 1.0 | every second frame for all but the largest skeleton | 0.2 | those models move at half the rate |
+| rock pillars | model `general_rock_l_pillar_d`. G-buffer `vs:e5398a1c` with `ps:3b809f9d`: 119 draws, 2.88 M indices | 0.3 | the next coarser level | 0.15 | plainer rock, near ones too |
+| | sun shadow `vs:70c651c0`: 201 draws, 6.23 M of 10.4 M indices, 108 at the finest level | 0.15 | the next coarser level in shadow lists only | 0.1 | shadow edges a little plainer |
+
+**Leaves.** The list build knows the model and the part (`addPart`); all left out is a choice there, as `TinyModels` does it. Half of a mesh
+needs a shorter index range in the draw. Not checked: whether a mesh's leaves lie mixed in its index buffer. If they lie in order, half of the
+range leaves out half of the area.
+
+**Contact shadows.** The shader marches 10 cm toward the sun, up to 32 steps near the camera and 8 at 10 m, where it ends, and blends 0.3 of the
+new result into the last one. Its constants (at `+0xd0` of its table): the size, 32 steps, 0.1 length, 0.01 thickness, 10 distance, 0.3 blend. The
+light pass reads 1.0 as "no shadow". The renderer can recognise the shader by hash, as `FoliageMotion.*` does, and clear the image instead or
+lower the steps. Where the game sets the constants is not known.
+
+**Skinning.** One skeleton of 317 bones, probably the player's own model, holds 95,000 of the 159,000 vertices and must stay. Two other meshes hold
+17,000 vertices on a single bone. Skipping a model needs its last output kept and its motion vectors right: not read yet.
+
+**Pillars.** The levels have 44,988, 17,994, 8,994 and 2,244 indices. One step takes 1.7 M indices from the G-buffer and 3.7 M from the
+shadows. The shadow vertices are cheap (0.09 ns an index), so the many triangles save little time. Hook: the model's level is chosen before the
+list build, in the game's LOD jobs (part 2), which serve all passes; whether shadows have a choice of their own is not known.
+
+Named as well, each below 0.3 ms: particles moved on the chip (0.3, three dispatches), the 256x16x256 light volume `cs:a5315d3b` (0.25, it
+blends with its last result, so every second frame may do), fog in 240x135x64 (0.25, of which `cs:0192b89f`, 0.09, only copies the volume to keep it),
+light lists of 16x16 tiles (0.1), ambient occlusion at 480x270 (0.1).
 
 ### Images read back only to be overwritten
 
