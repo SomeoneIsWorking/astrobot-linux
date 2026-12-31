@@ -456,7 +456,7 @@ full screens. That took 0.65 to 0.70 ms on 12-08 (issue 0005).
 
 | what | M texels | can go |
 |---|---|---|
-| before the R8G8 pass, the pass before the temporal upscale, the 2432x1368 compute after it, and the bloom's first step | 9.6 | yes, if the whole image is then overwritten |
+| before the R8G8 pass, the pass before the temporal upscale, the 2432x1368 compute after it, and the bloom's first step | 9.6 | the compute, yes; the R8G8 pass no (below) |
 | before the bloom's five smaller steps | 0.2 | the same |
 | two copies of a full-screen image by the game's copy shader, out and back in | 8.3 | tried on `opt/tiler-exact`: what it saved went into clears and copies |
 | the rest | 9.1 | not looked into |
@@ -465,9 +465,23 @@ full screens. That took 0.65 to 0.70 ms on 12-08 (issue 0005).
 - Design: where the cache would load an image that the next draw or dispatch overwrites whole, it takes it as it is. For a draw: blending off, all
   channels written, the scissor covers the image, one triangle over the screen, no discard. For a dispatch: the shader stores every texel of its
   range. The shaders are recognised by hash, as the coarse shading does; all others load as today.
-- That the loaded image is the one written next follows from its size and place, not from its address: to be proven first.
-- Test: an image with other contents in memory, overwritten by such a draw and by one that leaves a corner; the first loads nothing, the second does,
-  and both pictures are right. Then `aerial-4` with equal `scene_targets`.
+- **What each shader writes**, read 12-31 from the code, state and descriptors in `aerial-5-joined-pieces` (two frames, one of each a frame):
+
+| shader | overwrites its image whole | because |
+|---|---|---|
+| `cs:28fa3fb1` | yes, 2432x1368 | each group of 64 stores 16x16 texels, four a thread, no branch and no change of the thread mask; 152x86 groups reach 2432x1376 |
+| `cs:0078153a`, bloom's first step | yes, 1920x1080 | threads with light store it, the others store black right after; 240x135 groups of 8x8 |
+| `cs:d628f0b7`, six smaller steps | yes | one store a thread, no branch; the groups reach past the edge at every size, 960x540 to 30x16 |
+| `cs:48bc4ef0`, seven steps back up | **no** | adds to what the image holds, and stores only where there is light |
+| `ps:aba5381e`, the R8G8 pass | **no** | finds edges and discards every pixel without one. `cs:a572ee17` clears the image through memory just before, so the load is the clear |
+| `ps:18ced3fc`, before the upscale | yes, 1920x1080 | one triangle over the whole viewport, no discard, blending and depth off, all four channels |
+
+- **Written for the three compute shaders, not compiled or tested yet** (`wholeWrites.*`, `KYTY_SKIP_OVERWRITTEN_LOADS`, default on): known by hash, the groups must reach over the image, no other binding may read it,
+  one level and one layer, and only bytes the GPU changed are skipped. 5.6 of the 9.6 M texels, about 0.15 ms (c). Not measured.
+- **`ps:18ced3fc` is left as it was**, 2.1 M texels or 0.06 ms (c): a draw has to be checked for scissor, viewport, mask, blending and vertices each time, more
+  than the gain is worth. The R8G8 image stays; its clear as a clear of the image itself would save the same 0.06.
+- Test: `shader_recompiler_compute_tests --whole-writes-only`, an image whose memory was filled with other values: a dispatch over all of it loads nothing, one that leaves a
+  column loads and keeps it, the switch at 0 loads. The picture is right each time.
 
 ### The output pass at the window's size
 
@@ -486,14 +500,7 @@ window's size would have needed a guard at each use of the image, for the same s
 - What changes in a 1080p window: a window's pixel is one sample of the 2432x1368 picture, not the mean of four, so slightly sharper or rougher.
 - Test: `KYTY_COARSE_TRANSPARENTS=1 KYTY_COARSE_OUTPUT=1 shader_recompiler_compute_tests --coarse-transparents-only` draws the pass in windows of its
   own size, of half, just over half and in a wide one.
-- Replays that show the time and the pictures, about a minute each (they hold the game's memory, so they need the slot):
-
-```
-for on in 0 1; do
-  uv run --frozen python tools/cp_replay.py replay aerial-5-joined-pieces --build build/wt-window-build --label output-$on \
-    --set KYTY_COARSE_OUTPUT=$on --gpu-time passes --pictures 4
-done
-```
+- Its two replays are the last ones of the script under "The renderer's own work and the compute".
 
 **Left off, no more work** (12-31): at 3840x2160, the window it is played in, it changes nothing, and in a small one it costs sharpness. The two arms run at the end of the next replay. The pass of 3840x2160 has to fall from about 0.4 ms and the rest to stay; `frame-00.png` to `frame-03.png` are compared at 1920x1080.
 
@@ -942,7 +949,7 @@ solid objects. All c, sums of the rows.
 
 ### Two of the cuts as switches, 12-31
 
-Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both off for the player, no menu row. Seen in the game on 12-31 (below), which broke the first and changed its rule. Counted offline before that (c): the list recording with
+Rows b with d, and h of the table of cuts, built as `ctl lighter` choices. **The first is dropped** (12-31, figures below) and its name, its heights and its route are taken out; the second stays, off for the player. Seen in the game on 12-31 (below), which broke the first and changed its rule. Counted offline before that (c): the list recording with
 `joined-pieces`, scaled as the table is, and three frames of `aerial-5` for the effects.
 
 | choice | draws | changes | prepass draws | thread, ms, by the table's prices |
@@ -951,13 +958,13 @@ Rows b with d, and h of the table of cuts, built as `ctl lighter` choices; both 
 | `no-small-solids:48` | 436 | 154 | 50 | 1.24 to 2.82 |
 | `no-half-size-effects` | 65 of 70, table 72 | 34 of 37, table 36 | | 0.20 to 0.51, table 0.22 to 0.55 |
 
-**Small solids.** `no-small-solids` and `no-tiny-models` (12 lines) are one rule with two heights (`native/src/small_solids.h`), in the G-buffer and in the prepass alike; before, `no-tiny-models` left the grass
+**Small solids.** `no-tiny-models` (12 lines, back above 14) keeps the rule (`native/src/small_solids.h`), in the G-buffer and in the prepass alike, for `routes/lighter-lists.json` and the recorded sets of choices; before, `no-tiny-models` left the grass
 and the prepass alone.
 
 - What scenery is, is no list of names: each model's file lies in the game's folder of what it is, and only `bg` goes (decomp `docs/notes/model-files.md`). Coins, boxes, puzzle pieces, power-ups, ladders, balls are
   `common`; enemies, bots and all animals `characters`. Seven beginnings of names in `bg` stay, as the player uses them (jump boards, the pearl, secret rooms and the like); names ending in `_far_bg` go from any folder.
 - The table's 431 are not reached because the game calls animals characters: the clown fish alone hold 58 draws of the recording. Fish, near flamingos, ladders, balls and parasols stay; the far flamingos go.
-- A copy leaves below 32 lines and comes back above 37 (7/6), so an unsteady camera does not make it flicker. It still appears at once.
+- A copy comes back at 7/6 of the height it left at, so an unsteady camera does not make it flicker. It still appears at once.
 - Where the game does not tell a model's file, the object stays. In the garden these are the loaded prototypes and some of the level's geometry.
 - `far-materials` uses the same rule for what scenery is, so it covers more models than in the measurements above.
 
@@ -984,8 +991,26 @@ and the prepass alone.
 | 32 lines, now | 120 | 19 | 49 % | **0.6** |
 | 48 lines, now | 170 | 27 | 67 % | 0.8 |
 
-- That is just above the 0.5 ms below which the cut is dropped, about 0.7 ms of frame. **About two thirds of it are the far flamingos**, whose flock leaves the sky; without them 0.2 ms would be left. They make 84 draws for 70 birds,
-  though they share poses. Whether the empty sky is worth 0.4 ms is for the user to judge, with a picture of the new rule; if not, the cut is dropped.
+- **Dropped, 12-31.** The limit set before was 0.5 ms. About two thirds of what is left are the far flamingos, whose flock would leave the sky; without them it is about 0.2 ms (c).
+
+**The far flamingos without leaving any out** (on paper, from `garden-files.lists`, two frames of the same spot; nothing built)
+
+| each frame has 70 or 71 of the 137 birds in view, 10 to 47 lines high, 210 to 213 items | draws | runs of one material |
+|---|---|---|
+| installed: four poses for the flock | 86, 87 | 73, 74 |
+| two poses | 77, 79 | 73, 74 |
+| **one material a mesh**, four poses | **26** | **8** |
+| one material a mesh, two poses | 14 | 8 |
+
+- **The poses are not what splits them, the materials are.** A bird is three meshes: its body and one of 16 triangles have one material each for the whole flock, one of 14 triangles has some 37 in the two lists, most of them used by one or two birds.
+- **What the animation allows:** all birds play the one animation `fly`, 25 bones, each at its own moment: 137 birds, 137 different poses. A draw has one set of bones, so birds in one draw beat their wings together. Four poses are shared
+  already. Two would save 9 draws more and make the shared beat easier to see: not worth it. A draw with a pose for each bird needs a vertex shader of the port's own; it would save 18 of the last 26 draws, under 0.1 ms.
+- **Gain:** 60 draws and 65 changes of material fewer, **0.3 to 0.8 ms** of the thread by the prices above (2.2 to 2.7 us a draw, 3 to 10 a change), 0.3 by the run above (1.2 ms for 245 draws). So 0.3 is its lower end, not clear of it. The clown fish have
+  the same split, 35 draws and 27 runs that would be 15 and 4: with them 0.4 to 1.1 ms, 0.4 by the run. A table of textures (above) would take part of the same gain.
+- **Whether it looks the same is open.** The capture of 12-31 suggested that about 70 changes, nearly all of far flamingos and clown fish, are between materials whose shaders read the same data; only 6 were proven. If they are the same, the picture is too, and the
+  rule can hold for every model: one material where all that the shaders read is equal, no list of names. If the 14 triangles are coloured bird by bird, it is dropped.
+- **First step, no run of the game:** read these materials' constants, textures and state for the draws of 42 indices in `aerial-5-joined-pieces` and compare them. It rebuilds 8 GB of the game's memory, so it waits for a free PC. Then `SharedMaterials` gets the exact
+  comparison beside the grass's, about a day.
 
 **Half-size effects.** The 70 draws of that pass in every captured frame, two of them its own steps:
 
@@ -1001,15 +1026,6 @@ and the prepass alone.
 - 219 of the 409 loaded effects have a half-size part, enemy shots, targets and barriers among them. So only effects known to decorate go, by the beginnings of their files' names (`native/src/half_size_effects.cpp`):
   mist, wind, dust, what feet and wheels stir up, splashes of animals, the ship's jets. An unknown one stays.
 - `ground_cloud_*`, quicksand, all shots and all power-ups stay.
-
-**Only a run of the game can show** the look of the new rule, whether the distance appearing on approach disturbs, and the real saving. `routes/cut-pictures.json` is prepared for it (one hidden
-run, four pictures at one spot, the installed one first and last). A walk is needed for the appearing; still pictures do not show it.
-
-```sh
-uv run --frozen python -m astrobot_probe serve --hidden --renderer ours --save level-20261205 --level underwater_aerial_garden \
-  --preset performance --width 1920 --height 1080 --options-menu --native-control --native-file build/native-cuts/astrobot_native.so
-uv run --frozen python -m astrobot_probe ctl route routes/cut-pictures.json
-```
 
 ### Passes committed by several threads, 12-31
 
@@ -1210,7 +1226,7 @@ by the seven captures stamped by pass. With a stamp after every operation the tw
 | half and quarter size: ambient occlusion, reflections, depth levels (`cs:1bcfdc97`, `6216dac0`, `5bb5e709`, `8d231919`, `147b9b98`, `64c594ef`, `2f8d1a5a` and smaller) | about 30 | 0.44 | yes |
 | `cs:5c118936`, 6x4x8 groups after the sun shadows | 1 | 0.12, median 0.06 | yes |
 | the picture copied for refraction, `cs:1ab07462` | 4 | 0.08 | as one copy of the chip, not through memory |
-| clears of the console's compression data, `cs:a572ee17` | 20 | 0.06 | no, if nothing else reads those bytes (j, from its sizes) |
+| fills of memory, `cs:a572ee17` | 20 to 25 | 0.06 | not all are compression data: at least two clear whole images of the edge smoothing (4.7 and 8.8 MB). Each needs its own proof |
 | grass bending `cs:fb948a43` | 1 | 0.05 | yes |
 | the rest | about 50 | 0.06 | |
 
@@ -1219,18 +1235,44 @@ by the seven captures stamped by pass. With a stamp after every operation the tw
 | | what | ms | how sure | size of the work |
 |---|---|---|---|---|
 | 1 | read the depth for hidden models once a frame, not three times. `RenderExecutor::TakeSceneDepth` takes each draw with three or more colour targets for a solid object, and two passes of see-through surfaces have three; what they read then replaces the depth of the solid objects | 0.47 | m, the two reads that go | a line and a test |
-| 2 | images not detiled before a pass overwrites them whole (section "Images read back only to be overwritten") | 0.27 | m, with the proof still to be written | days: recognise the draws and dispatches |
+| 2 | images not detiled before compute overwrites them whole (section "Images read back only to be overwritten"; the 0.27 before held the R8G8 pass, which needs its load, and one draw) | 0.15 | c, proof written | written, not tested yet |
 | 3 | the two refraction copies as one image copy each: tiling, the game's copy, detiling are 0.21, two copies of the chip 0.04 | 0.15 | c; a first try (`opt/tiler-exact`) moved its gain into clears | days |
 | 4 | fills and copies of 4 bytes in a row as one command with one barrier | 0.1 | c, half of 0.15 to 0.25 | a day |
 | 5 | clears of whole images as the load of the pass that follows | 0.1 | j | a day |
 | 6 | the depth read with four texels a fetch | 0.1 | j | hours, after 1 |
 | 7 | the search for missing memory once a frame, or only when a flag says so | 0.05 to 0.09 | c | hours |
-| 8 | clears of the compression data skipped | 0.05 | j | a day, with a proof that nothing reads them |
-| | together | **1.2 to 1.3** | | 0.47 with a line, 0.6 to 0.7 in a day with 6 and 7 |
+| 8 | clears of the compression data skipped | under 0.05 | j, some of these fills are real clears | a day, with a proof for each fill |
+| | together | **1.0 to 1.2** | | 0.7 to 0.8 of it with 1, which is built, and 2, 6 and 7, which are written |
 
 - **1 is built** (12-31). In all 17 whole frames the solid objects draw into five targets and the two layers whose depth was read as well into three, one draw each, so five
   is the limit now. Test: `shader_recompiler_compute_tests --scene-depth-only`, three targets start no read, five start one, and each cell equals its pixels. `KYTY_SCENE_DEPTH_ONCE=0`
   brings the three reads back to measure them; a replay needs `KYTY_SCENE_DEPTH_UNASKED=1`, since no game asks for the depth there. Not measured yet, not installed.
+- **6 is written** (12-31, not pushed yet; its test passed once): `textureGather` in place of four loads, `KYTY_SCENE_DEPTH_GATHER=0` for the old way. The same test gives equal cells both ways.
+- **7 is written another way** (12-31, not tested yet): the search stays as often as before, so a page the chip missed comes no later, but looks only at the bits of memory that is mapped, 1 to 2 % of the 8 MB
+  (c). `KYTY_FAULT_SEARCH_MAPPED=0` searches all. Test: `--fault-search-only`, pages at both ends of a mapping and across two workgroups.
+- **2 is written** for the compute, see above.
 - Not in the list: half of the barriers between dispatches (0.26 c), for the driver reset; skinning of models no list draws (up to some tenths, j), which needs the 39 meshes matched to the
   lists of a frame first.
-- What 17.8 ms mean: 53 to 59 fps by the chip as it is, and about 60 with all 1.2 ms of the list (16.6 ms).
+- What 17.8 ms mean: 53 to 59 fps by the chip as it is, and about 60 with the whole list (16.6 to 16.8 ms).
+
+**The replays that measure 1, 2, 6 and 7**, 13 of about a minute each; they hold the game's memory, so they need the slot. Two rounds, each cut off once beside all of them on:
+
+```
+run() { uv run --frozen python tools/cp_replay.py replay aerial-5-joined-pieces --build build/wt-window-build --times 1 \
+          --set KYTY_SCENE_DEPTH_UNASKED=1 --label "$@"; }
+mkdir -p scratch/targets
+for round in 1 2; do
+  run all-on-$round     --gpu-time passes --pictures 4 --set KYTY_SCENE_TARGETS=scratch/targets/all-on-$round,9
+  run no-once-$round    --gpu-time passes --pictures 4 --set KYTY_SCENE_TARGETS=scratch/targets/no-once-$round,25 --set KYTY_SCENE_DEPTH_ONCE=0
+  run no-gather-$round  --gpu-time passes --pictures 4 --set KYTY_SCENE_TARGETS=scratch/targets/no-gather-$round,9 --set KYTY_SCENE_DEPTH_GATHER=0
+  run no-mapped-$round  --gpu-time passes --pictures 4 --set KYTY_SCENE_TARGETS=scratch/targets/no-mapped-$round,9 --set KYTY_FAULT_SEARCH_MAPPED=0
+  run no-skip-$round    --gpu-time passes --pictures 4 --set KYTY_SCENE_TARGETS=scratch/targets/no-skip-$round,9 --set KYTY_SKIP_OVERWRITTEN_LOADS=0
+done
+run whole-frame --gpu-time ops
+for on in 0 1; do run output-$on --gpu-time passes --pictures 4 --set KYTY_COARSE_OUTPUT=$on; done
+uv run --frozen python tools/scene_targets.py scratch/targets/{all-on,no-once,no-gather,no-mapped,no-skip}-{1,2}
+```
+
+- Expected: the depth read falls by about 0.47 with 1 and 0.1 with 6, the search by 0.05 to 0.09 with 7, detiling by 0.15 with 2; less than the spread between the two rounds is no result.
+- The targets have to be equal, and for 2 the pictures `frame-00.png` to `frame-03.png` as well: it works after the scene. `whole-frame` is the first whole capture with the profiler's fix (issue 0010).
+- The two `output` runs close the section "The output pass at the window's size", whose own script they replace.
