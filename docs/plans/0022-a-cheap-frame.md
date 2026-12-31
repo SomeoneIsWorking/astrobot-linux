@@ -237,6 +237,28 @@ Draws / material changes a frame that each choice leaves of the recording, count
      2,630 a frame in all on 12-31, and these lists alone make 2,597.
 - The run that measures the choices (`routes/lighter-lists.json`) is started with `KYTY_CP_GAP_STATS=1`: only that ledger tells whether the
   command processor's thread works or waits, and so whether fewer draws give frames at all.
+- Whether the command processor's thread limits the garden, from the data at hand:
+  - 12-06, 28.0 ms a frame: yes. Its ledger had no idle time, and half the render size took 4 ms off the graphics chip and changed no frame rate.
+  - 12-29, 39.2 ms on a busy PC, with most of today's cuts: not idle; 5.0 ms waiting for prepared draws, 1.0 ms starved.
+  - 12-31, 26.4 to 27.0 ms: open. 89 to 91 M instructions a frame are 17 ms at the speed of a quiet PC (5.2 M a ms) and the whole frame at 3.7,
+    2.5 ms of waiting for prepared draws aside. That run kept no ledger.
+  - The graphics chip was busy 17.9 to 18.4 ms a frame on 12-31 (median), so 60 fps needs less work there too, whatever the thread does.
+
+What a frame of `aerial-4` costs that thread, in instructions (profile of a replay, mean 178.8 M a frame; its late frames are at 165 to 167 M, the
+rest is warm-up). The capture is from before today's cuts:
+
+| part | draws | M instructions | share |
+|---|---|---|---|
+| solid objects | 2,387 | 89.0 | 50 % |
+| sun shadows | 1,592 | 22.3 | 12 % |
+| depth prepass | 405 | 8.4 | 5 % |
+| all other draws | 618 | 35.5 | 20 % |
+| keeping the prepared draws in order | | 4.2 | 2 % |
+| outside draws, of it 7.9 for 261 dispatches | | 19.5 | 11 % |
+
+- The 618: 309 particle draws (188 full size, 81 half size, 40 distortion), 142 see-through meshes, 113 clouds, 54 of the full screen and the like.
+- Calls to protect memory (1.0 to 1.5 ms a frame) are kernel time and in none of these figures.
+
 - `aerial_garden_area_4v` is one instance of 234 meshes in 13 materials. In the capture `aerial-4` its pieces share a vertex and an index
   buffer, but pieces of one material do not follow each other there, so a joined draw needs indices of its own.
 - Copies of a grass mesh each have a material of their own. In the capture the 41 draws of one such mesh have the same textures and
