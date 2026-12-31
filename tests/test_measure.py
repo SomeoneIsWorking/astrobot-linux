@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -46,6 +47,13 @@ class Measure(unittest.TestCase):
         arm = measure.parse_arm("casc2: --shadow-cascades 2 --env KYTY_X '1 2'")
         self.assertEqual((arm.label, arm.args), ("casc2", ["--shadow-cascades", "2", "--env", "KYTY_X", "1 2"]))
         self.assertEqual(measure.parse_arm("base").args, [])
+
+    def test_an_arm_brings_its_own_libraries(self):
+        with tempfile.NamedTemporaryFile(suffix=".so") as library:
+            arm = measure.parse_arm(f"new: --native-file {library.name} --env KYTY_X 1 --renderer-file {library.name}")
+            self.assertEqual(measure.arm_files(arm), [(1, Path(library.name)), (6, Path(library.name))])
+        with self.assertRaises(SystemExit):
+            measure.arm_files(measure.parse_arm("gone: --native-file build/no-such.so"))
 
     def test_spread(self):
         self.assertEqual(measure.spread([12.0, 12.6]), "4.9%")

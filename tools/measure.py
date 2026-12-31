@@ -6,9 +6,9 @@ label runs the common arguments only). Arms run interleaved, `--repeat` times, e
 session: boot to the level, the route, stop.
 
 On the Ally, each batch gets its own checkout (~/agents/astrobot/measure/<batch>: probe, routes,
-symbol map and renderer, synced with rsync), so batches from different worktrees never overwrite
-each other's probe or stop each other's sessions; every `--renderer-file` an arm names is uploaded
-once under its content hash to a folder the batches share; the game's data is the
+symbol map, renderer and native library, synced with rsync), so batches from different worktrees never
+overwrite each other's probe or stop each other's sessions; every `--renderer-file` and `--native-file` an arm
+names is uploaded once under its content hash to a folder the batches share; the game's data is the
 Ally's partial copy over this PC's dump read through ssh (tools/ally_game_data.py); each run waits for the
 heavy-job lock other agents share (~/agents/.heavy.lock), leaves game mode for the desktop and quits
 Steam if either runs (plan 0006), and sets PowerStation's profile and TDP for the run only, restoring
@@ -47,7 +47,7 @@ sys.path.insert(0, str(REPO))
 from astrobot_probe.__main__ import FORK_PAD, RENDERERS, SAVES  # noqa: E402
 from astrobot_probe.config import RELEASE_PRESET  # noqa: E402
 from astrobot_probe.executable import SYMBOLS  # noqa: E402
-from astrobot_probe import game_lock, gpu_health  # noqa: E402
+from astrobot_probe import game_lock, gpu_health, native_pieces  # noqa: E402
 
 sys.path.insert(0, str(REPO / "tools"))
 import ally_game_data  # noqa: E402
@@ -57,7 +57,9 @@ HOST = "ally"
 REMOTE_ROOT = "agents/astrobot/measure"
 # The probe's code and every input it reads from the checkout, named by the probe's own constants.
 SYNC = ["astrobot_probe", "routes", "pyproject.toml", "uv.lock",
-        *(str(path.relative_to(REPO)) for path in (RELEASE_PRESET, SYMBOLS, RENDERERS["ours"], FORK_PAD, SAVES))]
+        *(str(path.relative_to(REPO)) for path in (RELEASE_PRESET, SYMBOLS, RENDERERS["ours"], native_pieces.LIBRARY, FORK_PAD,
+                                                     SAVES))]
+ARM_FILES = {"--renderer-file": "renderers", "--native-file": "native"}  # serve arguments that name a library, and its folder there
 CP_THREAD = "AstroBot-NonRT-#1"
 FPS = re.compile(r"\[host\] \S+: fps p50 ([\d.]+) min ([\d.]+)")
 SIZES = re.compile(r"\[game\] \S+: rendered at (.+)")
@@ -142,6 +144,19 @@ def parse_arm(text: str) -> Arm:
     return Arm(label, shlex.split(rest))
 
 
+def arm_files(arm: Arm) -> list[tuple[int, Path]]:
+    """Where the arm's arguments name a library of its own, and the library's path here."""
+    found = []
+    for index, flag in enumerate(arm.args[:-1]):
+        if flag not in ARM_FILES:
+            continue
+        local = (REPO / arm.args[index + 1]).resolve()
+        if not local.is_file():
+            raise SystemExit(f"arm {arm.label}: no such file {local}")
+        found.append((index + 1, local))
+    return found
+
+
 def route_steps(text: str) -> list[dict]:
     """The step results `ctl route` prints, one JSON object after another."""
     decoder, steps, index = json.JSONDecoder(), [], 0
@@ -182,7 +197,7 @@ def gpu_resets(on: str) -> list[str]:
 
 
 def sync_ally(checkout: str, arms: list[Arm]) -> None:
-    """Probe, routes, symbol map and renderer to the batch's checkout; arm renderers under their content hash."""
+    """Probe, routes, symbol map and libraries to the batch's checkout; an arm's own under their content hash."""
     missing = [name for name in SYNC if not (REPO / name).exists()]
     if missing:
         raise SystemExit(f"missing here: {', '.join(missing)}")
@@ -193,18 +208,14 @@ def sync_ally(checkout: str, arms: list[Arm]) -> None:
         subprocess.run(["rsync", "-a", "--delete", "--exclude", "__pycache__",
                         str(local) + ("/" if local.is_dir() else ""), target], check=True)
     for arm in arms:
-        if "--renderer-file" not in arm.args:
-            continue
-        index = arm.args.index("--renderer-file") + 1
-        local = (REPO / arm.args[index]).resolve()
-        if not local.is_file():
-            raise SystemExit(f"arm {arm.label}: no such renderer {local}")
-        digest = hashlib.sha256(local.read_bytes()).hexdigest()[:16]
-        ssh("mkdir", "-p", f"{checkout}/renderers", check=True)
-        subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{checkout}/renderers/{digest}.so"],
-                       check=True)
-        # Relative to the batch checkout the remote serve runs in.
-        arm.args[index] = f"renderers/{digest}.so"
+        for index, local in arm_files(arm):
+            digest = hashlib.sha256(local.read_bytes()).hexdigest()[:16]
+            folder = ARM_FILES[arm.args[index - 1]]
+            ssh("mkdir", "-p", f"{checkout}/{folder}", check=True)
+            subprocess.run(["rsync", "-a", "--ignore-existing", str(local), f"{HOST}:{checkout}/{folder}/{digest}.so"],
+                           check=True)
+            # Relative to the batch checkout the remote serve runs in.
+            arm.args[index] = f"{folder}/{digest}.so"
 
 
 def run_ally(label: str, args, serve_args: list[str], out: Path) -> dict:
