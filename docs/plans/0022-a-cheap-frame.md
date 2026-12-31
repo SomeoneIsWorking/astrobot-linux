@@ -1202,6 +1202,9 @@ by the seven captures stamped by pass. With a stamp after every operation the tw
 | 8 | clears of the compression data skipped | 0.05 | j | a day, with a proof that nothing reads them |
 | | together | **1.2 to 1.3** | | 0.47 with a line, 0.6 to 0.7 in a day with 6 and 7 |
 
+- **1 is built** (12-31). In all 17 whole frames the solid objects draw into five targets and the two layers whose depth was read as well into three, one draw each, so five
+  is the limit now. Test: `shader_recompiler_compute_tests --scene-depth-only`, three targets start no read, five start one, and each cell equals its pixels. `KYTY_SCENE_DEPTH_ONCE=0`
+  brings the three reads back to measure them; a replay needs `KYTY_SCENE_DEPTH_UNASKED=1`, since no game asks for the depth there. Not measured yet, not installed.
 - Not in the list: half of the barriers between dispatches (0.26 c), for the driver reset; skinning of models no list draws (up to some tenths, j), which needs the 39 meshes matched to the
   lists of a frame first.
 - What 17.8 ms mean: 53 to 59 fps by the chip as it is, and about 60 with all 1.2 ms of the list (16.6 ms).

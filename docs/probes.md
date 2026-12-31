@@ -358,8 +358,8 @@ uv run --frozen python tools/gpu_time.py scratch/measure/gpu-time --scale-from o
 ## Comparing the drawn scene of a replayed frame (`tools/scene_targets.py`)
 
 A replay's presented pictures are black: it starts in the middle of the game, without what the chip carries from frame to frame. The scene as
-drawn is right, so two versions are compared there: `tools/cp_replay.py replay aerial-4 --set KYTY_SCENE_TARGETS=scratch/targets/a,25` for each, then
-`tools/scene_targets.py scratch/targets/a scratch/targets/b`. The same version twice is bit-identical. The path has to be absolute.
+drawn is right, so two versions are compared there: `tools/cp_replay.py replay aerial-4 --set KYTY_SCENE_TARGETS=scratch/targets/a,9` for each, then
+`tools/scene_targets.py scratch/targets/a scratch/targets/b`. The number is the frame; renderers before the depth was read once a frame count three a frame (9 is their 25). The same version twice is bit-identical. The path has to be absolute.
 `--set KYTY_SCENE_IMAGES=56baf0000,...` also writes the images at these guest addresses, as the frame before left them; `ASTROHYBRID_PASS_TRACE=1` with
 `KYTY_DRAW_RUN=0` prints which passes read and write which.
 
