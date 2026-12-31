@@ -25,6 +25,8 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
   {"renderer": {"KYTY_COARSE_TRANSPARENTS": "1"}}   the renderer's live switches (same option)
   {"option": {"render_resolution": "720p"}}   port options as the menu sets them (needs --options-menu, too)
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
+  {"capture_choices": {"same": ["shared-poses"], ...}}   a command-processor capture with every display list drawn
+                                                 once more per named set (once a session, with `serve --cp-capture`)
   {"profile": "level", "seconds": 5, "threads": 3}   where the busiest threads spend their samples
       "focus": "Engine::Commit"                        and where one function's samples go, by callee
   {"memory": "crashsite"}                        resident and swapped memory per mapping
@@ -37,7 +39,7 @@ import json
 import re
 from pathlib import Path
 
-from . import capture, memory, native_pieces
+from . import capture, cp_capture, memory, native_pieces
 from .profile import profile
 from .game import GameRun
 from .gpu_time import GpuTimeWindow
@@ -56,12 +58,14 @@ INPUT_STEPS = ("press", "stick", "right_stick", "tilt")
 
 class StepRunner:
     def __init__(self, game: GameRun, pad: PadControl | None, out: Path,
-                 grass: GrassCounters | None = None, gpu: GpuTimeWindow | None = None) -> None:
+                 grass: GrassCounters | None = None, gpu: GpuTimeWindow | None = None,
+                 recording: Path | None = None) -> None:
         self.game = game
         self.pad = pad
         self.out = out
         self.grass = grass
         self.gpu = gpu
+        self.recording = recording  # the folder of the session's command-processor capture
         self.report: list[str] = []
         self.files: list[Path] = []
         self.spot = Spot(self.camera)
@@ -119,6 +123,11 @@ class StepRunner:
             if not (self.out / "settings.json").exists():
                 raise ValueError("this session has no port options: start it with `serve --options-menu`")
             native_pieces.set_options(self.out / CONTROL, step["option"])
+        elif "capture_choices" in step:
+            if self.recording is None:
+                raise ValueError("this session records nothing: start it with `serve --cp-capture NAME`")
+            result = cp_capture.take(self.recording, self.game, step["capture_choices"])
+            self.report.append(f"[capture] {self.recording.name}: {result}")
         elif "profile" in step:
             lines, data = profile(self.game.pid, step["profile"], int(step.get("seconds", 5)),
                                   int(step.get("threads", 3)), self.out, step.get("focus"))

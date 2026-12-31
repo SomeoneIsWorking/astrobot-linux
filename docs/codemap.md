@@ -41,6 +41,8 @@
 - `tools/ally_deploy.py`: copies the install, the game files a run reads, the probe and our renderer to `ssh ally` (plan 0006).
 - `tools/measure.py`: arms of a change measured in the game on `ssh ally` (default) or this PC; one table of fps and CP instructions per present with spread.
 - `tools/gpu_time.py`: GPU ms per pass class and per pipeline of a measure batch taken with `--gpu-time`.
+- `tools/choice_capture.py`: writes the capture of one named set of choices from a capture taken with `serve --cp-capture` and the step
+  `capture_choices` (`astrobot_probe/cp_capture.py`), for `cp_replay.py` (plan 0022).
 - `tools/cp_replay.py`: captures the game's command-processor input (fork `KYTY_CP_CAPTURE`) into `env-assets/cp-captures/`, replays it through `kyty_cp_replay` and compares the per-frame CP cost (plan 0011).
 - `tools/draw_groups.py`: counts from a capture alone, without the game or a graphics device, how many draws share shaders and state (plan 0017).
 - `tools/kyty_build.py`: builds `kyty_gpu.so` (or other targets) from the KytyPS5 fork or a worktree of it with Clang, one build at a time under `build/.build.lock`.

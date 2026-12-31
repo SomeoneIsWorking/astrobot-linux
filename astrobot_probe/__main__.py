@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import urlencode
 
-from . import capture, game_options, gpu_time, grass_density, memory, render_scale
+from . import capture, cp_capture, game_options, gpu_time, grass_density, memory, render_scale
 from . import config as game_config
 from . import game_lock, gpu_health, native_pieces, options_menu, port_settings
 from .game import GameRun, running_games
@@ -78,6 +78,9 @@ def add_serve(sub) -> None:
     run.add_argument("--native-control", action="store_true",
                      help="let `ctl record_lists` save the game's display lists for build/native/weigh_lists and "
                      "`ctl lighter` switch what they leave out, and `ctl renderer` set the renderer's live switches")
+    run.add_argument("--cp-capture", metavar="NAME",
+                     help="arm a command-processor capture, env-assets/cp-captures/NAME, for the step capture_choices "
+                     "(our renderer only)")
     run.add_argument("--env", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"),
                      help="extra variable for the game, after the launcher's ExtraEnv")
 
@@ -280,6 +283,10 @@ def renderer_env(args, out: Path) -> dict[str, str]:
         if not renderer_file(args):
             raise SystemExit("--gpu-time needs our renderer (--renderer ours)")
         env |= gpu_time.environment(out / GPU_TIME_FOLDER, args.gpu_time)
+    if args.cp_capture:
+        if not renderer_file(args):
+            raise SystemExit("--cp-capture needs our renderer (--renderer ours)")
+        env |= cp_capture.environment(args.cp_capture)
     return env | dict(args.env)
 
 
@@ -326,7 +333,8 @@ def run_serve_locked(args) -> int:
     game = GameRun(config, pad.path, out / "game.log", first_out_of_memory=True)
     grass = grass_density.GrassCounters(game.pid, counters) if counters is not None else None
     gpu = gpu_time.GpuTimeWindow(game, out / GPU_TIME_FOLDER) if args.gpu_time else None
-    session = Session(game, StepRunner(game, pad, out, grass, gpu), out)
+    session = Session(game, StepRunner(game, pad, out, grass, gpu,
+                                       cp_capture.CAPTURES / args.cp_capture if args.cp_capture else None), out)
     try:
         game.wait_frame(1, BOOT_TIMEOUT_S)
         print(f"serving {out}", flush=True)

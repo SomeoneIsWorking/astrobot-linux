@@ -435,6 +435,25 @@ the GPU thread's functions in instructions per draw, including callees and own c
 `compare NAME --warmup W [--labels L...]` prints the table of game against replays, whether each
 label's digests agree, and whether all of them do.
 
+### The same frames with other choices of the draw lists (`tools/choice_capture.py`, plan 0022)
+
+`serve --cp-capture NAME --native-control` arms a capture for the route step `capture_choices`, which names sets of choices (a line of
+`routes/lighter-lists.json` each). The step writes them to `<capture>/choices`, waits 12 frames, records 30 and reports the renderer's line; the
+game stands still for about 10 s while its memory is written. A process takes one capture, so it comes last in the route.
+
+```sh
+uv run --frozen python tools/choice_capture.py arms NAME                 # the sets, and the lists each can replace
+uv run --frozen python tools/choice_capture.py derive NAME joined-pieces # env-assets/cp-captures/NAME-joined-pieces/
+uv run --frozen python tools/cp_replay.py replay NAME-joined-pieces      # as any capture
+```
+
+- `derive` prints per kind of list the lists, items, draws and words a frame, installed and with the set. A list stays as it was where the set
+  found no memory, a listener watched the walk, or the game wrote to the commands after it; those are counted.
+- The game writes only the registers that change. After each replaced list the ones the installed list would have left are therefore set again
+  ("registers put back"), a cost the set does not have in the game. "registers unknown" were set by the replacement and never before.
+- `same` is the control: the installed choices again. Its replay has to show the same picture, and its cost against the untouched capture is
+  what the method itself adds.
+
 ## Where time goes (`profile`)
 
 `ctl profile LABEL [--seconds N] [--threads N] [--focus NAME]` samples the game with `perf record`

@@ -38,6 +38,8 @@ Facts for agents; rules live in the global instructions.
 - Command-processor capture and replay (`tools/cp_replay.py`, `docs/probes.md`): focused tests
   `uv run --frozen python -m unittest tests.test_cp_replay` and the fork's `cp_capture_tests`
   (`tools/kyty_build.py --target cp_capture_tests`, then run it from the build directory).
+- Focused tests of the capture with every set of choices: `uv run --frozen python -m unittest tests.test_choice_capture
+  tests.test_cp_capture`; its game side is in `display_list_build_test`, `draw_packets_test` and `joined_pieces_test`.
 - Renderer builds, including agents' worktrees of the fork, go through `tools/kyty_build.py`
   (`--source <worktree>`, `--target <name>`); it holds `build/.build.lock` so one build runs at a
   time on this 15 GB machine. Run it bare: wrapped in `flock build/.build.lock` it waits on itself.

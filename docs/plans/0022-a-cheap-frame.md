@@ -458,7 +458,7 @@ One start for the garden, after the renderer reads index ranges and `joined-piec
 ```sh
 uv run --frozen python -m astrobot_probe serve --hidden --save level-20261205 --level underwater_aerial_garden \
   --preset performance --width 1920 --height 1080 --options-menu --native-control --gpu-time alternate \
-  --env KYTY_CP_GAP_STATS 1 --env KYTY_CP_GAP_STATS_INTERVAL_MS 3000
+  --cp-capture aerial-5 --env KYTY_CP_GAP_STATS 1 --env KYTY_CP_GAP_STATS_INTERVAL_MS 3000
 uv run --frozen python -m astrobot_probe ctl route routes/lighter-lists.json
 ```
 
@@ -503,4 +503,9 @@ appearance until the capture is done. Without a capture nothing of it exists.
 - The extra lists go to 401 MiB mapped for them from the game's flexible memory, of which it uses 1.5 MiB of 1 GiB; only what is written takes real
   memory. A frame of the garden's 9,792 items needs at most 2.4 MiB of arrays for each set, material data not counted, and 1.2 MiB of commands: seven sets take about 17 of 64 MiB
   and 10 of 64 MiB. A set that finds no room is left out for that list, with its count in the log; the frame goes on.
-- Not tried in the game yet.
+- The route's last step takes the capture with six sets: `same` (the control), `joined-pieces`, `materials`, `no-tiny-models`, `all`, and
+  `hidden-drawn`, today's choices without the hidden-model cut, which gives that cut's share.
+- `tools/choice_capture.py` then writes each set's frames as a capture that the present replay reads (`docs/probes.md`). Each is replayed for
+  instructions, chip time and the scene picture; `joined-pieces` has to match `same` exactly.
+- Checked: in 61 submissions of `aerial-4` the middle half gave way to its own first half (1,354 of 2,861 draws a frame), and every register then
+  held what the installed commands leave, by about 291 registers set again a frame. No such capture was replayed, and the game has not run this yet.

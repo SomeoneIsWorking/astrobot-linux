@@ -104,5 +104,14 @@
  {"lighter": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "no-tiny-models"]},
  {"wait_frames": 60},
  {"screenshot": "no-tiny-models"},
- {"lighter": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]}
+ {"lighter": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]},
+ {"spot": 60},
+ {"capture_choices": {
+  "same": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"],
+  "joined-pieces": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces"],
+  "materials": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-grass", "far-materials"],
+  "no-tiny-models": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "no-tiny-models"],
+  "all": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-grass", "far-materials", "no-tiny-models", "joined-pieces"],
+  "hidden-drawn": ["shared-poses", "no-depth-prepass", "no-small-shadows"]
+ }}
 ]

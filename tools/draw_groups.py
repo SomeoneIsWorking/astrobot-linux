@@ -52,6 +52,10 @@ class Memory:
         self._file.truncate(end)
         self._map = mmap.mmap(self._file.fileno(), end)
 
+    def close(self) -> None:
+        self._map.close()
+        self._file.close()
+
     def _place(self, address: int) -> tuple[int, int]:
         at = bisect_right(self._starts, address) - 1
         if at < 0:
@@ -68,11 +72,14 @@ class Memory:
             self._map[at:at + part] = data[:part]
             data, address = data[part:], address + part
 
-    def words(self, address: int, count: int) -> tuple[int, ...]:
+    def read(self, address: int, size: int) -> bytes:
         at, room = self._place(address)
-        if room < count * 4:
+        if room < size:
             raise KeyError(hex(address))
-        return struct.unpack_from(f"<{count}I", self._map, at)
+        return self._map[at:at + size]
+
+    def words(self, address: int, count: int) -> tuple[int, ...]:
+        return struct.unpack(f"<{count}I", self.read(address, count * 4))
 
 
 def records(stream):
