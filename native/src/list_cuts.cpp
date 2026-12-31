@@ -63,7 +63,8 @@ ListChoices ListChoices::named(std::span<const std::string_view> names) noexcept
                                                : Level::Game,
           .keeps_far_shadows = chosen("kept-far-shadows"),
           .joined_grass = chosen("joined-grass"),
-          .far_materials = chosen("far-materials")};
+          .far_materials = chosen("far-materials"),
+          .joined_pieces = chosen("joined-pieces")};
 }
 
 } // namespace astrobot

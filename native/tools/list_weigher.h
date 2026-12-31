@@ -107,6 +107,8 @@ struct Trial {
   bool joined_grass = false;
   float far_materials_below = 0;
   float tiny_models_below = 0;
+  // Every rigid mesh of a binding; the recording does not tell which lie in the same buffers.
+  bool joined_pieces = false;
   bool by_material = false; // equal material, mesh and pose follow each other
 };
 
@@ -155,6 +157,8 @@ private:
   [[nodiscard]] float height(const DisplayListItem &item) const;
   // The draws the shipping code makes of the items.
   std::vector<DrawArguments> groups();
+  // Those a draw of ranges would hold made one.
+  void joinPieces(std::vector<DrawArguments> &groups) const;
   [[nodiscard]] Neighbours compare(std::span<const DrawArguments> groups) const;
   [[nodiscard]] bool binds(std::span<const DrawArguments> groups, std::size_t index) const;
 

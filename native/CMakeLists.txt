@@ -33,7 +33,7 @@ add_custom_command(
           import_set_num_instances import_set_sh_registers_indirect import_set_uc_registers_indirect
           import_sh_packet_add_registers import_sh_packet_set_address import_stall_command_buffer_parser
           import_uc_packet_add_registers import_uc_packet_set_address instance_arrays_bind
-          instance_index_buffer_default mesh_bones_bind mesh_draw_indexed mesh_draw_indexed_indirect
+          instance_index_buffer_default mesh_bones_bind mesh_draw_indexed mesh_draw_indexed_indirect mesh_draw_indexed_vtable
           polygon_offset_scale_unit register_blend_control register_index_offset register_polygon_offset_clamp
           register_polygon_offset_format register_polygon_offset_limit register_state_1448
           register_stencil_reference_back register_stencil_reference_front register_writer_put_context
@@ -68,7 +68,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -85,7 +85,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages scene_depth shared_materials shared_poses sound_categories sun_shadow_size tiny_models)
+foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows joined_pieces list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages scene_depth shared_materials shared_poses sound_categories sun_shadow_size tiny_models)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

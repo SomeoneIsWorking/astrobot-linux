@@ -114,6 +114,12 @@ struct MeshSlot {
                                base_vertex = 0x38, first_index = 0x40;
 };
 
+// A mesh drawn from an index buffer (vtable `mesh_draw_indexed_vtable`).
+struct IndexedMesh {
+  static constexpr std::size_t primitive_type = 0xa, first_vertex = 0xc, first_index = 0x10,
+                               indices = 0x18, vertex_buffer = 0x2c, index_buffer = 0x2e;
+};
+
 struct Material {
   static constexpr std::size_t flags = 0x20, key = 0x4c, vertex_layout = 0x5c;
 };

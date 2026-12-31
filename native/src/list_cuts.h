@@ -78,6 +78,7 @@ struct ListChoices {
   // shared_materials.h
   bool joined_grass : 1 = false;
   bool far_materials : 1 = false;
+  bool joined_pieces : 1 = false; // joined_pieces.h
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

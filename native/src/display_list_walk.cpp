@@ -5,6 +5,7 @@
 #include "guest_hook.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
+#include "joined_pieces.h"
 #include "lucent/log.h"
 
 #include <chrono>
@@ -100,7 +101,8 @@ public:
         m_binding_hook(*call.binding_hook, m_list.binding_hook),
         m_hook_values{call.value_0 != 0 ? call.value_0 : m_list.material_hook_value,
                       call.value_1 != 0 ? call.value_1 : m_list.material_hook_value},
-        m_binding_value(call.binding_value != 0 ? call.binding_value : m_list.binding_hook_value) {
+        m_binding_value(call.binding_value != 0 ? call.binding_value : m_list.binding_hook_value),
+        m_joins(!Culled && m_listener == nullptr && JoinedPieces::wanted()) {
   }
 
   void run(bool drawable) noexcept {
@@ -111,7 +113,7 @@ public:
         const bool last = index + 1 == m_list.count;
         visit(m_list.items[index], last ? nullptr : &m_list.items[index + 1]);
       }
-      if (m_instances_pending > 0) {
+      if (m_instances_pending > 0 || !m_pieces.empty()) {
         drawGroup(m_material, m_pass, m_mesh, nullptr);
       }
     }
@@ -156,9 +158,12 @@ private:
     const bool mesh_merges = callSlot<MeshSlot::merges, std::uint8_t>(mesh) != 0;
     const bool merges = m_listener == nullptr && mesh_merges;
     const bool other_pose = m_pose != nullptr ? !samePose(*m_pose, item) : item.bones != nullptr;
-    if (m_instances_pending >= kMaxInstances ||
-        (m_instances_pending > 0 &&
-         (!merges || other_pose || m_mesh != mesh || other_flag || rebind))) {
+    const auto held = m_pieces.instances() + m_instances_pending;
+    const bool ends = !merges || other_pose || other_flag || rebind;
+    if (m_joins && !ends && !m_other_data && m_pose == nullptr && m_instances_pending > 0 &&
+        m_mesh != mesh && held < kMaxInstances && JoinedPieces::fit(m_mesh, mesh)) {
+      holdGroup();
+    } else if (held >= kMaxInstances || (held > 0 && (ends || m_mesh != mesh))) {
       const bool bound = m_material != nullptr;
       drawGroup(bound ? m_material : material, bound ? m_pass : pass,
                 m_mesh != nullptr ? m_mesh : mesh, &item);
@@ -176,6 +181,10 @@ private:
       m_key = key;
     }
     if (!bindMesh(mesh)) {
+      if (!m_pieces.empty()) {
+        drawPieces(m_material, m_pass);
+      }
+      m_other_data = true;
       return;
     }
     if constexpr (!Culled) {
@@ -292,10 +301,77 @@ private:
     m_mesh = nullptr;
   }
 
+  // Keeps the pending instances for one draw with those of the next mesh.
+  void holdGroup() noexcept {
+    m_pieces.add({.mesh = m_mesh,
+                  .item_data = m_item_data,
+                  .first_instance = m_first_instance,
+                  .instances = m_instances_pending});
+    beginGroup();
+  }
+
+  void beginGroup() noexcept {
+    m_other_data = false;
+    m_item_data = 0;
+    m_pose = nullptr;
+    m_instances_pending = 0;
+    m_first_instance = m_instance_count;
+  }
+
+  void drawPieces(void *material, std::int32_t pass) noexcept {
+    const auto pieces = m_pieces.all();
+    m_packets.beginJoin();
+    drawPiece(pieces.front(), m_pieces.instances(), material, pass);
+    const bool joined = m_pieces.join(m_packets, m_context);
+    for (const auto &piece : pieces.subspan(1)) {
+      if (joined) {
+        count(piece.mesh, piece.instances);
+      } else {
+        drawPiece(piece, piece.instances, material, pass);
+      }
+    }
+    m_pieces.clear();
+  }
+
+  // Draws one with the arrays of `bound` instances.
+  void drawPiece(const JoinedPieces::Piece &piece, std::int32_t bound, void *material,
+                 std::int32_t pass) noexcept {
+    bindInstances(piece.first_instance, bound, piece.item_data, material, pass);
+    const auto mesh_lost = callSlot<MaterialSlot::draw, std::uint8_t>(material, m_context,
+                                                                      piece.mesh, piece.instances);
+    m_statistics.draws++;
+    count(piece.mesh, piece.instances);
+    if (mesh_lost == 1) {
+      forgetMesh();
+    }
+  }
+
+  void bindInstances(std::int32_t first, std::int32_t instances, std::uint64_t item_data,
+                     void *material, std::int32_t pass) noexcept {
+    callSlot<kInstancesBind>(m_instances, m_context, first, instances, material,
+                             std::uint32_t{Culled}, std::uint32_t{m_list.instance_flag});
+    if (item_data != 0) {
+      callSlot<MaterialSlot::item_data>(material, m_context, item_data, instances, pass);
+    }
+  }
+
+  void count(void *mesh, std::int32_t instances) noexcept {
+    const auto indices = callSlot<MeshSlot::index_count, std::int32_t>(mesh);
+    m_statistics.indices += indices;
+    m_statistics.drawn_indices += instances * indices;
+  }
+
   // Draws the pending instances. `item` is the one that made the walk draw now, null at the list's
   // end.
   void drawGroup(void *material, std::int32_t pass, void *mesh,
                  const DisplayListItem *item) noexcept {
+    if (!m_pieces.empty()) {
+      if (m_instances_pending > 0) {
+        holdGroup();
+      }
+      drawPieces(material, pass);
+      return;
+    }
     if constexpr (Culled) {
       placeArguments();
     }
@@ -307,11 +383,7 @@ private:
                           item->bone_values[1], std::uint32_t{item->bone_flag});
     }
     const auto instances = m_instances_pending;
-    callSlot<kInstancesBind>(m_instances, m_context, m_first_instance, instances, material,
-                             std::uint32_t{Culled}, std::uint32_t{m_list.instance_flag});
-    if (m_item_data != 0) {
-      callSlot<MaterialSlot::item_data>(material, m_context, m_item_data, instances, pass);
-    }
+    bindInstances(m_first_instance, instances, m_item_data, material, pass);
     std::uint8_t mesh_lost = 0;
     if constexpr (Culled) {
       mesh_lost = callSlot<MaterialSlot::draw_indirect, std::uint8_t>(
@@ -325,16 +397,11 @@ private:
     if (item != nullptr && item->bones != nullptr) {
       m_statistics.bone_binds++;
     }
-    const auto indices = callSlot<MeshSlot::index_count, std::int32_t>(mesh);
-    m_statistics.indices += indices;
-    m_statistics.drawn_indices += instances * indices;
+    count(mesh, instances);
     if (mesh_lost == 1) {
       forgetMesh();
     }
-    m_item_data = 0;
-    m_pose = nullptr;
-    m_instances_pending = 0;
-    m_first_instance = m_instance_count;
+    beginGroup();
   }
 
   // The list's argument address goes into its placeholder buffer, which the draw then names by id.
@@ -354,6 +421,7 @@ private:
   const Hook m_binding_hook;
   const std::uint64_t m_hook_values[2];
   const std::uint64_t m_binding_value;
+  const bool m_joins;
 
   DrawPackets m_packets;
 
@@ -368,9 +436,11 @@ private:
   std::uint16_t m_indices = kNoBuffer;
   std::uint8_t m_hook_flag = 0;
 
+  JoinedPieces m_pieces; // groups before the one being gathered, of its binding
   // The group being gathered.
   const DisplayListItem *m_pose = nullptr; // whose bones it is drawn with, null for none
   std::uint64_t m_item_data = 0;
+  bool m_other_data = false; // may be that of an item left out before the group
   std::int32_t m_instances_pending = 0;
   std::int32_t m_first_instance = 0;
   std::int32_t m_instance_count = 0;

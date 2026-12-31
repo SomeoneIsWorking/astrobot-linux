@@ -364,7 +364,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   `kept-far-shadows` draws the two far sun shadow maps only every second and fourth frame.
   `joined-grass` gives clumps of one grass mesh that differ only in their colour pattern one pattern, `far-materials` gives copies of scenery
   below 64 lines (of 1080) one material when theirs run the same shader, and `no-tiny-models` leaves out scenery below 12 lines until it is
-  above 14 again. Scenery is a list of names in `native/src/scenery.cpp`. Off for the player (plan 0022, part 9).
+  above 14 again. `joined-pieces` makes rigid meshes that follow each other under one material binding, in the same buffers, one draw of
+  many index ranges, when the renderer reads them (the fork's `docs/DRAW-RESOLVE.md`). Scenery is a list of names in `native/src/scenery.cpp`. Off for the player (plan 0022, part 9).
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   `ctl option NAME=VALUE...` sets port options as the options menu does (`serve --options-menu`, too): `render_resolution=720p` draws smaller
   from the next frame on. The session's own settings file keeps the change.
@@ -385,7 +386,7 @@ What a cut to the draw lists saves is counted on a recording, without the game (
 - Trials on the solid objects' lists, not in the library: `--below PX` leaves out lower models, `--still PX` gives lower skinned
   models their rest pose, `--one-material PX` gives all copies of a mesh one material, `--by-material` puts equal material, mesh
   and pose together, `--without MODEL` leaves a model out. As the library's choices do: `--joined-grass`, `--far-materials PX` and
-  `--tiny-models PX`; a recording does not hold what makes two materials unlike, so the first two count at most what the game would save.
+  `--tiny-models PX`, and `--joined-pieces` in every list, at most what the game would save, as the buffers of a mesh are not recorded; a recording does not hold what makes two materials unlike, so the first two count at most what the game would save.
 - Prices of the command processor, an estimate for ranking: a draw of a solid object that binds another material than the one before
   it costs 11 us, one that follows with the same material 4; a sun shadow draw 2.9, a depth prepass draw 4.9. From the ledgers of
   two Aerial Garden runs of 2026-12-29 (one a side, busy PC): with the recording's 1,004 material changes in both, they give
@@ -454,9 +455,10 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 |---|---|
 | `routes/title.json` | the title, taking input |
 | `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
-| `routes/lighter-lists.json` | the same spot, 300 frames for each new choice of `ctl lighter` in turn, twice, with the installed lists before, between and after |
+| `routes/lighter-lists.json` | the same spot, 370 frames for each new choice of `ctl lighter` and for 720p in turn, three times, with the installed lists in each round and at the end |
 
-`lighter-lists` needs `serve --native-control` and a fixed render size, or the game's own controller changes it between the windows: `--env ASTROBOT_OPTIONS FILE`
-with `{"render_resolution": "1080p"}` in FILE.
+`lighter-lists` needs `serve --native-control --options-menu`, as it sets the render size, and `--env KYTY_CP_GAP_STATS 1` for the command
+processor's ledger. Its `spot` steps let a window start only where the camera of the first one stood, and `keep` marks the session's folder so
+that cleaning up leaves it alone. The whole command and what its results decide: plan 0022, The next shared run.
 
 A route sends no input. Walking a level live through `ctl` is the last resort, after a small program that shows the defect.

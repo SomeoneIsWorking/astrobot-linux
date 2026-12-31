@@ -369,34 +369,108 @@ private:
 };
 
 DrawPackets::DrawPackets() noexcept : m_outer(s_current) {
-  s_current = rendererReads() ? this : nullptr;
+  s_current = reader() != Reader::Lacks ? this : nullptr;
 }
 
 DrawPackets::~DrawPackets() {
   s_current = m_outer;
 }
 
-bool DrawPackets::rendererReads() noexcept {
+DrawPackets::Reader DrawPackets::reader() noexcept {
   auto reader = s_reader.load(std::memory_order_relaxed);
   if (reader == Reader::Unknown) {
-    const auto version = reinterpret_cast<decltype(&KytyGpuDrawPacketVersion)>(
-        dlsym(RTLD_DEFAULT, "KytyGpuDrawPacketVersion"));
-    reader = version != nullptr && version() == KYTY_GPU_DRAW_GROUP_VERSION ? Reader::Reads
-                                                                            : Reader::Lacks;
+    const auto version = [](const char *name) {
+      const auto ask = reinterpret_cast<decltype(&KytyGpuDrawPacketVersion)>( //
+          dlsym(RTLD_DEFAULT, name));
+      return ask != nullptr ? ask() : 0;
+    };
+    reader = version("KytyGpuDrawPacketVersion") != KYTY_GPU_DRAW_GROUP_VERSION ? Reader::Lacks
+             : version("KytyGpuDrawPacketNewestVersion") >= KYTY_GPU_DRAW_GROUP_VERSION_RANGES
+                 ? Reader::Ranges
+                 : Reader::Draws;
     if (s_reader.exchange(reader, std::memory_order_relaxed) == Reader::Unknown) {
       lucent::info("native", "draws of one material go to the renderer {}",
-                   reader == Reader::Reads ? "as draws" : "as register packets");
+                   reader == Reader::Lacks   ? "as register packets"
+                   : reader == Reader::Draws ? "as draws"
+                                             : "as draws and ranges");
     }
   }
-  return reader == Reader::Reads;
+  return reader;
+}
+
+bool DrawPackets::rendererJoins() noexcept {
+  return reader() == Reader::Ranges;
+}
+
+bool DrawPackets::join(void *context, std::span<const KytyGpuDrawRange> ranges) noexcept {
+  constexpr std::uint32_t kDrawWords = 5;
+  constexpr std::uint32_t kNewWords = 1 + kGroupWords + kRowWords;
+  constexpr std::uint32_t kRangeWords = sizeof(KytyGpuDrawRange) / 4;
+  constexpr std::size_t kMostRanges = 64;
+  auto *const commands = &field<std::byte>(field<void *>(context, 0), State::commands);
+  auto *const end = field<std::uint32_t *>(commands, kCursor);
+  if (s_current != this || m_draws != 1 || !rendererJoins() || ranges.empty() ||
+      ranges.size() > kMostRanges) {
+    return false;
+  }
+  const auto table = static_cast<std::uint32_t>(ranges.size()) * kRangeWords;
+  auto *packet = m_packet;
+  KytyGpuDrawGroup group{};
+  KytyGpuDrawRow row{};
+  std::uint32_t *row_at = nullptr;
+  if (packet != nullptr && m_packet_end == end) {
+    std::memcpy(&group, packet + 1, sizeof(group));
+    row_at = end - group.row_words;
+    std::memcpy(&row, row_at, sizeof(row));
+    if ((group.flags & KYTY_GPU_DRAW_GROUP_INDIRECT) != 0 ||
+        CommandMemory::freeWords(commands) < table) {
+      return false;
+    }
+  } else {
+    packet = end - kDrawWords;
+    if (end - field<std::uint32_t *>(commands, 0) < kDrawWords ||
+        *packet != header(Operation::DrawIndexOffset, kDrawWords) ||
+        CommandMemory::freeWords(commands) < kNewWords - kDrawWords + table) {
+      return false;
+    }
+    std::memcpy(row.draw, packet + 1, sizeof(row.draw));
+    group = {.magic = KYTY_GPU_DRAW_GROUP_MAGIC,
+             .version = KYTY_GPU_DRAW_GROUP_VERSION,
+             .stages = 0,
+             .flags = 0,
+             .draws = 1,
+             .row_words = kRowWords,
+             .stage = {}};
+    row_at = packet + 1 + kGroupWords;
+  }
+  if (row.draw[1] != ranges.front().first_index || row.draw[2] != ranges.front().index_count) {
+    return false;
+  }
+  group.version = KYTY_GPU_DRAW_GROUP_VERSION_RANGES;
+  row.sets |= KYTY_GPU_DRAW_RANGES;
+  row.draw[1] = 0; // the packet's only ranges
+  row.draw[2] = static_cast<std::uint32_t>(ranges.size());
+  std::memcpy(packet + 1, &group, sizeof(group));
+  std::memcpy(row_at, &row, sizeof(row));
+  auto *const ranges_at = row_at + group.row_words;
+  std::memcpy(ranges_at, ranges.data(), ranges.size_bytes());
+  auto *const new_end = ranges_at + table;
+  *packet = header(Operation::Nothing, static_cast<std::uint32_t>(new_end - packet));
+  field<std::uint32_t *>(commands, kCursor) = new_end;
+  m_packet = nullptr;
+  return true;
 }
 
 DrawPackets::Draw::Draw(void *state) noexcept : m_packets(s_current), m_state(state) {
-  if (m_packets == nullptr || !m_packets->m_follows) {
+  if (m_packets == nullptr) {
     return;
   }
   auto *const commands = &field<std::byte>(state, State::commands);
-  m_begin = field<std::uint32_t *>(commands, kCursor);
+  m_start = field<std::uint32_t *>(commands, kCursor);
+  if (!m_packets->m_follows) {
+    return;
+  }
+  m_begin = m_start;
   m_bounds[0] = field<std::uint64_t>(commands, 0x0);
   m_bounds[1] = field<std::uint64_t>(commands, 0x8);
   for (std::size_t index = 0; index < kRecords; ++index) {
@@ -412,6 +486,9 @@ DrawPackets::Draw::Draw(void *state) noexcept : m_packets(s_current), m_state(st
 void DrawPackets::Draw::written() const noexcept {
   if (m_packets == nullptr) {
     return;
+  }
+  if (field<std::uint32_t *>(&field<std::byte>(m_state, State::commands), kCursor) != m_start) {
+    m_packets->m_draws++;
   }
   if (m_begin != nullptr) {
     m_packets->replace(*this);

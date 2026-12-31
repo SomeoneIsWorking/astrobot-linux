@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 // Draws of one material binding as the port's own packets, which the PC renderer reads as draws
 // (kytyGpuDrawPacket.h of the fork).
@@ -36,7 +37,8 @@ public:
 
     DrawPackets *m_packets;
     void *m_state;
-    std::uint32_t *m_begin = nullptr;
+    std::uint32_t *m_begin = nullptr; // null for a draw that stays as it is
+    std::uint32_t *m_start = nullptr;
     std::uint64_t m_bounds[2]{}; // of the command buffer's memory
     std::array<Arguments, kRecords> m_before{};
   };
@@ -52,16 +54,24 @@ public:
     m_packet = nullptr;
   }
 
-  // Whether the renderer reads the packets; asked of the one that is loaded unless told.
-  static void readByRenderer(bool read) noexcept {
-    s_reader.store(read ? Reader::Reads : Reader::Lacks, std::memory_order_relaxed);
+  // Makes the one draw written since `beginJoin` one of all these ranges, the first of them what it
+  // draws now. False when it stays as it is.
+  void beginJoin() noexcept {
+    m_draws = 0;
+  }
+  bool join(void *context, std::span<const KytyGpuDrawRange> ranges) noexcept;
+  [[nodiscard]] static bool rendererJoins() noexcept;
+
+  // What the renderer reads; asked of the one that is loaded unless told.
+  enum class Reader : std::uint8_t { Unknown, Lacks, Draws, Ranges };
+  static void readByRenderer(Reader reader) noexcept {
+    s_reader.store(reader, std::memory_order_relaxed);
   }
 
 private:
   class Written;
-  enum class Reader : std::uint8_t { Unknown, Reads, Lacks };
 
-  [[nodiscard]] static bool rendererReads() noexcept;
+  [[nodiscard]] static Reader reader() noexcept;
   void replace(const Draw &draw) noexcept;
 
   static inline std::atomic<Reader> s_reader{Reader::Unknown};
@@ -69,6 +79,7 @@ private:
 
   DrawPackets *const m_outer;
   bool m_follows = false;
+  std::uint32_t m_draws = 0;         // that wrote anything, since `beginJoin`
   std::uint32_t *m_packet = nullptr; // the last one, open for rows
   std::uint32_t *m_packet_end = nullptr;
 };

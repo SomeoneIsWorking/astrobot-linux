@@ -91,7 +91,10 @@ Weight Weigher::weigh(const RecordedList &recorded, std::vector<Lent> &lent,
   if (ListCuts::takesHidden(recorded.header.bucket)) {
     still();
   }
-  const auto lighter = groups();
+  auto lighter = groups();
+  if (m_changes.trial.joined_pieces) {
+    joinPieces(lighter);
+  }
   result.lighter_draws = lighter.size();
   result.neighbours = compare(lighter);
   for (std::size_t i = 0; i < lighter.size(); ++i) {
@@ -320,6 +323,23 @@ Neighbours Weigher::compare(std::span<const DrawArguments> groups) const {
             : (pose ? result.other_mesh : result.other_both));
   }
   return result;
+}
+
+void Weigher::joinPieces(std::vector<DrawArguments> &groups) const {
+  const auto rigid = [this](const DrawArguments &group) {
+    const auto &item = m_items[static_cast<std::size_t>(group.first_item)];
+    return item.bones == nullptr && merges(static_cast<Stub *>(item.mesh)) != 0;
+  };
+  std::vector<DrawArguments> joined;
+  for (std::size_t i = 0; i < groups.size(); ++i) {
+    if (i > 0 && !binds(groups, i) && rigid(groups[i]) && rigid(joined.back()) &&
+        joined.back().items + groups[i].items <= kMaxInstances) {
+      joined.back().items += groups[i].items;
+    } else {
+      joined.push_back(groups[i]);
+    }
+  }
+  groups = std::move(joined);
 }
 
 std::vector<DrawArguments> Weigher::groups() {

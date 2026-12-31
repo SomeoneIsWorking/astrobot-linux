@@ -92,6 +92,7 @@ struct Run {
   std::vector<Words> chunks; // of commands, the last one missing
   std::uint32_t *begin;
   std::size_t used = 0; // of the pool
+  bool still = false;   // no argument changes
 
   std::uint64_t below(std::uint64_t limit) {
     return random() % limit;
@@ -215,7 +216,7 @@ std::uint32_t pipelineKind(Object *) {
 void constantsFlush(void *, void *commands) {
   auto &world = *run->world;
   for (std::size_t index = 0; index < kRecords; ++index) {
-    if (!recordUsed(world, index)) {
+    if (!recordUsed(world, index) || run->still) {
       continue;
     }
     const auto slots = argumentSlots(world.shaders[index]);
@@ -256,7 +257,7 @@ struct Draw {
 };
 
 struct Counts {
-  std::size_t draws = 0, rows = 0, groups = 0, longest = 0;
+  std::size_t draws = 0, rows = 0, groups = 0, longest = 0, ranges = 0;
 };
 
 [[noreturn]] void fail(const char *what) {
@@ -332,11 +333,12 @@ private:
     }
   }
 
-  // Of the user configuration (0x64) a draw of the game sets the first vertex only, so no list reaches
-  // the emitter's check for another one.
+  // Of the user configuration (0x64) a draw of the game sets the first vertex only, so no list
+  // reaches the emitter's check for another one.
   void registers(std::uint32_t operation, std::span<const RegisterEntry> entries) {
     for (const auto &entry : entries) {
-      if (entry.offset == pointer<RegisterEntry>(symbols::register_index_offset)->offset) {
+      if (operation == 0x64 &&
+          entry.offset == pointer<RegisterEntry>(symbols::register_index_offset)->offset) {
         m_registers[7] = entry.value;
       } else {
         m_before.insert(m_before.end(), {operation, entry.offset, entry.value});
@@ -419,8 +421,12 @@ private:
     KytyGpuDrawGroup group;
     std::memcpy(&group, body.data(), sizeof(group));
     auto rows = body.subspan(sizeof(group) / 4);
-    if (group.version != KYTY_GPU_DRAW_GROUP_VERSION ||
-        rows.size() != std::size_t{group.draws} * group.row_words) {
+    const auto row_words = std::size_t{group.draws} * group.row_words;
+    m_ranges = {};
+    if (group.version == KYTY_GPU_DRAW_GROUP_VERSION_RANGES && rows.size() > row_words) {
+      m_ranges = rows.subspan(row_words);
+      rows = rows.first(row_words);
+    } else if (group.version != KYTY_GPU_DRAW_GROUP_VERSION || rows.size() != row_words) {
       fail("a packet's lengths are wrong");
     }
     m_counts.groups++;
@@ -507,8 +513,32 @@ private:
     const bool indirect = (group.flags & KYTY_GPU_DRAW_GROUP_INDIRECT) != 0;
     std::uint32_t packet[5]{header(indirect ? 0x25 : 0x35, 5)};
     std::ranges::copy(row.draw, packet + 1);
-    draw(packet);
     m_counts.rows++;
+    if ((row.sets & KYTY_GPU_DRAW_RANGES) == 0) {
+      draw(packet);
+      return;
+    }
+    // Each as a draw of its own would be.
+    const auto first_vertex = m_registers[7];
+    const auto instances = m_registers[0];
+    std::uint32_t first_instance = 0;
+    for (std::uint32_t i = 0; i < row.draw[2]; ++i) {
+      KytyGpuDrawRange range;
+      const auto words = m_ranges.subspan((row.draw[1] + i) * sizeof(range) / 4, sizeof(range) / 4);
+      std::memcpy(&range, words.data(), sizeof(range));
+      packet[1] = packet[3] = range.index_count;
+      packet[2] = range.first_index;
+      m_registers[7] = first_vertex + static_cast<std::uint32_t>(range.base_vertex);
+      m_registers[0] = range.instances;
+      if (range.first_instance != first_instance) {
+        fail("a range does not go on with the next instance");
+      }
+      first_instance += range.instances;
+      draw(packet);
+      m_counts.ranges++;
+    }
+    m_registers[7] = first_vertex;
+    m_registers[0] = instances;
   }
 
   World &m_world;
@@ -518,6 +548,7 @@ private:
   std::array<std::uint32_t, 8> m_registers{};
   std::vector<std::uint32_t> m_before;
   std::vector<Draw> m_draws;
+  Words m_ranges; // of the packet that is read
 };
 
 struct Vtables {
@@ -593,7 +624,12 @@ public:
             mesh_indirect(m_world.mesh, context, 0, static_cast<std::uint32_t>(run->below(4) * 32),
                           static_cast<std::uint32_t>(run->below(4) * 32));
           } else {
-            mesh(m_world.mesh, context, static_cast<std::uint32_t>(1 + run->below(2)));
+            const auto instances = static_cast<std::uint32_t>(1 + run->below(2));
+            if (walk) {
+              walk->beginJoin();
+            }
+            mesh(m_world.mesh, context, instances);
+            drawPieces(mesh, instances, walk ? &*walk : nullptr);
           }
         }
       }
@@ -662,6 +698,51 @@ private:
     at<std::uint64_t>(0x6688) = (run->random() >> 16u) & ~std::uint64_t{1};
     astrobot::dirtyBits(m_world.state) |= Dirty::vertices | Dirty::index_buffer;
     astrobot::dirtyBits(m_world.state) |= run->random() & (Dirty::index_count | Dirty::index_size);
+  }
+
+  // Other parts of the index buffer with nothing else changed: draws of their own, or ranges of the
+  // last one.
+  void drawPieces(decltype(&DrawCalls::mesh) mesh, std::uint32_t instances, DrawPackets *walk) {
+    if (!run->oneIn(3)) {
+      return;
+    }
+    const auto read = [this, instances] {
+      return KytyGpuDrawRange{.first_index = field<std::uint32_t>(m_world.mesh, 0x10),
+                              .index_count = field<std::uint32_t>(m_world.mesh, 0x18),
+                              .base_vertex = field<std::int32_t>(m_world.mesh, 0xc),
+                              .first_instance = 0,
+                              .instances = instances};
+    };
+    std::vector<KytyGpuDrawRange> pieces{read()};
+    const auto first_vertex = pieces[0].base_vertex;
+    for (auto count = 1 + run->below(40); count > 0; --count) {
+      pieces.push_back({.first_index = static_cast<std::uint32_t>(run->below(1000)),
+                        .index_count = static_cast<std::uint32_t>(run->below(1000)),
+                        .base_vertex = static_cast<std::int32_t>(run->below(3)),
+                        .first_instance = pieces.back().first_instance + pieces.back().instances,
+                        .instances = static_cast<std::uint32_t>(1 + run->below(3))});
+    }
+    if (walk != nullptr) {
+      auto ranges = pieces;
+      for (auto &range : ranges) {
+        range.base_vertex -= first_vertex;
+      }
+      if (walk->join(static_cast<void *>(m_world.context), ranges)) {
+        return;
+      }
+    }
+    const auto put = [this](const KytyGpuDrawRange &piece) {
+      field<std::uint32_t>(m_world.mesh, 0x10) = piece.first_index;
+      field<std::uint32_t>(m_world.mesh, 0x18) = piece.index_count;
+      field<std::int32_t>(m_world.mesh, 0xc) = piece.base_vertex;
+    };
+    run->still = true;
+    for (std::size_t i = 1; i < pieces.size(); ++i) {
+      put(pieces[i]);
+      mesh(m_world.mesh, static_cast<void *>(m_world.context), pieces[i].instances);
+    }
+    run->still = false;
+    put(pieces[0]);
   }
 
   // What the walk and a material do before a draw, and now and then what a row does not hold.
@@ -775,7 +856,7 @@ int test(const char *executable) {
   pointer<std::uint64_t>(kIndexBits)[1] = 1;
   pointer<std::uint64_t>(kBlendBits)[0] = 0xffc00000;
   pointer<std::uint64_t>(kBlendBits)[1] = 1;
-  DrawPackets::readByRenderer(true);
+  DrawPackets::readByRenderer(DrawPackets::Reader::Ranges);
 
   const auto world = std::make_unique<World>();
   Vtables vtables;
@@ -819,10 +900,12 @@ int test(const char *executable) {
     }
   }
   std::printf(
-      "draw packets: %lu runs, %zu draws the same, %zu of them in %zu packets of up to %zu\n",
-      kSeeds, counts.draws, counts.rows, counts.groups, counts.longest);
+      "draw packets: %lu runs, %zu draws the same, %zu of them in %zu packets of up to %zu, %zu as "
+      "ranges\n",
+      kSeeds, counts.draws, counts.rows, counts.groups, counts.longest, counts.ranges);
   // Many of the draws, and packets of several.
-  return counts.rows * 2 > counts.draws && counts.rows * 3 > counts.groups * 4 && wanted.rows == 0
+  return counts.rows * 2 > counts.draws - counts.ranges && counts.ranges > 0 &&
+                 counts.rows * 3 > counts.groups * 4 && wanted.rows == 0
              ? 0
              : 1;
 }

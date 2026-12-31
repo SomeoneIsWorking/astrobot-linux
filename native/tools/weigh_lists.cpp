@@ -485,6 +485,7 @@ int main(int argc, char **argv) {
       "  --joined-grass    clumps of one grass mesh take one material\n"
       "  --far-materials P the same for copies of scenery lower than this\n"
       "  --tiny-models P   scenery lower than this is left out\n"
+      "  --joined-pieces   rigid meshes that follow each other in a binding are one draw, in every list\n"
       "  --by-material     equal material, mesh and pose follow each other\n"
       "  --without MODEL   leaves a model out of every list; may be repeated\n";
   try {
@@ -508,6 +509,8 @@ int main(int argc, char **argv) {
         report.neighbours = true;
       } else if (argument == "--sizes") {
         report.sizes = true;
+      } else if (argument == "--joined-pieces") {
+        changes.trial.joined_pieces = true;
       } else if (argument == "--by-material") {
         changes.trial.by_material = true;
       } else if (argument == "--draws" && i + 1 < argc) {

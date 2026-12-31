@@ -21,7 +21,7 @@ from tools import menu_pages  # noqa: E402
 
 BUILD = LIBRARY.parent
 TESTS = ("display_list_arrays_test", "display_list_build_test", "display_list_walk_test", "draw_layer_test",
-         "draw_packets_test", "far_shadows_test", "list_choices_test", "menu_pages_test",
+         "draw_packets_test", "far_shadows_test", "joined_pieces_test", "list_choices_test", "menu_pages_test",
          "option_commands_test", "options_menu_test", "output_volumes_test", "render_levels_test", "render_stages_test",
          "scene_depth_test", "shared_materials_test", "shared_poses_test", "sound_categories_test", "sun_shadow_size_test",
          "tiny_models_test")

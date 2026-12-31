@@ -281,6 +281,11 @@ rest is warm-up). The capture is from before today's cuts:
   | all three | 385 | 348 | 4.0 |
 
   `no-tiny-models` is worth less than C in the table above because it leaves out scenery only: grass, animals, coins, boxes and characters stay.
+- `joined-pieces` is A with instance numbers, built 12-31, off for the player: one draw holds up to 64 instances, each mesh a range of the
+  index buffer with its first instance. In the renderer a range costs 97 instructions and a draw 15,383 (its test program, the switches of
+  `aerial-4`). What the ranges cost its recording thread and the chip is not measured.
+  A renderer that reads ranges draws `aerial-4`, which holds none, as before: the six targets are identical, and 149.7 and 150.4 M instructions a
+  frame stand against 150.2 and 150.0. No joined garden list has been drawn yet: that capture lacks what the lists are made from.
 - Grass joins only when the constants the game prepares for the two materials are equal in every number but the two of the pattern, and their
   textures and state too. So its vertices are where the depth pass put them, and that pass needs nothing: its lists already have one material for a
   mesh. `shared_materials_test` checks it with the game's own code, and that no copy changes its look while the camera moves.

@@ -129,25 +129,18 @@ void DrawCalls::indexedIndirect(void *state, std::uint32_t primitive_type, std::
   draw.written();
 }
 
-namespace {
-struct Mesh {
-  static constexpr std::size_t primitive_type = 0xa, first_vertex = 0xc, first_index = 0x10,
-                               indices = 0x18;
-};
-} // namespace
-
 void DrawCalls::mesh(void *mesh, void *context, std::uint32_t instances) noexcept {
-  indexed(field<void *>(context, 0), field<std::uint8_t>(mesh, Mesh::primitive_type),
-          field<std::uint32_t>(mesh, Mesh::indices), instances,
-          field<std::uint32_t>(mesh, Mesh::first_index),
-          field<std::uint32_t>(mesh, Mesh::first_vertex));
+  indexed(field<void *>(context, 0), field<std::uint8_t>(mesh, IndexedMesh::primitive_type),
+          field<std::uint32_t>(mesh, IndexedMesh::indices), instances,
+          field<std::uint32_t>(mesh, IndexedMesh::first_index),
+          field<std::uint32_t>(mesh, IndexedMesh::first_vertex));
 }
 
 void DrawCalls::meshIndirect(void *mesh, void *context, std::uint32_t buffer,
                              std::uint32_t buffer_offset, std::uint32_t argument_offset) noexcept {
-  indexedIndirect(field<void *>(context, 0), field<std::uint8_t>(mesh, Mesh::primitive_type),
+  indexedIndirect(field<void *>(context, 0), field<std::uint8_t>(mesh, IndexedMesh::primitive_type),
                   buffer, buffer_offset, argument_offset,
-                  field<std::uint32_t>(mesh, Mesh::first_vertex));
+                  field<std::uint32_t>(mesh, IndexedMesh::first_vertex));
 }
 
 namespace {
