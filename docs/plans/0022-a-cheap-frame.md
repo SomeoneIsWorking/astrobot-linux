@@ -959,7 +959,13 @@ and the prepass alone.
 - `ground_cloud_*`, quicksand, all shots and all power-ups stay.
 
 **Only a run of the game can show** the look, whether the distance appearing on approach disturbs, that the sparks are still there, and the real saving. `routes/cut-pictures.json` is prepared for it (one hidden
-run, nine pictures at one spot, each cut between two of the installed picture, and a new recording that holds the models' files). A walk is needed for the appearing; still pictures do not show it.
+run, six pictures at one spot, the installed one first and last, and a new recording that holds the models' files). A walk is needed for the appearing; still pictures do not show it.
+
+```sh
+uv run --frozen python -m astrobot_probe serve --hidden --renderer ours --save level-20261205 --level underwater_aerial_garden \
+  --preset performance --width 1920 --height 1080 --options-menu --native-control --native-file build/native-cuts/astrobot_native.so
+uv run --frozen python -m astrobot_probe ctl route routes/cut-pictures.json
+```
 
 ### Passes committed by several threads, 12-31
 
