@@ -1,0 +1,15 @@
+[
+ {"keep": "until the results of the snowy_canyon run are in plan 0022"},
+ {"wait_log": "Level has started: bumper_enemy_snowy_canyon", "timeout_s": 300},
+ {"option": {"render_resolution": "1080p", "fsr_upscaling": "off", "frame_generation": "off"}},
+ {"lighter": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces"]},
+ {"wait_frames": 300},
+ {"spot": 180},
+ {"steady": 180},
+ {"spot": 60},
+ {"measure": "snowy-canyon", "frames": 240},
+ {"screenshot": "snowy-canyon"},
+ {"record_lists": "snowy-canyon"},
+ {"spot": 60},
+ {"capture_choices": {"same": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces"], "no-tiny-models": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models", "joined-pieces", "no-tiny-models"], "hidden-drawn": ["shared-poses", "no-depth-prepass", "no-small-shadows", "joined-pieces"], "pieces-apart": ["shared-poses", "no-depth-prepass", "no-small-shadows", "no-hidden-models"]}}
+]

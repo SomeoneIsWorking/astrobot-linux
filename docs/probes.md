@@ -499,6 +499,7 @@ Stripped libraries (the installed `kyty_gpu.so`) report addresses; `--renderer o
 | `routes/title.json` | the title, taking input |
 | `routes/level-quick.json` | the path of Aerial Garden (`--level underwater_aerial_garden`), measured for 300 frames (the measure default) |
 | `routes/lighter-lists.json` | the same spot, 370 frames for each new choice of `ctl lighter` and for 720p in turn, three times, with the installed lists in each round and at the end |
+| `routes/snowy-canyon.json` | the landing in Snowy Canyon (`--level bumper_enemy_snowy_canyon`): one window, the display lists and a capture; its command is in plan 0022 |
 
 `lighter-lists` needs `serve --native-control --options-menu`, as it sets the render size, and `--env KYTY_CP_GAP_STATS 1` for the command
 processor's ledger. Its `spot` steps let a window start only where the camera of the first one stood, and `keep` marks the session's folder so

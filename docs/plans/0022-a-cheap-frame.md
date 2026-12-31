@@ -619,6 +619,25 @@ Where the thread's time goes in `same` (profile, 25.5 ms a frame in its own code
 
 The parts overlap where one calls another.
 
+### The slowest level played: `snowy_canyon`, not run yet
+
+In the real play session of 12-31 (issue 0005, end) `snowy_canyon` ran at 52 fps in the middle and 45 in the slowest tenth, at the render size Dynamic. By
+that log's frame numbers its first 75 s, from the landing on, ran at 41 to 58, so the landing itself is a slow place and nobody has to walk. One start, about 5 minutes:
+
+```sh
+uv run --frozen python -m astrobot_probe serve --hidden --save level-20261205 --level bumper_enemy_snowy_canyon \
+  --preset performance --width 1920 --height 1080 --options-menu --native-control --gpu-time alternate \
+  --cp-capture snowy-1 --env KYTY_CP_GAP_STATS 1 --env KYTY_CP_GAP_STATS_INTERVAL_MS 3000
+uv run --frozen python -m astrobot_probe ctl route routes/snowy-canyon.json
+```
+
+- The route waits until the camera stands and the frame rate has settled, measures one window of 240 frames with the installed choices at 1080p, takes a
+  picture and the display lists of two frames, and records 30 frames as the capture `snowy-1`, last.
+- Its sets: `same` (installed), `no-tiny-models`, and two that take one installed cut back to show what it is worth there: `hidden-drawn` and `pieces-apart`.
+- What it has to show: a spot that stands still, the frame time with the thread's idle time and the chip's busy time (which of the two is the limit), and
+  `[capture] snowy-1: ok`. Everything after that is replays and `weigh_lists`.
+- Not known before the run: whether the level starts by its name alone from this save, as Aerial Garden does; the first `wait_log` fails after 5 minutes if not.
+
 ### The BDA pass, and what a replay's time holds that the game's does not
 
 Counted 12-31 in the profile of `joined-pieces` (20 frames after warm-up, 23.3 ms a frame in the thread's own code) and in the game's logs:
