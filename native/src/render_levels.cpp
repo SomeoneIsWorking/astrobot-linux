@@ -26,7 +26,6 @@ struct Size {
   std::uint32_t width;
   std::uint32_t height;
 };
-constexpr float kAspect = 16.0F / 9;
 constexpr float kUpscale = 1.5F; // FSR's "Quality"
 constexpr std::array<Size, RenderLevels::kExtra> kSizes{{{1600, 900}, {1280, 720}}};
 
@@ -272,8 +271,7 @@ std::uint32_t RenderLevels::width(std::int32_t level) noexcept {
 }
 
 std::int32_t RenderLevels::fitting(RendererWindow::Size window, bool upscaled) noexcept {
-  const auto picture =
-      std::min(static_cast<float>(window.width), static_cast<float>(window.height) * kAspect);
+  const auto picture = window.pictureWidth();
   const auto wanted = upscaled ? picture / kUpscale : picture;
   std::int32_t nearest = k1080p;
   const auto distance = [wanted](std::int32_t level) {
@@ -288,10 +286,10 @@ std::int32_t RenderLevels::fitting(RendererWindow::Size window, bool upscaled) n
 }
 
 void *RenderLevels::beginFrame(void *world) noexcept {
-  s_upscale_changed = FrameUpscale::take();
+  const auto window = RendererWindow::size();
+  s_upscale_changed = FrameUpscale::take(window);
   auto level = chosen();
   if (level == kAuto) {
-    const auto window = RendererWindow::size();
     level = window.width != 0 ? fitting(window, FrameUpscale::next()) : kDynamic;
   }
   if (level != kDynamic) {
@@ -332,14 +330,19 @@ void *RenderLevels::buildStages(void *world) noexcept {
 }
 
 void *&RenderLevels::mainStage(void *world, std::size_t level) noexcept {
-  const auto reduced = std::ranges::find(kReduced, level);
-  if (FrameUpscale::next() && reduced != kReduced.end()) {
-    return s_full_post[static_cast<std::size_t>(reduced - kReduced.begin())];
-  }
   auto &mains = guest::field<Stages>(world, kWorldStages)[kMain];
-  // Levels 1 and 2 differ in the post-processing only.
-  return level < kGame ? mains[FrameUpscale::next() && level == 1 ? 2 : level]
-                       : s_stages[kMain][level - kGame];
+  if (FrameUpscale::next()) {
+    const bool full = FrameUpscale::fullOutput(width(static_cast<std::int32_t>(level)));
+    const auto *const reduced = std::ranges::find(kReduced, level);
+    if (full && reduced != kReduced.end()) {
+      return s_full_post[static_cast<std::size_t>(reduced - kReduced.begin())];
+    }
+    // These two differ in the post-processing only.
+    if (level == 1 || level == 2) {
+      return mains[full ? 2 : 1];
+    }
+  }
+  return level < kGame ? mains[level] : s_stages[kMain][level - kGame];
 }
 
 void *RenderLevels::useStages(void *world) noexcept {

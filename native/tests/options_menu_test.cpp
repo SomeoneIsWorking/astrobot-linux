@@ -249,12 +249,12 @@ int withoutFsr(const std::filesystem::path &file) {
   if (upscaling.shown() == "off") {
     upscaling.step(symbols::ui_plain_row_next);
   }
-  (void)FrameUpscale::take();
+  (void)FrameUpscale::take({});
   failed += check(FrameUpscale::next(), "FSR upscales");
 
   page.cursor() = 2;
   g_renderer.cannot = {KYTY_GPU_OPTION_FSR_UPSCALING};
-  failed += check(FrameUpscale::take() && !FrameUpscale::next(),
+  failed += check(FrameUpscale::take({}) && !FrameUpscale::next(),
                   "once FSR has failed the next frame is the game's own");
   scroller.frame();
   failed += check(shows(false, true) && upscaling.drawn() == -1 && no_upscaling.drawn() == 1,
@@ -265,12 +265,12 @@ int withoutFsr(const std::filesystem::path &file) {
   const auto told = g_renderer.told;
   no_upscaling.step(symbols::ui_plain_row_next);
   no_upscaling.step(symbols::ui_plain_row_previous);
-  failed += check(saved(file) == before && g_renderer.told == told && !FrameUpscale::take(),
+  failed += check(saved(file) == before && g_renderer.told == told && !FrameUpscale::take({}),
                   "stepping that row changes nothing");
   failed += check(PortOptions(file).values().at("fsr_upscaling") == "on", "the choice is kept");
   g_renderer.cannot.clear();
   scroller.frame();
-  failed += check(shows(true, true) && upscaling.shown() == "on" && FrameUpscale::take() &&
+  failed += check(shows(true, true) && upscaling.shown() == "on" && FrameUpscale::take({}) &&
                       FrameUpscale::next(),
                   "and holds again where FSR can run");
 
@@ -281,7 +281,7 @@ int withoutFsr(const std::filesystem::path &file) {
   failed += check(shows(false, false) && no_generation.drawn() == drawn,
                   "a closed menu draws nothing of it");
   FrameUpscale::start(true);
-  failed += check(FrameUpscale::take() && !FrameUpscale::next(),
+  failed += check(FrameUpscale::take({}) && !FrameUpscale::next(),
                   "a start with FSR on such a device has the game's own frames");
   Row later("fsr_upscaling", {"off", "on"});
   Row instead("fsr_upscaling_unavailable", {"unavailable"});
@@ -372,12 +372,12 @@ int menu(const std::filesystem::path &file) {
   failed += check(g_renderer.told[KYTY_GPU_OPTION_FRAME_GENERATION] == 0,
                   "generated frames stop at once");
   upscaling.step(symbols::ui_plain_row_next);
-  failed += check(g_renderer.told[KYTY_GPU_OPTION_FSR_UPSCALING] == 1 && FrameUpscale::take() &&
+  failed += check(g_renderer.told[KYTY_GPU_OPTION_FSR_UPSCALING] == 1 && FrameUpscale::take({}) &&
                       FrameUpscale::next(),
                   "FSR upscales from the next frame on");
   g_renderer.takes = 0; // as with DLSS
   upscaling.step(symbols::ui_plain_row_previous);
-  failed += check(!FrameUpscale::take() && FrameUpscale::next(),
+  failed += check(!FrameUpscale::take({}) && FrameUpscale::next(),
                   "the frames stay as the renderer upscales them");
   g_renderer.takes = 1;
   scroller.frame();

@@ -325,7 +325,7 @@ uv run --no-project python <re-harness>/tools/perf_compare.py A1.log A2.log --vs
 `serve --gpu-time MODE` (our renderer) times the GPU's work with Vulkan timestamps in sampled frames
 of each `measure` window (`astrobot_probe/gpu_time.py`). It turns on the fork's GPU op profiler
 (`gpuOpProfiler.h`: `KYTY_GPU_OP_PROFILE=0.1`, output in `<session>/gpuops/`) gated by
-`KYTY_GPU_OP_PROFILE_GATE`: a capture of one whole frame starts at most every 0.1 s, and only while
+`KYTY_GPU_OP_PROFILE_GATE`: a capture of one whole frame, from flip to flip as recorded, starts at most every 0.1 s, and only while
 the gate file exists, which the `measure` step creates at its start and removes at its end. The step
 then waits for every capture the renderer logged as `started` to be `written` and keeps one entry per
 frame in `<label>-gpu.json`: busy time (the guest command buffers' spans) and the gaps between them

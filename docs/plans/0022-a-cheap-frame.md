@@ -372,7 +372,7 @@ What can go, all savings estimated:
 | fewer flowers, `--flowers 1/2` (built) | 1 at most | 5 % | half the yellow clusters at the path |
 | coarser models (part 2, built) | not known here | of 26 % | coarser shapes |
 | images not read back from memory just before they are overwritten (below) | 0.2 to 0.3 | 1 to 2 % | nothing |
-| the output pass at the window's size, not 4K (below) | about 0.3 | 2 % | text and thin edges a little rougher on a 1080p window |
+| the output pass at the window's size, not 4K (below, built) | 0.2 to 0.3 in a window of 1080p, 0 at 4K | 2 % | edges a little rougher in a 1080p window |
 | the distortion and half-size particles left out | 0.2 to 0.4 | 2 % | no shimmer, fewer soft particles |
 
 - The renderer's own 3.6 ms are not all overhead: that time holds the end of the draws and compute its barriers wait for.
@@ -472,13 +472,30 @@ full screens. That took 0.65 to 0.70 ms on 12-08 (issue 0005).
 ### The output pass at the window's size
 
 After the temporal upscale four targets of 2432x1368 are written (13.3 M pixels), then the output at 3840x2160 (8.3 M). A 1080p window shows 2.1 M.
+Built on 12-31 as coarse shading, off until its pictures are seen: `KYTY_COARSE_OUTPUT=1` shades the output pass (`ps:2c354544`) once for each 2x2
+pixels when the window shows the picture at half its size or smaller (`coarseShading.*`, with `KYTY_COARSE_TRANSPARENTS`'s own rate). The image stays
+3840x2160, so nothing else that reads or draws into it changes, and text drawn over it by other draws keeps every pixel. A separate target of the
+window's size would have needed a guard at each use of the image, for the same shading.
 
-- Only the output pass changes: it reads its input at screen coordinates, so any size works; 6.2 of its 8.3 M pixels go, three quarters of the 0.4 ms.
-- The upscale to 2432x1368 stays: it smooths edges, and 1080p in its place would be seen.
-- Design: the renderer draws the game's 4K picture into a target of the window's size, viewport and scissor scaled with it, when the window is
-  smaller and FSR upscaling is off. What else the game draws there (text, menus) is then drawn at that size and not scaled down from 4K.
-- Not known: whether anything drawn there reads its pixel position, which would break. The recorded frames have no text in that pass.
-- Nothing is saved on a 4K window.
+| screen or window | shader runs | saved of the 0.40 ms |
+|---|---|---|
+| 3840x2160 | 8.3 M as before | 0 |
+| 2560x1440 | 8.3 M as before | 0, more than half the picture's size |
+| 1920x1080 and smaller | 2.1 M | 0.2 to 0.3 (c); writing 8.3 M pixels and the 0.07 ms copy for the window stay |
+
+- What changes in a 1080p window: a window's pixel is one sample of the 2432x1368 picture, not the mean of four, so slightly sharper or rougher.
+- Test: `KYTY_COARSE_TRANSPARENTS=1 KYTY_COARSE_OUTPUT=1 shader_recompiler_compute_tests --coarse-transparents-only` draws the pass in windows of its
+  own size, of half, just over half and in a wide one.
+- Replays that show the time and the pictures, about a minute each (they hold the game's memory, so they need the slot):
+
+```
+for on in 0 1; do
+  uv run --frozen python tools/cp_replay.py replay aerial-5-joined-pieces --build build/wt-window-build --label output-$on \
+    --set KYTY_COARSE_OUTPUT=$on --gpu-time passes --pictures 4
+done
+```
+
+The build is kept in `build/wt-window-build` until then. The pass of 3840x2160 has to fall from about 0.4 ms and the rest to stay; `frame-00.png` to `frame-03.png` are compared at 1920x1080.
 
 ## The shared run of the garden's cuts, 12-31
 
@@ -1122,3 +1139,68 @@ state, and saves time by itself. Step 3 starts with `Image::binding` moved out o
 Left out of a replay, these three groups take 13.4 ms from the thread, 7.9 to 9.9 live (c), against a stop fixed at 6. The path is designed in plan 0024, with the ceiling's figures, the two open questions
 answered and the steps.
 
+### The renderer's own work and the compute, item by item, 12-31
+
+From the captures of the standing window of 12-31, the player's files at 1080p. 17 of the 74 captures run over more than one frame. Cut from one
+`DeferredLighting_0` to the next they hold one whole frame each, and the frames agree: 279 dispatches in 15 of them, 280 in two, 2,525 to 2,661 draws. **m** is the mean
+of the ten with a stamp after every operation, **c** computed from it, **j** judged. A stamp waits for the work before it, so small items are upper bounds.
+
+**The whole frame** is 17.8 ms (16.9 to 18.8, m), not the 16.5 scaled up before: the renderer's own work 3.5 (3.2 to 4.1, not 3.1) and compute 3.1 (2.9 to 3.5, not 2.8),
+by the seven captures stamped by pass. With a stamp after every operation the two are 3.9 and 3.2, which is what the tables below add up to.
+
+**The renderer's own work**
+
+| what | a frame | ms (m) | does a PC need it |
+|---|---|---|---|
+| the depth read for hidden models, 1080p to cells of 8x8 | 3 | 0.77 | once, after the solid objects |
+| barriers between two dispatches of the game | 231 | 0.52 | half (counted before); dropping them stays off after the driver reset of issue 0005 |
+| detiling, chip to chip | 16 | 0.46 | 0.27 before targets drawn whole, no; 0.06 in the two refraction copies, no; 0.10 before `ps:7ffaad20` and `ps:70b33a56`, not known |
+| barriers around the renderer's own copies, fills, clears and detiling | 300 | 0.67 | falls with what they surround; 0.15 between fills and copies of 4 bytes in a row, no |
+| barriers before a pass | 111 | 0.32 | yes, changes of layout |
+| clearing whole images | 10 | 0.28, median 0.19 | the clear yes, but as part of the pass that follows |
+| barriers from other work to a dispatch | 79 | 0.19 | yes |
+| tiling | 3 | 0.10 | 0.07 in the two refraction copies, no |
+| the search for memory the chip read and did not have (8 MB of bits) | 2.2 | 0.10 | once a frame at most |
+| beginning and ending passes | 307 | 0.09 | yes |
+| uploads of what the game's threads wrote | 61 | 0.09 | yes |
+| the finished picture copied for the window | 1 | 0.07 | only while the game may draw into it again |
+| two copies of 8.8 MB before `cs:1bcfdc97` | 2 | 0.06 | not known: the depth's memory read as another image |
+| uploads of 960x540 images, their detiling | 7 | 0.07 | not known who writes them on the processor |
+| the rest, each 0.01 | | 0.08 | |
+
+**Compute**
+
+| what | dispatches | ms (m) | does a PC need it |
+|---|---|---|---|
+| skinning `cs:173677e4`, `7db3d851` | 39 | 0.56 | yes, for models that are drawn |
+| their normals `cs:3276e23c`, `d6ddecc4` | 76 | 0.43 | the same |
+| four small cloth or rope meshes, `cs:ac152188`, `52ac6d2b`, `eb1eecc8`, `632642f4`, 6 each | 24 | 0.07 | the same |
+| particles and plants moved, `cs:b57099b8`, `900aba8d`, `838a104f`, `01d6f216` | 4 | 0.38 | yes |
+| fog volume 240x135x64, `cs:9bc1c45f`, `a45af05c`, `0192b89f` | 3 | 0.28 | yes; the last, 0.04, only keeps a copy for the next frame |
+| light volume `cs:a5315d3b` | 1 | 0.30, median 0.13 | yes; what it takes over 0.13 is waiting |
+| bloom `cs:0078153a`, `d628f0b7`, `48bc4ef0` | 14 | 0.29 | yes |
+| after the temporal upscale `cs:28fa3fb1` | 1 | 0.10 | yes |
+| half and quarter size: ambient occlusion, reflections, depth levels (`cs:1bcfdc97`, `6216dac0`, `5bb5e709`, `8d231919`, `147b9b98`, `64c594ef`, `2f8d1a5a` and smaller) | about 30 | 0.44 | yes |
+| `cs:5c118936`, 6x4x8 groups after the sun shadows | 1 | 0.12, median 0.06 | yes |
+| the picture copied for refraction, `cs:1ab07462` | 4 | 0.08 | as one copy of the chip, not through memory |
+| clears of the console's compression data, `cs:a572ee17` | 20 | 0.06 | no, if nothing else reads those bytes (j, from its sizes) |
+| grass bending `cs:fb948a43` | 1 | 0.05 | yes |
+| the rest | about 50 | 0.06 | |
+
+**What could go without a change in the picture**, by gain:
+
+| | what | ms | how sure | size of the work |
+|---|---|---|---|---|
+| 1 | read the depth for hidden models once a frame, not three times. `RenderExecutor::TakeSceneDepth` takes each draw with three or more colour targets for a solid object, and two passes of see-through surfaces have three; what they read then replaces the depth of the solid objects | 0.47 | m, the two reads that go | a line and a test |
+| 2 | images not detiled before a pass overwrites them whole (section "Images read back only to be overwritten") | 0.27 | m, with the proof still to be written | days: recognise the draws and dispatches |
+| 3 | the two refraction copies as one image copy each: tiling, the game's copy, detiling are 0.21, two copies of the chip 0.04 | 0.15 | c; a first try (`opt/tiler-exact`) moved its gain into clears | days |
+| 4 | fills and copies of 4 bytes in a row as one command with one barrier | 0.1 | c, half of 0.15 to 0.25 | a day |
+| 5 | clears of whole images as the load of the pass that follows | 0.1 | j | a day |
+| 6 | the depth read with four texels a fetch | 0.1 | j | hours, after 1 |
+| 7 | the search for missing memory once a frame, or only when a flag says so | 0.05 to 0.09 | c | hours |
+| 8 | clears of the compression data skipped | 0.05 | j | a day, with a proof that nothing reads them |
+| | together | **1.2 to 1.3** | | 0.47 with a line, 0.6 to 0.7 in a day with 6 and 7 |
+
+- Not in the list: half of the barriers between dispatches (0.26 c), for the driver reset; skinning of models no list draws (up to some tenths, j), which needs the 39 meshes matched to the
+  lists of a frame first.
+- Against the 16.5 ms the chip is thought to need, 17.8 is the number to plan with; the list brings it to about 16.6.

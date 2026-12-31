@@ -99,7 +99,7 @@ target_link_libraries(renderer_module_check PRIVATE astrobot_pieces)
 add_library(start_stop MODULE tests/start_stop.cpp)
 set_target_properties(start_stop PROPERTIES PREFIX "")
 # In place of the renderer's functions.
-target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
+target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom -Wl,--export-dynamic-symbol=KytyGpuWindowSize)
 target_link_options(render_levels_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuWindowSize)
 target_link_options(contact_shadows_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption

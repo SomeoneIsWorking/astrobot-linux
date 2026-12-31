@@ -101,9 +101,13 @@ without a number of runs the user granted, each start using one up. The user
 declined it the same day: agents would only report that real testing is blocked. Do not build it. Instead, work that can be answered offline is
 handed out as a task of its own whose result is a number or a table, so that it has no step that needs the game (plan 0017's draw count first).
 
-## Open: a capture of the GPU op profiler is not one frame (2026-12-31)
+## A capture of the GPU op profiler was not one frame (2026-12-31, fixed in the fork)
 
-In 74 captures of one standing window in Aerial Garden the G-buffer has 137 to 2,255 draws and the sun shadows 0 to 1,338: a capture is cut at
-arbitrary points of the frame's work. `astrobot_probe/gpu_time.py` reports medians over captures, so its busy time and its passes are of
-partial frames. Until the renderer cuts captures at the frame's own bounds, only means over many captures, brought to the draws of a whole
-frame, may be used (plan 0022, last section). Where the capture is cut in the fork is not traced yet.
+In 74 captures of one standing window in Aerial Garden the G-buffer has 137 to 2,255 draws and the sun shadows 0 to 1,338.
+
+- Cause: `GpuOpProfiler::OnGuestFlip` counted frames where the presenter finishes a flip (`FlipQueue::Flip`), on its own thread, while the command
+  buffers a capture takes were being recorded. The capture began and ended wherever the recording had got to.
+- Fix: the frame is counted where the recorded commands reach the flip (`FlipQueue::Prepare`), and each command buffer carries its frame's number to the
+  thread that records it.
+- Test: `shader_recompiler_compute_tests --gpu-op-profile-only` completes a flip in the middle of a frame, and the capture still holds the whole frame.
+- Captures from before the fix: 17 of the 74 run over more than one frame, and hold a whole one between two `DeferredLighting_0` passes (plan 0022, last section).

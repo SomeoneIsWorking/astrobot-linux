@@ -1,6 +1,7 @@
 #pragma once
 
 #include "guest_memory.h"
+#include "renderer_window.h"
 
 #include <atomic>
 #include <cstdint>
@@ -8,9 +9,11 @@
 
 namespace astrobot {
 
-// Whether FSR upscales the frame to 4K in place of the game's TaaLite. The choice goes with the
-// frame as its render level does: taken when the world begins it, handed to the renderer with the
-// frame's settings, and told to the graphics driver with the frame number in TaaLite's constants.
+// Whether FSR upscales the frame in place of the game's TaaLite, and to which of the two sizes the
+// game's post-processing has: 2432x1368 where the window shows no more, else 3840x2160. The choice
+// goes with the frame as its render level does: taken when the world begins it, handed to the
+// renderer with the frame's settings, and told to the graphics driver with the frame number in
+// TaaLite's constants.
 // The game's jitter: decomp docs/notes/drs.md.
 class FrameUpscale {
 public:
@@ -26,17 +29,25 @@ public:
   // Before the game runs: its jitter follows the choice.
   static void extend();
 
-  // The world begins a frame, the game's own where the renderer cannot upscale; true when it is the
-  // first with another choice.
-  [[nodiscard]] static bool take() noexcept;
+  // The world begins a frame for this window, the game's own where the renderer cannot upscale;
+  // true when it is the first with another choice.
+  [[nodiscard]] static bool take(RendererWindow::Size window) noexcept;
   // The choice of the frame the world is at.
   [[nodiscard]] static bool next() noexcept {
     return s_next;
+  }
+  // The width it is upscaled to from this one.
+  [[nodiscard]] static std::uint32_t outputWidth(std::uint32_t render_width) noexcept;
+  [[nodiscard]] static bool fullOutput(std::uint32_t render_width) noexcept {
+    return outputWidth(render_width) == kFullWidth;
   }
   // The renderer takes that frame, at this width.
   static void hand(std::uint32_t render_width) noexcept;
 
 private:
+  static constexpr std::uint32_t kReducedWidth = 2432;
+  static constexpr std::uint32_t kFullWidth = 3840;
+
   // In place of the game's functions, which give the offset in clip space: x and y of the result.
   using Jitter = __m128(void *view, std::uint32_t width, std::uint32_t height, bool clip);
   static __m128 viewJitter(void *view, std::uint32_t width, std::uint32_t height,
@@ -52,6 +63,7 @@ private:
 
   static inline std::atomic<bool> s_chosen = false;
   static inline bool s_next = false;
+  static inline bool s_next_reduced = false;
   static inline std::atomic<bool> s_drawn = false;
   static inline std::atomic<bool> s_told = false;
   static inline std::uint32_t s_phases = 0; // of the jitter; 0 for the game's own number

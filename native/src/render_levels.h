@@ -61,8 +61,8 @@ private:
   // Laid out as the game's own arrays, which its loop goes on filling here.
   using Stages = std::array<std::array<void *, kGame>, kKinds>;
 
-  // Upscaled, a frame has its post-processing at 4K. The game has that for levels 2 to 4; these
-  // have a second main stage for it.
+  // Upscaled to 4K, a frame has its post-processing there. The game has that for levels 2 to 4;
+  // these have a second main stage for it.
   static constexpr std::array<std::size_t, 3> kReduced{0, k900p, k720p};
   // The main stage of a frame at this level.
   [[nodiscard]] static void *&mainStage(void *world, std::size_t level) noexcept;

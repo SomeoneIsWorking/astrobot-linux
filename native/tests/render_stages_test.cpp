@@ -28,6 +28,8 @@
 
 namespace {
 
+std::array<std::uint32_t, 2> g_window{3840, 2160};
+
 using astrobot::FrameUpscale;
 using astrobot::GuestEntry;
 using astrobot::RendererFrame;
@@ -729,6 +731,7 @@ int used(void *world, std::set<void *> &all) {
 
 // FSR goes on and off between frames, at every size and while the size changes: the size of the
 // post-processing, the jitter and the graphics driver change in the same frame.
+// In a window that shows no more, the smaller post-processing stays.
 int upscaled(void *world, std::set<void *> &all) {
   int failed = 0;
   UpscaledFrames frames(world);
@@ -737,6 +740,8 @@ int upscaled(void *world, std::set<void *> &all) {
   bool on = false;
   bool before = false;
   std::int32_t level_before = -1;
+  bool small_before = false;
+  g_window = {3840, 2160};
   std::array<std::array<float, 2>, RenderLevels::kAll> reach{};
   constexpr std::uint32_t kFirst = 0xffffff00; // the frame's number wraps
   for (std::uint32_t i = 0; i < 1400; ++i) {
@@ -745,6 +750,13 @@ int upscaled(void *world, std::set<void *> &all) {
       on = !on;
       FrameUpscale::choose(on);
     }
+    // Then the window changes as well.
+    constexpr std::array<std::array<std::uint32_t, 2>, 5> kWindows{
+        {{1920, 1080}, {3840, 2160}, {2432, 1368}, {2560, 1440}, {5120, 1200}}};
+    if (i >= 1100) {
+      g_window = kWindows[i / 7 % kWindows.size()];
+    }
+    const bool small = i >= 1100 && g_window[0] != 3840 && g_window[0] != 2560;
     const auto level = static_cast<std::int32_t>(i / 158 % RenderLevels::kAll);
     const auto &size = kSizes[static_cast<std::size_t>(level)];
     const auto drawn =
@@ -754,17 +766,21 @@ int upscaled(void *world, std::set<void *> &all) {
     const auto stages = inUse();
     all.insert(stages.begin(), stages.end());
     failed += check(drawn.upscaled == on, name + ": the graphics driver");
-    failed += check(sizeOf(stages) == Size{size.width, size.height, !on && size.reduced_post},
+    const bool reduced_output = small && size.width <= 2432;
+    failed += check(sizeOf(stages) ==
+                        Size{size.width, size.height, on ? reduced_output : size.reduced_post},
                     name + ": the stage");
-    const auto scale = 3840.0F / static_cast<float>(size.width);
+    const auto scale = (reduced_output ? 2432.0F : 3840.0F) / static_cast<float>(size.width);
     failed += check(drawn.phases == (on ? static_cast<std::uint32_t>(8 * scale * scale) : 16),
                     name + ": the phases");
     failed += check(drawn.jitter == drawn.picture, name + ": one jitter");
-    failed += check(drawn.changed == (on != before || level != level_before),
+    failed += check(drawn.changed == (on != before || level != level_before ||
+                                      (on && before && small != small_before)),
                     name + ": the game's flag for a change");
     auto &far = reach[static_cast<std::size_t>(level)][on ? 1 : 0];
     far = std::max(far, std::abs(drawn.jitter));
     before = on;
+    small_before = small;
     level_before = level;
     if (failed != 0) {
       return failed;
@@ -835,6 +851,13 @@ int released(void *world, const std::set<void *> &stages) {
 
 extern "C" int KytyGpuUpscaleFrom(std::uint32_t frame, std::uint32_t on) {
   return Libs::Graphics::Fsr::UpscaleSwitch::From(frame, on != 0) ? 1 : 0;
+}
+
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): the renderer's signature
+extern "C" int KytyGpuWindowSize(std::uint32_t *width, std::uint32_t *height) {
+  *width = g_window[0];
+  *height = g_window[1];
+  return 1;
 }
 
 int main(int argc, char **argv) {

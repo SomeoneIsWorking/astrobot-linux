@@ -49,7 +49,8 @@ placement fixes, CP capture and replay (plan 0011) and two resolver per-draw win
 1. Resolver per-draw cost on the replay bench (plan 0011): per-frame buffer inputs do not repeat
    across frames, so the remaining levers are a cheaper new-address path in `ObtainReadBindingMemo`
    or moving binding lookups onto the DrawPrep workers.
-2. FSR 3.1 upscaling (plan 0010): `play`/`serve --fsr-upscale` writes 3840x2160 from the render
+2. FSR 3.1 upscaling (plan 0010): `play`/`serve --fsr-upscale` writes 3840x2160 (2432x1368 in a window that
+   shows no more, since 12-31, tested on the game's code, not yet seen: plan 0023) from the render
    size with the game's post passes at 4K and FSR's jitter: distant detail and grass clearly sharper
    than the game path at 1080p, about 8 % fewer fps (GPU-bound), and uneven frame generation pacing at 26
    rendered/s; opt-in until the user decides.

@@ -5,14 +5,16 @@
 #include "renderer_options.h"
 
 #include <array>
+#include <utility>
 
 namespace astrobot {
 namespace {
 
 namespace symbols = guest_symbols;
 
-constexpr std::uint32_t kOutputWidth = 3840;
-constexpr std::uint32_t kOutputHeight = 2160;
+// The game's jitter is in pixels of this size, whatever it draws at.
+constexpr std::uint32_t kJitterWidth = 3840;
+constexpr std::uint32_t kJitterHeight = 2160;
 
 // shl ecx,4; add ecx,0x10; mov [r8+0x1d8bc],ecx
 constexpr std::array<std::uint8_t, 13> kPhaseCount{0xc1, 0xe1, 0x04, 0x83, 0xc1, 0x10, 0x41,
@@ -80,16 +82,23 @@ void FrameUpscale::extend() {
   guest::divert(symbols::taa_jitter_phase_count, kPhaseCount, phases);
 }
 
-bool FrameUpscale::take() noexcept {
-  const auto before = s_next;
-  s_next = s_chosen.load(std::memory_order_relaxed) && RendererOptions::canUpscale();
-  return s_next != before;
+bool FrameUpscale::take(RendererWindow::Size window) noexcept {
+  const auto on = s_chosen.load(std::memory_order_relaxed) && RendererOptions::canUpscale();
+  const auto picture = window.pictureWidth();
+  const auto reduced = on && picture > 0 && picture <= static_cast<float>(kReducedWidth);
+  const bool changed = std::exchange(s_next, on) != on;
+  return std::exchange(s_next_reduced, reduced) != reduced || changed;
+}
+
+std::uint32_t FrameUpscale::outputWidth(std::uint32_t render_width) noexcept {
+  return s_next_reduced && render_width <= kReducedWidth ? kReducedWidth : kFullWidth;
 }
 
 void FrameUpscale::hand(std::uint32_t render_width) noexcept {
   s_drawn.store(s_next, std::memory_order_release);
   // As many as FSR asks for: 8 for each pixel of the picture in one of the render.
-  const auto scale = static_cast<float>(kOutputWidth) / static_cast<float>(render_width);
+  const auto scale =
+      static_cast<float>(outputWidth(render_width)) / static_cast<float>(render_width);
   s_phases = s_next ? static_cast<std::uint32_t>(8.0F * scale * scale) : 0;
 }
 
@@ -99,9 +108,9 @@ __m128 FrameUpscale::widened(Jitter *original, void *view, std::uint32_t width,
   if (clip || width == 0 || height == 0 || !s_drawn.load(std::memory_order_acquire)) {
     return jitter;
   }
-  // From half a pixel of the 4K picture to a whole one of the render, which FSR expects.
-  return _mm_mul_ps(jitter, _mm_setr_ps(2.0F * kOutputWidth / static_cast<float>(width),
-                                        2.0F * kOutputHeight / static_cast<float>(height), 0, 0));
+  // From half a pixel of a 4K picture to a whole one of the render, which FSR expects.
+  return _mm_mul_ps(jitter, _mm_setr_ps(2.0F * kJitterWidth / static_cast<float>(width),
+                                        2.0F * kJitterHeight / static_cast<float>(height), 0, 0));
 }
 
 __m128 FrameUpscale::viewJitter(void *view, std::uint32_t width, std::uint32_t height,
