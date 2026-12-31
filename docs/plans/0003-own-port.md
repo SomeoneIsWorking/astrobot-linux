@@ -133,9 +133,9 @@ on it, not by what it saves. Two parts at a time, one a helper:
 
 1. **The way a frame's scene is drawn, from the top down to the draw layer.** Native today from the draw request to the command buffer. Next, in this order:
    a. what the flush still called of the game's: render targets, viewports, separate vertex streams, dirty bit 51. Native since 12-31, nine functions of the game's (decomp `docs/notes/draw-layer.md`): the five the flush called, and four
-      they use for sample places and buffer descriptors. `draw_layer_test` runs the game's own whole flush against the native one. No start of the game has shown it yet;
+      they use for sample places and buffer descriptors. `draw_layer_test` runs the game's own whole flush against the native one. In the game since 12-31 (two sessions, library of `d6bc2c9`), the picture looked right;
    b. the draw requests and the passes: `draw_request_submit`, the pass job lists, `display_list_run` and `display_list_execute`, the stages' prepare and execute.
-      Native since 12-31, sixteen functions of the game's (decomp `docs/notes/draw-requests.md`); `draw_requests_test`, `pass_jobs_test`, `stage_jobs_test` and `display_list_walk_test` run both. No start of the game has shown it yet.
+      Native since 12-31, sixteen functions of the game's (decomp `docs/notes/draw-requests.md`); `draw_requests_test`, `pass_jobs_test`, `stage_jobs_test` and `display_list_walk_test` run both. One session on 12-31 had it and hung for another reason with only sky on screen, so it is still unseen.
       Still the game's: the culling on the GPU (`display_list_run_culled`, `display_list_execute_with_culling`), never seen running; the debug overlay; what the stages do themselves in prepare and draw, `gbuffer_stage_prepare` the largest; the insertion into two maps;
    c. views and culling (decomp `docs/notes/culling.md`), in pieces that land alone:
       - what a list draws has one owner, `native/src/view_culling.*`: the game's tests, then what the port leaves out (`port_cuts.*`). Done 12-31;
@@ -146,12 +146,13 @@ on it, not by what it saves. Two parts at a time, one a helper:
         now part of the native choice: nothing is written into the game's level settings any more. No start of the game has shown it yet;
       - the fit of the sun's shadow maps (`shadow_cascades.*`): `dir_shadow_cascades_fit` with the two functions only it calls. Native since 12-31; `shadow_cascades_test` compares 200,000 random cameras
         with 379,545 maps, a third of them warped, to the bit. The far maps kept over several frames (`far_shadows.*`) are now a step after it. No start of the game has shown it yet.
-        Still the game's: `dir_shadow_cascade_setup`, the setup of all the lights' constants, a part of its own;
+        Still the game's: `dir_shadow_cascade_setup`, e below;
       - the renderer's record of a view and the constants its shaders read (`view_setup.*`, decomp `docs/notes/views.md`): `view_setup`. Native since 12-31; `view_setup_test` compares 200,000 random views, to the
         bit. It asks `frame_upscale.*` for the jitter itself, so nothing is patched into the game's function any more. No start of the game has shown it yet;
       - not ported: the culling on the GPU, never seen running;
    d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
-   After d no code of the game stands between its scene and the renderer, and the console's packets can go.
+   e. `dir_shadow_cascade_setup`: the constants of all lights (ambient, sun, point and spot), a part of its own.
+   After e no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.
    Read on 12-31 (decomp `docs/notes/level-flow.md`), in this order, each with its test on the game's own code:
    a. **native**: the choices (`native/src/level_choice.*`): `boot_parse_args`, `level_table_find`, `sequence_enter_level`, and the console's requests, `sequence_activity_start` and `sequence_activity_take`. `level_choice_test` runs 100,000 made-up games through both, with every boot argument and every next state: the same calls, names and memory. One hidden run of one level had them (12-31);
