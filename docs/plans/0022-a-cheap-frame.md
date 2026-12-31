@@ -619,7 +619,9 @@ Where the thread's time goes in `same` (profile, 25.5 ms a frame in its own code
 
 The parts overlap where one calls another.
 
-### The slowest level played: `snowy_canyon`, not run yet
+### The slowest level played: `snowy_canyon`, not started
+
+Dropped 12-31: the port of the game's own code comes first (plan 0003). The route and its command stay for whoever takes it up.
 
 In the real play session of 12-31 (issue 0005, end) `snowy_canyon` ran at 52 fps in the middle and 45 in the slowest tenth, at the render size Dynamic. By
 that log's frame numbers its first 75 s, from the landing on, ran at 41 to 58, so the landing itself is a slow place and nobody has to walk. One start, about 5 minutes:
@@ -1028,8 +1030,8 @@ and the prepass alone.
   the same split, 35 draws and 27 runs that would be 15 and 4: with them 0.4 to 1.1 ms, 0.4 by the run. A table of textures (above) would take part of the same gain.
 - **Whether it looks the same is open.** The capture of 12-31 suggested that about 70 changes, nearly all of far flamingos and clown fish, are between materials whose shaders read the same data; only 6 were proven. If they are the same, the picture is too, and the
   rule can hold for every model: one material where all that the shaders read is equal, no list of names. If the 14 triangles are coloured bird by bird, it is dropped.
-- **First step, no run of the game:** read these materials' constants, textures and state for the draws of 42 indices in `aerial-5-joined-pieces` and compare them. It rebuilds 8 GB of the game's memory, so it waits for a free PC. Then `SharedMaterials` gets the exact
-  comparison beside the grass's, about a day.
+- **Not started, dropped 12-31**, as the recording of `snowy_canyon` above: the port of the game's own code comes first. The first step would be to read these materials' constants, textures and state for the draws of 42 indices
+  in `aerial-5-joined-pieces` and compare them; `SharedMaterials` would then get the exact comparison beside the grass's, about a day.
 
 **Half-size effects.** The 70 draws of that pass in every captured frame, two of them its own steps:
 
