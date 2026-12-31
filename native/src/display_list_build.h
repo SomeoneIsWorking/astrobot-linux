@@ -2,7 +2,6 @@
 
 #include "display_list.h"
 #include "list_cuts.h"
-#include "renderer_depth.h"
 
 #include <atomic>
 #include <cstddef>
@@ -153,8 +152,6 @@ private:
   static_assert(std::atomic<ListChoices>::is_always_lock_free);
   static inline std::atomic<bool> s_detailed{false};
   static inline std::filesystem::path s_control;
-  static inline MainView s_main_view;
-  static inline RendererDepth s_depth;
 };
 
 } // namespace astrobot
