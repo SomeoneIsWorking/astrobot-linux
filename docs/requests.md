@@ -11,7 +11,7 @@ without the user's word, which was wrong).
 
 | Date | Asked for | State |
 |---|---|---|
-| 12-31 | A suspended game is kept on disk and comes back after a restart (passed on by the openSU session; device not noted) | **withdrawn** the same day, as the openSU session reports: openSU takes its suspend out |
+| 12-31 | A suspended game is kept on disk and comes back after a restart; openSU offers it only for games that can do it themselves (passed on by the openSU session; device not noted) | **open**: Astro Bot cannot yet and is not offered there. It may follow from the restart at the checkpoint, the next row. Plan 0025 |
 | 12-06 | A restart goes straight back into the level, at its last checkpoint | **open**, not started; it had been left unbuilt without a word. Plan 0025 |
 | 12-30 | The game itself is to be much cheaper to run. This PC should hold it as easily as it holds a good PC port of a 3D platformer: Ratchet & Clank: Rift Apart at 1440p and 60 fps was the example | **open**, first. Installed so far: 59 fps at the hourglass gate, where it was 44 before the work of 12-30. Plan 0022 |
 | 12-29, 12-30 | Port the game: replace parts of it with native code instead of studying it as a black box or trimming single costs | **open**. Native and played: display list walks, their arrays, the list build, the draw layer. Plan 0003 |

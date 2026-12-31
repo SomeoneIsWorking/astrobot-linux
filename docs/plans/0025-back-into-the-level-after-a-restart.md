@@ -9,9 +9,10 @@ created: 2026-12-31
 
 The user's wish of 12-06 (plan 0001): a restart goes straight back into the level, at its last checkpoint, without menus. It was never built.
 
-A suspended game kept on disk by openSU, which this plan first served as well, was dropped on 12-31: openSU takes its suspend out whole, and there is no contract for a port to
-meet. A game streamed for a guest will then close when its player ends remote play, and two minutes after a lost connection, so leaving a level half done becomes more common. On 12-31 a restart of openSU
-closed a game in `sky_aztec`: frozen at 10:46, save file last written at 10:27.
+openSU offers Suspend game only for games that can do it themselves (the user's decision of 12-31, passed on by the openSU session; contract in its `sdk/port/README.md`, item 8). Astro Bot cannot yet, so it
+is not offered there. The restart below can become its suspend later, if it brings the player back closely enough to be called that. Until then a game streamed for a guest closes when its player
+ends remote play, and two minutes after a lost connection, so leaving a level half done becomes more common. On 12-31 a restart of openSU closed a game in `sky_aztec`: frozen at 10:46, save file last
+written at 10:27.
 
 - Known: the boot argument `-lvl <resource name>` starts a level without menus (decomp `docs/notes/boot-args.md`), and hidden runs use it with a save every day.
 - Seen in the executable's strings only: checkpoints have names and places (`ActivateCheckPoint: %s (%.3f, %.3f, %.3f) (%s)`, `checkpoint_name`, `EnableReactivationOfLastCheckPoint`), and the
@@ -25,3 +26,4 @@ Steps:
 2. While playing, write level, checkpoint and what was collected to a file of the port's own at each checkpoint, so that it is there however the game ends.
 3. At the next start, offer to go on in that level at that checkpoint. If the file does not fit the save, start normally.
 4. One hidden start, with a copy of the save and never the player's own.
+5. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.
