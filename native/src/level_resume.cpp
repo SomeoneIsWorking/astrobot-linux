@@ -125,14 +125,39 @@ void LevelResume::keep(void *manager) noexcept {
 
 void LevelResume::update(void *manager, float seconds) noexcept {
   auto *const resume = s_resume.load();
-  if (resume == nullptr || !RespawnManager::plays(manager)) {
+  if (resume == nullptr) {
     return;
   }
-  if (resume->m_way == Way::Started) {
-    resume->m_way = Way::Leaves;
-    RespawnManager::enter(manager, RespawnManager::State::Fades);
-  } else if (resume->m_way == Way::Back) {
-    resume->arrive(seconds);
+  try {
+    resume->step(manager, seconds);
+  } catch (const std::exception &error) {
+    resume->m_way = Way::None;
+    lucent::error("resume", "the level goes on from its start: {}", error.what());
+  }
+}
+
+void LevelResume::step(void *manager, float seconds) {
+  if (!RespawnManager::plays(manager)) {
+    return; // the game brings him in or back, however long that takes
+  }
+  switch (m_way.load()) {
+  case Way::None:
+  case Way::Starts:
+    return;
+  case Way::Started:
+    if (RunningLevel::goBack(manager, m_note)) {
+      m_way = Way::Leaves;
+      lucent::info("resume", "on the way to the checkpoint of {}", m_note.level);
+    }
+    return;
+  case Way::Leaves:
+    m_way = Way::Back;
+    lucent::info("resume", "back at the checkpoint of {} at ({:.3f}, {:.3f}, {:.3f})", m_note.level,
+                 m_note.place[12], m_note.place[13], m_note.place[14]);
+    return;
+  case Way::Back:
+    arrive(seconds);
+    return;
   }
 }
 
@@ -148,27 +173,6 @@ void LevelResume::arrive(float seconds) noexcept {
   } catch (const std::exception &error) {
     lucent::error("resume", "the checkpoint is not noted: {}", error.what());
   }
-}
-
-bool LevelResume::putBack(void *manager) noexcept {
-  auto *const resume = s_resume.load();
-  if (resume == nullptr || resume->m_way != Way::Leaves) {
-    return true;
-  }
-  const auto &note = resume->m_note;
-  try {
-    if (!RunningLevel::putBack(manager, note)) {
-      return false;
-    }
-    resume->m_played = 0;
-    resume->m_way = Way::Back;
-    lucent::info("resume", "back at the checkpoint of {} at ({:.3f}, {:.3f}, {:.3f})", note.level,
-                 note.place[12], note.place[13], note.place[14]);
-  } catch (const std::exception &error) {
-    resume->m_way = Way::None;
-    lucent::error("resume", "the level goes on from its start: {}", error.what());
-  }
-  return true;
 }
 
 } // namespace astrobot

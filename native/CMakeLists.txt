@@ -84,7 +84,7 @@ add_custom_command(
           users_ctor users_dtor vtable_error_dialog_call
           character_state_restore character_state_store checkpoint_activate checkpoint_request
           checkpoint_apply_music checkpoint_apply_objects checkpoint_records_music checkpoint_records_objects
-          checkpoint_request_at checkpoint_restore checkpoint_restore_level checkpoint_restore_progress checkpoint_store_level
+          checkpoint_request_at checkpoint_restore_level checkpoint_restore_progress checkpoint_store_level
           checkpoint_store_progress coins_clear_pending_objects coins_drop_pending coins_show debug_print
           debug_warn g_coins_in_level g_main g_respawn_log_flags g_respawn_settings g_sound_engine game_mode_active handle_retain
           locator_name marker_place mutex_lock mutex_unlock motion_state_restore motion_state_store music_state_restore music_state_store

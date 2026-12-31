@@ -244,7 +244,7 @@ void Respawn::restore(void *manager, float seconds) noexcept {
     return;
   }
   void *const main = gameMain();
-  if (!canReset(field<void *>(main, GameMain::kRoom)) || !LevelResume::putBack(manager)) {
+  if (!canReset(field<void *>(main, GameMain::kRoom))) {
     return;
   }
   CheckpointState::restoreProgress(GameMain::part<GameMain::kProgress>());

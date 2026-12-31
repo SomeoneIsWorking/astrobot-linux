@@ -18,8 +18,9 @@ public:
   [[nodiscard]] static std::uint32_t marker(void *manager) noexcept;
   // The last checkpoint and what it takes to come back to it.
   [[nodiscard]] static CheckpointNote checkpoint(void *manager);
-  // Puts the player back there, as after a death; false while the game cannot yet.
-  static bool putBack(void *manager, const CheckpointNote &note);
+  // Makes that checkpoint the last one and takes the player there, as after a death; false while
+  // the game cannot yet.
+  static bool goBack(void *manager, const CheckpointNote &note);
   // The handle of an object by its id; null when that part of the level is not loaded.
   [[nodiscard]] static GuestHandle *object(std::uint32_t id) noexcept;
 };

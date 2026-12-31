@@ -68,7 +68,7 @@ void CheckpointCommand::go(void *manager) {
   alignas(16) std::array<float, 16> place{};
   pointer<void(void *, void *)>(symbols::marker_place)(&place, object);
   there.place = place;
-  if (!RunningLevel::putBack(manager, there)) {
+  if (!RunningLevel::goBack(manager, there)) {
     lucent::warn("checkpoint", "the level cannot take the player to a marker now");
     return;
   }

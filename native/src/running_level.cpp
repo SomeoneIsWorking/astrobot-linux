@@ -24,6 +24,7 @@ using guest::pointer;
 // What a marker and any other object of a room is known by, in every run.
 constexpr std::size_t kId = 0x130;
 constexpr std::size_t kLevelOfSession = 0x10; // its name
+constexpr std::size_t kKeptMusic = 0x128;     // the requests as of the last checkpoint
 
 // A record as the game has it.
 struct GuestRecord {
@@ -41,18 +42,6 @@ struct GuestRecords {
   GuestRecord *last = nullptr;
   GuestRecord *end = nullptr;
 };
-
-// What checkpoint_restore takes.
-struct Arguments {
-  GuestRecords records{};
-  float facing_x = 0;
-  float facing_z = 0;
-  std::uint32_t marker = 0;
-  std::uint32_t game_mode = 0;
-  float position[3]{};
-};
-static_assert(offsetof(Arguments, facing_x) == 0x20 && offsetof(Arguments, marker) == 0x28 &&
-              offsetof(Arguments, position) == 0x30);
 
 class MusicLock {
 public:
@@ -78,7 +67,7 @@ std::vector<CheckpointNote::Record> takeRecords(void *objects) {
     void *const music = GameMain::part<GameMain::kMusic>();
     const MusicLock lock(music);
     pointer<void(void *, GuestRecords *)>(symbols::checkpoint_records_music)(
-        &field<std::byte>(music, 0x128), &found);
+        &field<std::byte>(music, kKeptMusic), &found);
   }
   pointer<void(void *, GuestRecords *)>(symbols::checkpoint_records_objects)(objects, &found);
 
@@ -111,6 +100,16 @@ void *roomObjects() noexcept {
   return field<void *>(GameMain::part<GameMain::kRoom>(), 0);
 }
 
+// The level is in, and its room is not being reset.
+bool takesCheckpoint(void *objects) noexcept {
+  constexpr std::size_t kLoads = 0xfcc;
+  constexpr std::size_t kReset = 0xd10; // 0 when done
+  constexpr std::size_t kIsIn = 0x31;
+  void *const context = GameMain::part<GameMain::kContext>();
+  return !field<bool>(context, kLoads) && field<std::uint32_t>(context, kReset) == 0 &&
+         field<bool>(objects, kIsIn);
+}
+
 } // namespace
 
 bool RunningLevel::isIn() noexcept {
@@ -137,27 +136,35 @@ CheckpointNote RunningLevel::checkpoint(void *manager) {
   return note;
 }
 
-bool RunningLevel::putBack(void *manager, const CheckpointNote &note) {
+// What the game's checkpoint_restore does before state 3 of the way back.
+bool RunningLevel::goBack(void *manager, const CheckpointNote &note) {
+  void *const objects = roomObjects();
+  if (!takesCheckpoint(objects)) {
+    return false;
+  }
   std::vector<GuestRecord> records;
   records.reserve(note.records.size());
   for (const auto &one : note.records) {
     records.push_back(
         {.kind = one.kind, .id = one.id, .type = one.type, .text = GuestString(one.text)});
   }
-  const auto &place = note.place;
-  Arguments arguments{.facing_x = -place[8],
-                      .facing_z = place[10],
-                      .marker = note.marker,
-                      .game_mode = note.game_mode,
-                      .position = {place[12], place[13], place[14]}};
-  arguments.records = {.first = records.data(),
-                       .last = records.data() + records.size(),
-                       .end = records.data() + records.size()};
-  if (!pointer<bool(const Arguments *)>(symbols::checkpoint_restore)(&arguments)) {
-    return false;
+  const GuestRecords given{.first = records.data(),
+                           .last = records.data() + records.size(),
+                           .end = records.data() + records.size()};
+  {
+    void *const music = GameMain::part<GameMain::kMusic>();
+    const MusicLock lock(music);
+    pointer<void(void *, const GuestRecords *)>(symbols::checkpoint_apply_music)(
+        &field<std::byte>(music, kKeptMusic), &given);
   }
-  // The game has kept the direction on the ground only.
-  field<std::array<float, 16>>(manager, RespawnManager::kPlace) = place;
+  pointer<void(void *, const GuestRecords *)>(symbols::checkpoint_apply_objects)(objects, &given);
+
+  field<std::uint32_t>(manager, RespawnManager::kNextMarker) = note.marker;
+  field<std::uint32_t>(manager, RespawnManager::kNextGameMode) = note.game_mode;
+  field<std::array<float, 16>>(manager, RespawnManager::kPlace) = note.place;
+  field<bool>(manager, RespawnManager::kRestores) = true;
+  field<bool>(manager, RespawnManager::kRequested) = false;
+  RespawnManager::enter(manager, RespawnManager::State::Fades);
   return true;
 }
 

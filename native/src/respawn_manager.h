@@ -17,7 +17,9 @@ struct RespawnManager {
   static constexpr std::size_t kFramesInARow = 0xbc; // with a checkpoint in each
   static constexpr std::size_t kMarker = 0xc0;       // a handle; empty without one
   static constexpr std::size_t kPlace = 0xd0;
-  static constexpr std::size_t kRestores = 0x118;
+  static constexpr std::size_t kNextMarker = 0x110; // its id, looked up on the way; 0 for kMarker
+  static constexpr std::size_t kNextGameMode = 0x114;
+  static constexpr std::size_t kRestores = 0x118; // no checkpoint is taken meanwhile
   static constexpr std::size_t kRequested = 0x119;
   static constexpr std::size_t kKeyState = 0x148;
   static constexpr std::size_t kKeySeconds = 0x14c;

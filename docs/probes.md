@@ -30,7 +30,7 @@ with nothing on the screen and no compositor pacing. It is silent too: `SDL_AUDI
 consumes the game's audio at the device rate without playing it.
 
 `ctl checkpoint <marker>` (with `--native-control`) brings the player to a checkpoint of the running level and takes it, by
-the game's own `checkpoint_restore` and `checkpoint_request_at` (`native/src/checkpoint_command.*`). The marker is the `Uuid`
+the game's own way after a death and `checkpoint_request_at` (`native/src/checkpoint_command.*`). The marker is the `Uuid`
 of a `respawn_marker` in the level's `.lvx` files. What lies between stays as it is: coins, bots and pieces are not collected,
 enemies live, and what triggers on the way switch, sub-levels above all, does not happen; a marker in a part that is not loaded is refused.
 
