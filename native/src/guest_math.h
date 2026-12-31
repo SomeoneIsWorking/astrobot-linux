@@ -236,4 +236,15 @@ struct Window {
                   _mm_blend_ps(zero(), _mm_mul_ps(scale, _mm_set1_ps(far)), 0x4));
 }
 
+// NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+[[nodiscard]] inline Matrix parallel(const Window &window, float near, float far) noexcept {
+  const auto low = _mm_setr_ps(window.left, window.bottom, far, 0);
+  const auto high = _mm_setr_ps(window.right, window.top, near, 0);
+  const auto over = reciprocal(_mm_sub_ps(high, low));
+  const auto scale = _mm_add_ps(over, over);
+  const auto middle = _mm_mul_ps(_mm_add_ps(low, high), _mm_blend_ps(over, negated(over), 0x3));
+  return matrixOf(_mm_blend_ps(zero(), scale, 0x1), _mm_blend_ps(zero(), scale, 0x2),
+                  _mm_blend_ps(zero(), scale, 0x4), _mm_insert_ps(middle, _mm_set_ss(1.0F), 0x30));
+}
+
 } // namespace astrobot::guest_math

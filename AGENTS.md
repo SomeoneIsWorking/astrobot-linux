@@ -31,7 +31,7 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the choices that share, join or leave out models, in the native build tree: `shared_materials_test` and
   `joined_pieces_test`, each with the path of the installed executable, and `half_size_effects_test` with the same path; of the coarser leaves and pillars
   `shown_levels_test` and `display_list_build_test`, with the same path.
-- Focused test of what the port leaves out of a list (`native/src/port_cuts.*`): `port_cuts_test`; of the game's own culling: `view_frustum_test` and `display_list_build_test`; of a model's level and the jobs that file models: `scene_model_jobs_test`; of the sun's shadow maps: `shadow_cascades_test` and `far_shadows_test`; each with the path of the executable.
+- Focused test of what the port leaves out of a list (`native/src/port_cuts.*`): `port_cuts_test`; of the game's own culling: `view_frustum_test` and `display_list_build_test`; of a model's level and the jobs that file models: `scene_model_jobs_test`; of the sun's shadow maps: `shadow_cascades_test` and `far_shadows_test`; of a view's setup: `view_setup_test`; each with the path of the executable.
 - Focused test of `tools/grass_materials.py`: `uv run --frozen python -m unittest tests.test_grass_materials`.
 - Measurements (fps, CP instructions per present, frames) run on the Ally through
   `tools/measure.py` (arms, repeats, one table with spread), never postponed because this PC is

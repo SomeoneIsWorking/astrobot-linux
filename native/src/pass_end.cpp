@@ -1,5 +1,6 @@
 #include "pass_end.h"
 
+#include "app_config.h"
 #include "graphics_state.h"
 #include "guest_memory.h"
 #include "guest_symbols.h"
@@ -9,18 +10,8 @@
 #include <cstring>
 
 namespace astrobot {
-namespace {
 
 using guest::field;
-
-// Whether the program's AppConfig says 1 there. One that is not made yet would say 0.
-bool clearsUnread() noexcept {
-  constexpr std::size_t kMode = 0x584;
-  return *guest::pointer<std::uint8_t>(guest_symbols::g_app_config_made) != 0 &&
-         field<std::uint32_t>(*guest::pointer<void *>(guest_symbols::g_app_config), kMode) == 1;
-}
-
-} // namespace
 
 void PassEnd::end(void *context) noexcept {
   auto *const state = field<void *>(context, 0);
@@ -40,7 +31,7 @@ void PassEnd::end(void *context) noexcept {
   edit.set<std::uint32_t>(State::depth_function, kLessOrEqual, Dirty::depth_control);
   edit.set<std::uint8_t>(State::stencil_test, 0, Dirty::depth_control);
 
-  if (clearsUnread()) {
+  if (AppConfig::mode() == 1) {
     edit.set(State::unread_values, std::array<std::uint32_t, 3>{}, Dirty::unread);
     if (field<std::uint8_t>(state, State::unread_switches) != 0) {
       constexpr std::size_t kSwitches = 7;

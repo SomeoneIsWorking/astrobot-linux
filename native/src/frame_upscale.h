@@ -44,14 +44,17 @@ public:
   // The renderer takes that frame, at this width.
   static void hand(std::uint32_t render_width) noexcept;
 
+  // How far the picture of a view is moved in clip space, x and y; the game's own offset unless
+  // this follows the frames.
+  static __m128 viewJitter(void *view, std::uint32_t width, std::uint32_t height,
+                           bool clip) noexcept;
+
 private:
   static constexpr std::uint32_t kReducedWidth = 2432;
   static constexpr std::uint32_t kFullWidth = 3840;
 
   // In place of the game's functions, which give the offset in clip space: x and y of the result.
   using Jitter = __m128(void *view, std::uint32_t width, std::uint32_t height, bool clip);
-  static __m128 viewJitter(void *view, std::uint32_t width, std::uint32_t height,
-                           bool clip) noexcept;
   static __m128 previousJitter(void *view, std::uint32_t width, std::uint32_t height,
                                bool clip) noexcept;
   // TaaLite's own, with the number of its frame in r13.
@@ -61,6 +64,7 @@ private:
   static __m128 widened(Jitter *original, void *view, std::uint32_t width, std::uint32_t height,
                         bool clip) noexcept;
 
+  static inline bool s_extended = false;
   static inline std::atomic<bool> s_chosen = false;
   static inline bool s_next = false;
   static inline bool s_next_reduced = false;

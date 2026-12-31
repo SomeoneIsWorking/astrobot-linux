@@ -24,6 +24,7 @@ struct Call {
   std::uint64_t site;
   std::uint64_t callee;
 };
+// Inside view_setup: with another call there the native one, which asks here, is not in place.
 constexpr Call kViewCall{symbols::view_jitter_call, symbols::taa_jitter_current};
 constexpr Call kTaaLiteCall{symbols::taalite_jitter_current_call, symbols::taa_jitter_current};
 constexpr Call kPreviousCall{symbols::taalite_jitter_previous_call, symbols::taa_jitter_previous};
@@ -60,7 +61,6 @@ void FrameUpscale::extend() {
     near.number(function);
     return at;
   };
-  const auto *const view = entry(reinterpret_cast<void (*)()>(&viewJitter));
   const auto *const taa_lite = entry(&taaLiteJitter);
   const auto *const previous = entry(reinterpret_cast<void (*)()>(&previousJitter));
 
@@ -76,10 +76,10 @@ void FrameUpscale::extend() {
   near.reach({0xe9}, symbols::taa_jitter_phase_count + kPhaseCount.size()); // jmp
   near.seal();
 
-  guest::redirectCall(kViewCall.site, view);
   guest::redirectCall(kTaaLiteCall.site, taa_lite);
   guest::redirectCall(kPreviousCall.site, previous);
   guest::divert(symbols::taa_jitter_phase_count, kPhaseCount, phases);
+  s_extended = true;
 }
 
 bool FrameUpscale::take(RendererWindow::Size window) noexcept {
@@ -105,7 +105,8 @@ void FrameUpscale::hand(std::uint32_t render_width) noexcept {
 __m128 FrameUpscale::widened(Jitter *original, void *view, std::uint32_t width,
                              std::uint32_t height, bool clip) noexcept {
   const auto jitter = original(view, width, height, clip);
-  if (clip || width == 0 || height == 0 || !s_drawn.load(std::memory_order_acquire)) {
+  if (!s_extended || clip || width == 0 || height == 0 ||
+      !s_drawn.load(std::memory_order_acquire)) {
     return jitter;
   }
   // From half a pixel of a 4K picture to a whole one of the render, which FSR expects.

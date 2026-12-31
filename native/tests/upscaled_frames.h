@@ -36,9 +36,8 @@ public:
     leadTo(kWorldTick, &nothing);
     leadTo(kHandleCopy, &nothing);
     leadTo(kAfterSettings, &leaveFrame);
-    for (const auto site :
-         {guest_symbols::taalite_jitter_current_call, guest_symbols::taalite_jitter_previous_call,
-          guest_symbols::view_jitter_call}) {
+    for (const auto site : {guest_symbols::taalite_jitter_current_call,
+                            guest_symbols::taalite_jitter_previous_call}) {
       leadTo(site + 5, &leavePart);
     }
     leadTo(guest_symbols::taa_jitter_phase_count + 13, &leavePart);
@@ -73,7 +72,7 @@ public:
     const auto pixels = [width = width](__m128 jitter) {
       return _mm_cvtss_f32(jitter) * static_cast<float>(width) / 2;
     };
-    const auto picture = pixels(viewCall(m_view.data(), width, height, false, number));
+    const auto picture = pixels(FrameUpscale::viewJitter(m_view.data(), width, height, false));
     const auto jitter = pixels(currentCall(m_view.data(), width, height, false, number));
     static_cast<void>(previousCall(m_view.data(), width, height, false, number));
     return {.changed = guest::field<bool>(m_world, 0x264),
@@ -137,7 +136,6 @@ private:
             :
             : "i"(kSite + guest::kRelinkOffset));
   }
-  static constexpr auto viewCall = &callAt<guest_symbols::view_jitter_call>;
   static constexpr auto currentCall = &callAt<guest_symbols::taalite_jitter_current_call>;
   static constexpr auto previousCall = &callAt<guest_symbols::taalite_jitter_previous_call>;
 

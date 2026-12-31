@@ -147,7 +147,9 @@ on it, not by what it saves. Two parts at a time, one a helper:
       - the fit of the sun's shadow maps (`shadow_cascades.*`): `dir_shadow_cascades_fit` with the two functions only it calls. Native since 12-31; `shadow_cascades_test` compares 200,000 random cameras
         with 379,545 maps, a third of them warped, to the bit. The far maps kept over several frames (`far_shadows.*`) are now a step after it. No start of the game has shown it yet.
         Still the game's: `dir_shadow_cascade_setup`, the setup of all the lights' constants, a part of its own;
-      - next: `view_setup`. The culling on the GPU is not ported: it was never seen running;
+      - the renderer's record of a view and the constants its shaders read (`view_setup.*`, decomp `docs/notes/views.md`): `view_setup`. Native since 12-31; `view_setup_test` compares 200,000 random views, to the
+        bit. It asks `frame_upscale.*` for the jitter itself, so nothing is patched into the game's function any more. No start of the game has shown it yet;
+      - not ported: the culling on the GPU, never seen running;
    d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
    After d no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.
