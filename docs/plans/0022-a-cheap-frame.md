@@ -364,13 +364,46 @@ What can go, all savings estimated:
 | 720p in place of 1080p (in the menu) | about 1.5 | 8 % | a softer picture |
 | fewer flowers, `--flowers 1/2` (built) | 1 at most | 5 % | half the yellow clusters at the path |
 | coarser models (part 2, built) | not known here | of 26 % | coarser shapes |
-| tiling round trips and barriers between compute that needs none | up to 1 | 5 % | nothing |
-| output and last passes at the window's size, not 4K | up to 0.5 | 3 % | nothing on a 1080p window |
+| images not read back from memory just before they are overwritten (below) | 0.2 to 0.3 | 1 to 2 % | nothing |
+| the output pass at the window's size, not 4K (below) | about 0.3 | 2 % | text and thin edges a little rougher on a 1080p window |
 | the distortion and half-size particles left out | 0.2 to 0.4 | 2 % | no shimmer, fewer soft particles |
 
-- Half of the pairs of dispatches in a row need no barrier between them (counted, 51 %); the renderer waits between all of them today.
+- The renderer's own 3.6 ms are not all overhead: that time holds the end of the draws and compute its barriers wait for.
+- Half of the pairs of dispatches in a row need no barrier between them (counted, 51 %). `KYTY_DISPATCH_OVERLAP` drops it and stays off: 0.29 ms,
+  against a reported driver reset (issue 0005, decision of 12-08).
 - Of the compute, only two shaders are placed: 26 memory fills (0.4 ms on 12-06) and 39 small dispatches that look like skinning (0.4).
 - The far flamingos (0.4 ms) stay.
+
+### Images read back only to be overwritten
+
+A frame of `aerial-4` turns 27.2 M texels between the console's layout and the chip's in 22 dispatches (counted, the same in five frames), about 13
+full screens. That took 0.65 to 0.70 ms on 12-08 (issue 0005).
+
+| what | M texels | can go |
+|---|---|---|
+| before the R8G8 pass, the pass before the temporal upscale, the 2432x1368 compute after it, and the bloom's first step | 9.6 | yes, if the whole image is then overwritten |
+| before the bloom's five smaller steps | 0.2 | the same |
+| two copies of a full-screen image by the game's copy shader, out and back in | 8.3 | tried on `opt/tiler-exact`: what it saved went into clears and copies |
+| the rest | 9.1 | not looked into |
+
+- Why it happens: these images share memory with others of the frame. A write to one marks the others as changed, and the next use loads them.
+- Design: where the cache would load an image that the next draw or dispatch overwrites whole, it takes it as it is. For a draw: blending off, all
+  channels written, the scissor covers the image, one triangle over the screen, no discard. For a dispatch: the shader stores every texel of its
+  range. The shaders are recognised by hash, as the coarse shading does; all others load as today.
+- That the loaded image is the one written next follows from its size and place, not from its address: to be proven first.
+- Test: an image with other contents in memory, overwritten by such a draw and by one that leaves a corner; the first loads nothing, the second does,
+  and both pictures are right. Then `aerial-4` with equal `scene_targets`.
+
+### The output pass at the window's size
+
+After the temporal upscale four targets of 2432x1368 are written (13.3 M pixels), then the output at 3840x2160 (8.3 M). A 1080p window shows 2.1 M.
+
+- Only the output pass changes: it reads its input at screen coordinates, so any size works; 6.2 of its 8.3 M pixels go, three quarters of the 0.4 ms.
+- The upscale to 2432x1368 stays: it smooths edges, and 1080p in its place would be seen.
+- Design: the renderer draws the game's 4K picture into a target of the window's size, viewport and scissor scaled with it, when the window is
+  smaller and FSR upscaling is off. What else the game draws there (text, menus) is then drawn at that size and not scaled down from 4K.
+- Not known: whether anything drawn there reads its pixel position, which would break. The recorded frames have no text in that pass.
+- Nothing is saved on a 4K window.
 
 ## The next shared run
 
