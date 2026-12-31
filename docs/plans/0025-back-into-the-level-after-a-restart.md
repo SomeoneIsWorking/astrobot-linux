@@ -1,7 +1,7 @@
 ---
 id: 25
 title: Back into the level after a restart
-status: open, not started
+status: open, the executable is read; nothing built
 created: 2026-12-31
 ---
 
@@ -15,15 +15,25 @@ ends remote play, and two minutes after a lost connection, so leaving a level ha
 written at 10:27.
 
 - Known: the boot argument `-lvl <resource name>` starts a level without menus (decomp `docs/notes/boot-args.md`), and hidden runs use it with a save every day.
-- Seen in the executable's strings only: checkpoints have names and places (`ActivateCheckPoint: %s (%.3f, %.3f, %.3f) (%s)`, `checkpoint_name`, `EnableReactivationOfLastCheckPoint`), and the
-  developers had a folder `data/prein/save_data/checkpoints/`.
-- Not known: which call activates a checkpoint by name after a level has loaded, whether what was collected since the last save comes back with it, and whether a level started with `-lvl` counts for the
-  player's save as one entered from the map does. The last one decides whether the first step may ship.
+
+Read on 12-31 (decomp `docs/notes/level-flow.md`; from the code, not yet tried in the running game):
+
+- **The call exists.** `checkpoint_restore` (0x11dde20) puts the player back at a given checkpoint of the running level and takes the same way as a return after a death. The developers' own pair around it is still in the
+  game, unused: `checkpoint_write_file` writes level, checkpoint, place and the changed objects to a text file, `checkpoint_read_file` starts the level and restores it once it is loaded.
+- **What was collected comes back.** A rescued bot and a found piece go into the save at once, coins at every checkpoint. Lost are the coins since the last checkpoint, as after a death. The save itself holds no
+  checkpoint and nothing of the level's state, so that part has to be in the port's own file.
+- **`-lvl` counts as from the map.** Both go through the same functions into `start_level`, which writes the level into the save; a hidden run shows that write. Only the map writes `LastEnteredLevelId`, which still
+  has its value from when the level was entered there. So the first step (straight into the level, at its start) may ship.
+- **What does not come back by itself:** 197 kinds of objects keep a state of their own at a checkpoint (sub-levels shown or hidden, for one), and the developers' file leaves it out, as it does the player's
+  progress (0x5fc1bf0). After a fresh start those objects are as at the start of the level. Whether a level can then get stuck is the open risk; it is looked at per level in the running game.
+  The list of the bots rescued in this visit is empty again too, so an end-of-level count may miss them.
+- The title's Continue is no help: it always goes to the map.
 
 Steps:
 
-1. In the decomp: `ActivateCheckPoint` with its callers, and what the save file holds of a level under way.
-2. While playing, write level, checkpoint and what was collected to a file of the port's own at each checkpoint, so that it is there however the game ends.
+1. Done 12-31: `ActivateCheckPoint` with its callers, and what the save file holds of a level under way.
+2. While playing, write level, checkpoint and the object records to a file of the port's own at each checkpoint (after `checkpoint_activate`), so that it is there however the game ends. It goes when the level is left or
+   finished.
 3. At the next start, offer to go on in that level at that checkpoint. If the file does not fit the save, start normally.
 4. One hidden start, with a copy of the save and never the player's own.
 5. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.

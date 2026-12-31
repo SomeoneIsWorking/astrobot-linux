@@ -138,9 +138,13 @@ on it, not by what it saves. Two parts at a time, one a helper:
    d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
    After d no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.
+   Read on 12-31 (decomp `docs/notes/level-flow.md`), nothing native yet. The order, each with its test on the game's own code:
+   a. the choices: `boot_parse_args`, `level_table_find`, `sequence_enter_level` and the tests that pick the next state, on made-up sequences with every state and argument;
+   b. the respawn manager: `checkpoint_request`, `respawn_update`, `checkpoint_activate`, `respawn_set_state`, `respawn_restore`, on a made-up manager with recorded calls;
+   c. `sequence_update` state by state with `start_level`, beginning with the short ones (2, 4, 7, 0xb, 0x10, 0x13), the map (6, 8) last: 59 KB of the game's code, much of it settings read in line.
 
 After these: animation and skinning, then the player and the controls. Each part keeps the way of the pieces before it: a note in the decomp, native code that does the same, a test against the game's own code on the
-same input, then one start of the game. Progress is counted in functions of the game replaced, and in functions named in the decomp (163 of 316,255 on 12-31).
+same input, then one start of the game. Progress is counted in functions of the game replaced, and in functions named in the decomp (258 of 316,255 on 12-31).
 
 ### Draws straight to the PC renderer (2026-12-30)
 
