@@ -58,7 +58,7 @@ add_custom_command(
           world_frame_begin world_frame_stages world_release world_stages_build world_stages_build_next_level
           world_stages_select main_stage_init main_stage_all_levels_test post_reduced_store render_path_init
           main_stage_create g_gfx_allocator world_frame_level_taken taa_jitter_current taa_jitter_previous
-          taa_jitter_phase_count view_jitter_call taalite_jitter_current_call taalite_jitter_previous_call
+          deferred_lighting_tiled_test taa_jitter_phase_count view_jitter_call taalite_jitter_current_call taalite_jitter_previous_call
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -68,7 +68,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/command_memory.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/tiny_models.cpp src/vertex_fetch.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -85,7 +85,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows joined_pieces list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages scene_depth shared_materials shared_poses shown_levels sound_categories sun_shadow_size tiny_models)
+foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows joined_pieces list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages scene_depth shared_materials shared_poses shown_levels sound_categories sun_shadow_size tiny_models)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free
@@ -100,6 +100,7 @@ set_target_properties(start_stop PROPERTIES PREFIX "")
 # In place of the renderer's functions.
 target_link_options(render_stages_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuUpscaleFrom)
 target_link_options(render_levels_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuWindowSize)
+target_link_options(contact_shadows_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption)
 target_link_options(options_menu_test PRIVATE -Wl,--export-dynamic-symbol=KytyGpuSetOption
                     -Wl,--export-dynamic-symbol=KytyGpuOptionAvailable
                     -Wl,--export-dynamic-symbol=KytyGpuListenOptions)

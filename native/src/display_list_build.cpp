@@ -10,7 +10,7 @@
 #include "list_recorder.h"
 #include "recorded_choices.h"
 #include "shared_materials.h"
-#include "renderer_options.h"
+#include "contact_shadows.h"
 #include "shared_poses.h"
 #include "shown_levels.h"
 #include "tiny_models.h"
@@ -917,7 +917,7 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
   const auto bucket = callersBucket(__builtin_frame_address(0));
   const auto chosen = choices();
   detail(chosen.detail);
-  RendererOptions::chooseContactShadows(!chosen.no_contact_shadows);
+  ContactShadows::choose(!chosen.no_contact_shadows);
   const bool orthographic = isOrthographic(job->projection);
   if (!orthographic) {
     s_main_view.see(bucket, job->projection, job->camera);

@@ -375,7 +375,8 @@ What a cut to the draw lists saves is counted on a recording, without the game (
   above 14 again. `joined-pieces` makes rigid meshes that follow each other under one material binding, in the same buffers, one draw of
   many index ranges, when the renderer reads them (the fork's `docs/DRAW-RESOLVE.md`). Scenery is a list of names in `native/src/scenery.cpp`. Off for the player (plan 0022, part 9).
   `coarser-leaves` and `coarser-pillars` draw the garden's small leaves and large rock pillars a level coarser, `no-leaves` leaves the leaves out, and
-  `no-contact-shadows` has the renderer clear the sun's fine shadows near the camera (the fork's option 5) (plan 0022, "Four cuts").
+  `no-contact-shadows` has the renderer clear the sun's fine shadows near the camera (the fork's option 5). It changes nothing in the
+  installed variant, whose lighting never reads them: there they are always left out (plan 0022, "Four cuts").
   `ctl renderer KYTY_NAME=VALUE...` sets the renderer's live switches (the fork's `Live::Switch`) in the running game.
   `ctl option NAME=VALUE...` sets port options as the options menu does (`serve --options-menu`, too): `render_resolution=720p` draws smaller
   from the next frame on. The session's own settings file keeps the change.

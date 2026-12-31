@@ -83,7 +83,7 @@ struct alignas(std::uint64_t) ListChoices {
   bool joined_grass : 1 = false;
   bool far_materials : 1 = false;
   bool joined_pieces : 1 = false;      // joined_pieces.h
-  bool no_contact_shadows : 1 = false; // the renderer's part: RendererOptions
+  bool no_contact_shadows : 1 = false; // contact_shadows.h
 
   // The choices with these names; unknown ones are passed over.
   [[nodiscard]] static ListChoices named(std::span<const std::string_view> names) noexcept;

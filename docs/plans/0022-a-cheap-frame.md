@@ -381,8 +381,8 @@ What can go, all savings estimated:
 
 ### Four cuts to the chip's largest parts
 
-Found 12-31 in `aerial-4` and in the list recording of 12-30. The leaves, the contact shadows and the pillars are choices of `ctl lighter`, off
-for the player and not yet seen in the game; skinning is not built. All milliseconds are estimates: the recordings give counts and the
+Found 12-31 in `aerial-4` and in the list recording of 12-30. The leaves and the pillars are choices of `ctl lighter`, off for the player and not
+yet seen in the game; the contact shadows are left out for the player, since nothing reads them; skinning is not built. All milliseconds are estimates: the recordings give counts and the
 time of each pass and dispatch at an unknown clock, and only the shares are carried over to the 4.8, 3.3 and 0.9 ms above.
 
 - **G-buffer:** the times of its passes in six frames were fitted to the indices of each shader; 16 % of the variation is unexplained. Plants
@@ -395,7 +395,7 @@ time of each pass and dispatch at an unknown clock, and only the shares are carr
 |---|---|---|---|---|---|
 | the small leaves over the ground | model `aerial_garden_area_1v_small_leaves`, `vs:a93d2973` with `ps:c88ebedb`, bucket `OpaqueGrass`: 35 draws, 1.96 M of 17.3 M indices, no depth prepass, no shadow, three levels | 0.8 | `coarser-leaves`: the middle level | 0.7 | not seen yet |
 | | | | `no-leaves`: all left out | 0.8 | bare ground there |
-| short sun shadows by screen march | `cs:cae14211` (guest 0x5007cd200), one dispatch, 960x540 | 0.5 | `no-contact-shadows`: the image filled with 1.0 | 0.5 | no fine contact shadows within 10 m |
+| short sun shadows by screen march | `cs:cae14211` (guest 0x5007cd200), one dispatch, 960x540 | 0.5 | not drawn, its image cleared | 0.5 | nothing: the installed game never reads the image |
 | | | | 16 steps at most, not 32 | under 0.25 | not seen yet, expected to be little |
 | skinning | `cs:173677e4` (26) and `cs:7db3d851` (13), then normals `cs:d6ddecc4` (37) and `cs:3276e23c` (39): 159,000 vertices | 1.0 | every second frame for all but the largest skeleton | 0.2 | those models move at half the rate |
 | rock pillars | model `general_rock_l_pillar_d`. G-buffer `vs:e5398a1c` with `ps:3b809f9d`: 119 draws, 2.88 M indices | 0.3 | `coarser-pillars`: the next coarser level, in the picture and in the shadow | 0.15 | plainer rock, near ones too |
@@ -417,9 +417,12 @@ clumps at the last level stay. By its triangles the middle level covers about 97
 it leaves holes in a tenth of the ground and saves less.
 
 **Contact shadows.** The shader marches 10 cm toward the sun, up to 32 steps near the camera and 8 at 10 m, where it ends, and blends 0.3 of the
-new result into the last one. Its constants (at `+0xd0` of its table): the size, 32 steps, 0.1 length, 0.01 thickness, 10 distance, 0.3 blend. The
-light pass reads 1.0 as "no shadow". The renderer knows the shader by its hash (`ContactShadows` in the fork) and with `no-contact-shadows` clears
-its image to 1 and 0 instead, which is what the shader writes where there is no shadow. The shader's own next frame reads that too, so nothing old comes back when it is drawn again.
+new result into the last one. Its constants (at `+0xd0` of its table): the size, 32 steps, 0.1 length, 0.01 thickness, 10 distance, 0.3 blend.
+Only the game's lighting by tiles reads the result. The installed variant (`AstroBot-NonRT*`) always lights with one full-screen draw, by a `jmp` at
+0x73b4522, and that draw does not bind the image (decomp `docs/notes/render-path.md`). So the pass is left out wherever the game holds that `jmp`
+(`native/src/contact_shadows.*`), and in `AstroBot` itself only by `no-contact-shadows`; the setting there, clear in no scene seen, is not
+followed. How it was found: the frame's markers name its passes. `ps:9d7e6bca` is `DeferredLighting_0`, which has no dispatch in the capture.
+The renderer knows the shader by its hash (`ContactShadows` in the fork) and clears its image to 1 and 0 instead, which is what the shader writes where there is no shadow. The shader's own next frame reads that too, so nothing old comes back when it is drawn again.
 
 Replayed on 12-31 (`aerial-4`, twice each): every target of the scene is identical with and without it, only its own two images differ, as no other pass
 of those frames binds them. The pass and the image clears cost 1.6 to 1.9 ms of the chip before and 0.3 after, at the replay's clock. No new validation message with
@@ -436,7 +439,8 @@ shadows. The shadow vertices are cheap (0.09 ns an index), so the many triangles
 
 **Proven:** `shown_levels_test` (the leaves against the levels the game's own function shows), `display_list_build_test` (lists with coarser pillars are those
 the game builds when it chose the next level itself), and in the fork `live_option_tests` and `--image-rebind-only` of the shader tests (the
-image reads as no shadow). The game has to show how the middle level of the leaves, the pillars and the ground without contact shadows look, and the time.
+image reads as no shadow), and `contact_shadows_test` (not drawn where the installed game holds the `jmp`, drawn where it does not). The game has to
+show how the middle level of the leaves and the pillars look, and the time.
 The shared run has all three as one arm, `cuts`, and `coarser-meshes` among the sets of its capture.
 
 Named as well, each below 0.3 ms: particles moved on the chip (0.3, three dispatches), the 256x16x256 light volume `cs:a5315d3b` (0.25, it

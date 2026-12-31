@@ -161,8 +161,8 @@ flock's draws go with it), `vs:3a12b9a5` 0.32 + 0.20 ms. The depth prepass is 67
 (`vs:7c5921c7`, 91 draws, 3.3 M vertices, 1.04 ms); the shadow pass 54 % `vs:70c651c0` (539 draws,
 9.7 M vertices, 0.83 ms). Guest compute is spread: the top two (`cs:173677e4`, 26 dispatches,
 0.44 ms; `cs:3276e23c`, 39 dispatches, 0.38 ms), then single dispatches of 0.1-0.3 ms. The
-forward pass is 40 % `vs:d8564aff|ps:da742d90` (120 draws, 0.64 ms). The costliest render-size
-post pass is one full-screen draw, `ps:9d7e6bca`, 0.46 ms.
+forward pass is 40 % `vs:d8564aff|ps:da742d90` (120 draws, 0.64 ms). The deferred
+lighting is one full-screen draw, `ps:9d7e6bca`, 0.46 ms.
 
 What one model set costs (batch `gpu-time-id`, per-op stamps, one run each, against the two
 performance per-op runs, whose pipelines agree within 5 %): `--flowers 0` takes the GPU's busy time

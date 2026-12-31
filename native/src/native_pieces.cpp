@@ -1,3 +1,4 @@
+#include "contact_shadows.h"
 #include "display_list_arrays.h"
 #include "display_list_build.h"
 #include "display_list_walk.h"
@@ -171,6 +172,9 @@ void putRenderLevels() {
   try {
     for (const auto &piece : kPieces) {
       put(piece);
+    }
+    if (GuestEntry(kPieces[0]).state() != GuestEntry::State::Absent) {
+      ContactShadows::start();
     }
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);

@@ -28,7 +28,7 @@ Decomp: `external/astrobot-decomp` ([SomeoneIsWorking/astrobot-decomp](https://g
 First since 2026-12-30: a cheap frame (plan 0022), measured at the first gate of `rocket_hourglass` and in Aerial Garden. Coarse shading of
 transparent layers and of the sand wall is on for the player: 59 fps at the gate against 45 without it (12-31, 1080p, one run), its look not yet
 judged by the user. The cheaper plants are installed with it. Far sun shadows kept over several frames are proven in tests only and off, and so are
-coarser leaves and pillars and no contact shadows in Aerial Garden. The waits
+coarser leaves and pillars in Aerial Garden. The sun's contact shadows are no longer drawn, as the installed game never reads them (test only). The waits
 for the graphics chip in `rocket_hourglass` (issue 0005, plan 0021) follow the chip's work: the fix for them (fork 9eb0ac14) won no
 frames in one run and is not installed; the copies ahead of time (fork 4655bb27) are proven in a test only.
 
