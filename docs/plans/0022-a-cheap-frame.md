@@ -326,6 +326,8 @@ equal windows differ by 0.1 fps. The wall is moving sand and the camera drifted,
 Hidden, 1920x1080, `--preset performance`, the optimized renderer of fork 2aecf155 (sand wall, plants, clamp batches). One window of 330 frames
 for each choice; the first garden window fell on the flight in and is left out.
 
+The chip's times here are medians of captures that hold no whole frame (last section).
+
 | place | choice | fps, median | chip busy a frame |
 |---|---|---|---|
 | hourglass gate | layers and sand shaded once per 2x2 pixels | 59.1 | 13.7 ms |
@@ -345,7 +347,7 @@ for each choice; the first garden window fell on the flight in and is left out.
 
 ## Where the chip's time goes in Aerial Garden
 
-Shares of the 18.4 ms of 12-31 (30 frames, medians, 2,025 MHz, far shadows drawn every frame). Today's cuts were on: shared poses, no depth
+Superseded by the table by pass in the last section: these are medians of partial frames. Shares of the 18.4 ms of 12-31 (30 frames, medians, 2,025 MHz, far shadows drawn every frame). Today's cuts were on: shared poses, no depth
 prepass but the grass, no small or hidden models, cheaper plants, coarse transparents. The run did not log the render size, and its files are gone:
 only the eight largest parts are known. What lies inside a part comes from 12-06, before those cuts, at 1920x1080.
 
@@ -535,7 +537,8 @@ windows whose median clocks are within 3 %; others are given with their clock an
 - The pictures with all cuts: the petals on the pond lose their mix of colours, one patch turns from pink to purple between two pictures at one
   spot, and the tall grass loses its yellow clumps. That is `joined-grass` and `far-materials`. Both are out of the package unless the replays
   below show them to be worth more than 0.5 ms together.
-- The chip was busy 12.9 to 14.8 ms with all cuts at 2,376 to 2,415 MHz. In its passes the sun shadows fall from 0.8 to 0.2 ms with `kept-far-shadows`.
+- The chip's 12.9 to 14.8 ms of the windows with all eight cuts are medians of partial frames, and not of the installed files. For those files about 16.5 ms
+  a frame holds (last section).
 
 - The savings of the thread's instructions add up: alone, `joined-pieces` saves 11.3 M, `kept-far-shadows` 4.7, `joined-grass` 1.5, `no-tiny-models`
   1.1 and the others nothing; together 18.6, and all eight cuts save 19.2. So the two material cuts carry about 1.5 M of it, some 0.2 to 0.3 ms at
@@ -747,13 +750,13 @@ Nothing is left without a name. Missing are the time of each kind of service com
 | 7 | Dispatches: bindings kept where they repeat | 2.3 | 0.4 | medium | repeats of the asynchronous ones are not counted |
 | 8 | Buffers: the lookups that remain in `RebindBuffers` | 1.8 | 0.3 | medium | the easy part is already taken |
 | 9 | BDA pass, page protection, waiting for workers | 3.0 | 0.3 | small each | earlier tries gained nothing |
-| ? | Large memory pages for the renderer's heap | not known | not known | a setting | more memory; never tried here |
+| - | Large memory pages for the renderer's heap | 0 | 0 | a setting | dropped, no gain in ten replays (below) |
 
 - Overlap: each draw that 1 and 2 cheapen takes its share from 3, 4 and 8. The column's sum of 5.0 ms is therefore not
   reachable; with the overlap about 3.5 is a fair guess. The maxima must not be added at all.
 - **These cuts do not reach 6 ms together.** Those that leave the game's draws alone (3, 4, 5, 7, 8, 9) are expected to give 3 ms before overlap.
 - What 6 ms need is not in the list: even every cut to the changes, in every pass (820 to 435), is worth 1.2 to 3.9 ms, and leaving out effect layers about 0.5.
-- The thread is not the only limit: the chip took 16 to 18 ms in the garden, so 60 frames need its cuts as well.
+- The thread is not the only limit: the chip takes about 16.5 ms in the garden (15 to 18, last section), so 60 frames need its cuts as well.
 
 **Proof in the replay**, for all: same digest, targets of turns 25 and 60 equal, instructions of the thread against the base in pairs. Cuts 2 and 6
 change the lists and need a new recorded set; 5 shows only live, since a replay has no game threads to wake. A replay cannot prove milliseconds for 5 and 9.
@@ -808,7 +811,7 @@ So with a table the two material cuts and the tiny models are not worth their lo
   descriptor set that may be written while in use, and entries that live as long as a submission may read them.
 - So the shaders allow it.
 
-Chip cost, `scratch/texture-table` (RX 6700 XT, 1,600 draws of 64 materials into five targets at 1080p, 13 samples of 7 textures a pixel, 60 rounds of 8 passes in
+Chip cost, a small Vulkan test (RX 6700 XT, 1,600 draws of 64 materials into five targets at 1080p, 13 samples of 7 textures a pixel, 60 rounds of 8 passes in
 turn; the three pictures are equal bit for bit; without the samples the pass takes 0.23 ms instead of 1.2, so the reads do limit it):
 
 | textures read | each draw covers one tile | cells of all draws mixed |
@@ -817,13 +820,104 @@ turn; the three pictures are equal bit for bit; without the samples the pass tak
 | table, place constant over the draw | 1.004 of it (quartiles 0.98 to 1.02) | 0.990 (0.98 to 1.01) |
 | table by the draw's number, one command | 1.012 (0.99 to 1.04) | 0.920 (0.90 to 0.93) |
 
+Run again alone on the PC with 150 rounds: 1.011 (0.99 to 1.03) and 0.989 (0.98 to 1.00), pictures equal; 0.194 without the texture reads.
 The table with a constant place costs nothing that this test can show. It is a test shader with textures of 256x256, not the game's; no capture of the garden's pass exists.
 
 **3. Large memory pages.** This PC leaves them to each program's request (`madvise`), so nothing of the system changes: `GLIBC_TUNABLES=glibc.malloc.hugetlb=1` makes the
 C library ask for its heap; tried in a small program. The game's own memory is shared memory, for which the system never gives large pages. `cp_replay.py --profile counters` counts cycles, page table
-walks and cache misses of the thread. Not run yet.
+walks and cache misses of the thread. Five replays each way of `joined-pieces`, in turn, with one digest; a frame of the thread, median (least to most):
+
+| | normal pages | large pages |
+|---|---|---|
+| MB in large pages | 0 | 440 (380 to 536) |
+| thousand page table walks | 58.5 (56.7 to 63.4) | 29.7 (22.4 to 46.3) |
+| M cycles | 89.6 (78.9 to 91.6) | 91.3 (81.9 to 100.1) |
+| ms not idle | 28.95 (27.6 to 39.5) | 27.83 (27.3 to 38.9) |
+| thousand reads that missed the second cache | 1,251 | 1,247 |
+| thousand reads served by memory | 62.8 | 65.9 |
+
+Half of the walks go and the cycles do not: no gain shown, dropped.
 
 **4. Service commands.** The `CpGaps` line names each kind (`service.label`, `service.interrupt` and so on), and `interrupt` is the raising of events for
-the game's threads, wherever it happens. `service` is what is left: taking commands from the queue. The next live run tells what cut 5 could give.
+the game's threads, wherever it happens. `service` is what is left: taking commands from the queue. The replays print the new names; what cut 5 could give
+needs the next live run, since a replay wakes no game threads.
 
-`scratch/checks/run.py` holds what needs the machine alone: five pairs of replays for 3, and the table's test again.
+### Cuts that take from the thread and the chip, 12-31
+
+What 60 fps at 1080p needs in Aerial Garden when things may be left out of the picture. Counted offline, nothing built, no game run. Marks:
+**m** measured, **c** computed from counts and measured prices, **j** judged.
+
+**A correction first.** A capture of the GPU op profiler does not hold one frame: over 74 captures the G-buffer has 137 to 2,255 draws and the sun
+shadows 0 to 1,338, beside always about one grass prepass and one 4K pass. Medians over captures are therefore of partial frames, for the busy time as
+for a pass. The chip times quoted from windows above (18.4, 12.7, 12.9 to 14.8, shadows 0.8 to 0.2) must not be read as a frame. Means over many
+captures, brought to the draws of a whole frame, can be (issue 0010).
+
+**1. The chip's frame by pass.** The player's installed files, 1080p, about 2,370 MHz, means of 74 captures (m); whole frame (c).
+
+| pass | mean, ms | whole frame, ms |
+|---|---|---|
+| G-buffer, of it plants about 2.2 and rock pillars 0.5 | 4.14 | 4.8 |
+| the renderer's own work, of it barriers of dispatches 0.6, detiling 0.5 | 3.1 | 3.1 |
+| compute, of it skinning and normals 1.0, the port's depth read for hidden models 0.6 | 2.8 | 2.8 |
+| see-through layers and effects in full size, of it effects 0.24 | 1.31 | 1.31 |
+| grass prepass | 1.00 | 1.00 |
+| sun shadows; near 0.25, middle 0.38, far 0.30 by their indices | 0.71 | 0.93 |
+| full-screen passes at render size | 0.65 | 0.65 |
+| 4K output | 0.40 | 0.40 |
+| upscale to 2432x1368 | 0.39 | 0.39 |
+| a pass with two targets | 0.36 | 0.36 |
+| half-size effects | 0.19 | 0.19 |
+| distortion 0.14, forty passes of 480x270 0.07, three targets 0.05, others 0.33 | 0.59 | 0.59 |
+| all | 15.7 (14.2 to 17.3) | **about 16.5 (15 to 18)** |
+
+- The kernel's gauge gives 81 to 83 % of 23.5 ms, 19 ms, with every other program on the PC in it (m).
+- Cut since these profiles: nothing. They are of today's files, with the contact shadows out, the see-through layers shaded coarsely, the hidden and small
+  models and the prepass but the grass already left out. The BDA pass saves the thread, not the chip.
+
+**2. The cuts.** Today's thread: 1,989 draws, 820 changes of shaders, state or textures, 23.6 ms a frame (m: 42.0 and 43.3 fps). Prices (m): 1.6 to
+2.7 us a draw, 0.2 to 2.1 in the far shadows, 3 to 10 us more for a change (c), 4.4 us a dispatch. The chip's lower and upper differ by the price of an index:
+all at rock's 0.18 ns, or plants at 0.85.
+
+| | cut | draws | changes | thread, ms | chip, ms | what a player sees (j) |
+|---|---|---|---|---|---|---|
+| a | small solid objects left out, below 16 lines high | 201 c | 68 c | 0.53 to 1.22 c | 0.22 to 0.58 c | far stones, moss, flowers and fish missing |
+| b | the same, below 32 lines | 431 c | 150 c | 1.14 to 2.66 c | 0.55 to 1.86 c | the far half of the garden plainer, far flamingos gone; things appear on approach |
+| c | the same, below 48 lines | 575 c | 202 c | 1.52 to 3.57 c | 0.70 to 2.47 c | clear at once, also at middle distance |
+| d | those below 32 lines out of the prepass | 40 c | 0 | 0.06 to 0.11 c | little | nothing more than b |
+| e | middle sun shadow every second frame, far one every fourth | 163 c | 45 c | 0.17 to 0.79 c; 0.35 and 0.54 m without joined pieces | 0.41 c | far shadows move in steps |
+| f | sun shadows in the near map only, in place of e | 269 c | 77 c | 0.28 to 1.33 c | 0.68 c | no shadows beyond the near area |
+| g | no sun shadows, in place of e and f | 429 c | 155 c | 0.77 to 2.55 c | 0.93 c | flat; characters lose their hold on the ground |
+| h | half-size effects left out | 72 c | 36 c | 0.22 to 0.55 c | 0.19 m | no shimmer, fewer soft particles |
+| i | half-size effects every second frame | 36 | 18 | 0.11 to 0.28 c | 0.10 c | they flicker or lag, unless the last picture is moved along |
+| k | full-size effects left out | 73 c | 30 c | 0.21 to 0.56 c | 0.24 m | no sparks and splashes, those that tell the player something too |
+| l | half of the see-through objects left out | 92 | 41 | 0.27 to 0.66 c | 0.54 j | clouds thinner; which could go is not looked at |
+| m | the pass with three targets | 71 c | 59 c | 0.29 to 0.78 c | 0.05 m | not known: what it draws is not identified |
+| n | the forty passes of 480x270 | 40 c | 40 c | 0.18 to 0.51 c | 0.07 m | not known: not identified; 1x1 results that the game may read |
+| o | skinning of all but the largest skeleton every second frame | 59 dispatches | | 0.13 to 0.26 c | 0.2 to 0.5 c | those characters move at half the rate |
+
+- a to c spare enemies, coins, boxes, puzzle pieces and characters: 62 of the 624 draws that hold something below 32 lines. The counts come from the list
+  recording with `joined-pieces`, scaled to the 1,016 solid draws of today, since the recording still has the hidden models; changes are scaled by the share of materials.
+- Whole models hidden behind others are left out already. Joining keeps parts of a model that are hidden alone; no recording tells which those are.
+- Chip only: `coarser-leaves` 0.7, the output pass at the window's size 0.3, images not read back 0.2 (c, sections above). The thread gains nothing.
+- Time saved in draws shows in the frame only in part: `joined-pieces` took 1.4 ms from the draws and 1.1 from the frame (m).
+
+**3. Packages.** From 23.6 ms on the thread and 16.5 on the chip. The texture table (0.75 to 2.5 alone) is scaled to the changes a package leaves in the
+solid objects. All c, sums of the rows.
+
+| package | thread less, ms | thread left | fps by the thread | chip less, ms | chip left |
+|---|---|---|---|---|---|
+| A: b, d, e, h, o | 1.72 to 4.37 | 21.9 to 19.2 | 46 to 52 | 1.35 to 2.96 | 15.2 to 13.5 |
+| A and the texture table | 2.18 to 5.89 | 21.4 to 17.7 | **47** to 56 | the same | the same |
+| B: c, d, f, h, k, l, m, n, o | 3.16 to 8.33 | 20.4 to 15.3 | 49 to 60 | 2.7 to 4.7 | 13.8 to 11.8 |
+| B and the texture table | 3.52 to 9.51 | 20.1 to 14.1 | **50** to 60 | the same | the same |
+| B with g for f and all see-through objects out, and the table | 4.28 to 11.4 | 19.3 to 12.2 | **52** to 60 | 3.5 to 5.5 | 13.0 to 11.0 |
+
+- **No package reaches 16.7 ms on the thread by the lower figures.** The best one gives about 52 fps and is no longer the game's picture; B gives 50, A with the
+  table 47. In the middle of the range A with the table gives about 51 and B with it about 58.
+- **The chip reaches it.** At 16.5 it is just below by itself; A takes it to 15.2 by the lower figures. If the frame is really 18, A and the three chip-only cuts
+  (1.2 together) bring it to 15.5. The 19 of the gauge become 16.5.
+- Why the thread does not: 8.7 ms of its frame lie outside draws, and the cuts touch only the dispatches of it. Were it left as it is, the draws would have to go from
+  15 ms to 8, about half of all draws and changes.
+- So a cheap picture alone is not the way to 60. The package worth its look is A, in the order b, e, h (o waits on what the motion vectors read), and the rest has to come from the time
+  outside draws and from the renderer's cost of a draw: cuts 1, 3, 4, 5 and 7 to 9 of the ranking.
+- Not looked at: any picture with these cuts, whether the game reads anything of m and n, how objects would fade in rather than appear, and other places than the start of the path.

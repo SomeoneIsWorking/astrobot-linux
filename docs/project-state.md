@@ -29,7 +29,9 @@ First since 2026-12-30: a cheap frame (plan 0022), measured at the first gate of
 transparent layers and of the sand wall is on for the player: 59 fps at the gate against 45 without it (12-31, 1080p, one run), its look not yet
 judged by the user. The cheaper plants are installed with it. Rigid meshes of one material drawn as one are installed
 since 12-31 (Aerial Garden 40 fps before, 42 to 43 with them, 1080p; the picture is the same byte for byte in a replay). Far sun shadows kept over several
-frames are off; coarser leaves and pillars in Aerial Garden gained nothing and stay off. The sun's contact shadows are no longer drawn, as the installed game never reads them. The waits
+frames are off; coarser leaves and pillars in Aerial Garden gained nothing and stay off. The sun's contact shadows are no longer drawn, as the installed game never reads them. Counted
+12-31: no set of things left out of the picture brings the garden to 60 fps by the cautious figures (50 to 52 at best); the chip can reach 16.7 ms,
+the command processor's thread cannot without cheaper work outside its draws (plan 0022, last section). The waits
 for the graphics chip in `rocket_hourglass` (issue 0005, plan 0021) follow the chip's work: the fix for them (fork 9eb0ac14) won no
 frames in one run and is not installed; the copies ahead of time (fork 4655bb27) are proven in a test only.
 
