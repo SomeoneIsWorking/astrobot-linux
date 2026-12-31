@@ -2,6 +2,7 @@
 
 #include "contact_shadows.h"
 #include "display_list_arrays.h"
+#include "frame_timer.h"
 #include "guest_hook.h"
 #include "guest_math.h"
 #include "guest_memory.h"
@@ -84,13 +85,6 @@ struct Candidate {
 };
 
 constexpr Matrix kIdentity{{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
-
-std::uint64_t microseconds() noexcept {
-  constexpr std::uint64_t kPerSecond = 1000000;
-  const auto counter = pointer<std::uint64_t()>(guest_symbols::import_process_time_counter)();
-  return counter * kPerSecond /
-         pointer<std::uint64_t()>(guest_symbols::import_process_time_frequency)();
-}
 
 template <typename T> T *at(T *array, std::size_t index) noexcept {
   return array != nullptr ? array + index : nullptr;
@@ -678,7 +672,7 @@ DisplayList *DisplayListBuild::build(BuildJob *job, const BuildServices *service
   if (services->scratch == nullptr || capacity <= 0 || request_count <= 0) {
     return nullptr;
   }
-  job->started = microseconds();
+  job->started = ProcessClock::sinceStart();
   const auto *const list = *requests;
   std::size_t most_parts = 0;
   for (std::int32_t i = 0; i < request_count; ++i) {
@@ -717,7 +711,7 @@ DisplayList *DisplayListBuild::build(BuildJob *job, const BuildServices *service
   auto *const recorded = RecordedChoices::armed();
   const auto beside = recorded != nullptr ? recorded->beside(*services, bucket, listed) : nullptr;
   auto *const result = listed(chosen, *services);
-  job->ended = microseconds();
+  job->ended = ProcessClock::sinceStart();
   job->took = job->ended - job->started;
   if (beside != nullptr) {
     recorded->built(result, beside);

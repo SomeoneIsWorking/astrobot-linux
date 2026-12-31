@@ -141,17 +141,21 @@ on it, not by what it saves. Two parts at a time, one a helper:
       - what a list draws has one owner, `native/src/view_culling.*`: the game's tests, then what the port leaves out (`port_cuts.*`). Done 12-31;
       - the frustum and the parts (`view_frustum.*`, `model_parts.*`): `frustum_planes_from_matrix`, `view_frustum_from_matrix`, `view_frustum_test`, `view_frustum_test_turned`, `model_part_group_test`,
         `model_parts_select`. Native since 12-31, six functions of the game's; `view_frustum_test` compares 200,000 random views with 1.6 million shapes each way, to the bit. Choosing the parts takes 151 instructions
-        for a model of one part, 227 for three and 538 for twelve, the game's 150, 256 and 724 (`--cost`, 12-31). No start of the game has shown it yet;
+        for a model of one part, 227 for three and 538 for twelve, the game's 150, 256 and 724 (`--cost`, 12-31). Installed 12-31; in the start before that the picture of Aerial Garden was right, standing and turning;
       - the level a model is drawn at, and the jobs that file a frame's models (`model_levels.*`, `scene_model_jobs.*`, `view_volume.*`): `lod_select`, `model_instance_level_show`, `model_lod_job_a`,
         `model_lod_job_b`, `view_volume_outside_test`, `view_volume_inside_test`. Native since 12-31, six functions of the game's; `scene_model_jobs_test` files 20,000 random scenes of up to eight models through both. The coarser models are
-        now part of the native choice: nothing is written into the game's level settings any more. No start of the game has shown it yet;
+        now part of the native choice: nothing is written into the game's level settings any more. Installed 12-31; in the start before that the picture of Aerial Garden was right, standing and turning;
       - the fit of the sun's shadow maps (`shadow_cascades.*`): `dir_shadow_cascades_fit` with the two functions only it calls. Native since 12-31; `shadow_cascades_test` compares 200,000 random cameras
-        with 379,545 maps, a third of them warped, to the bit. The far maps kept over several frames (`far_shadows.*`) are now a step after it. No start of the game has shown it yet.
+        with 379,545 maps, a third of them warped, to the bit. The far maps kept over several frames (`far_shadows.*`) are now a step after it. Installed 12-31; in the start before that the picture of Aerial Garden was right, standing and turning.
         Still the game's: `dir_shadow_cascade_setup`, e below;
       - the renderer's record of a view and the constants its shaders read (`view_setup.*`, decomp `docs/notes/views.md`): `view_setup`. Native since 12-31; `view_setup_test` compares 200,000 random views, to the
-        bit. It asks `frame_upscale.*` for the jitter itself, so nothing is patched into the game's function any more. No start of the game has shown it yet;
+        bit. It asks `frame_upscale.*` for the jitter itself, so nothing is patched into the game's function any more. Installed 12-31; in the start before that the picture of Aerial Garden was right, standing and turning;
       - not ported: the culling on the GPU, never seen running;
-   d. the frame itself: `render_graph_execute`, the draw threads, `renderer_begin_frame`.
+   d. the frame itself, in three pieces:
+      - the render graphs (`render_graph.*`, `frame_timer.*`, decomp `docs/notes/render-graph.md`): `render_graph_execute`, `render_graph_node_execute`, `render_graph_times_read`, `frame_timer_lap`. Written
+        12-31; `render_graph_test` compares 100,000 random graphs, the same; faults planted in each are caught. No start of the game has shown them yet;
+      - the draw threads;
+      - `renderer_begin_frame`, by sections.
    e. `dir_shadow_cascade_setup`: the constants of all lights (ambient, sun, point and spot), a part of its own.
    After e no code of the game stands between its scene and the renderer, and the console's packets can go.
 2. **How the game moves between title, map and levels.** `boot_parse_args`, the product sequence, `start_level`, `play_continue`, checkpoints and the save. It carries plan 0025, back into the level after a restart.

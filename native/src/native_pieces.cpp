@@ -10,6 +10,7 @@
 #include "draw_calls.h"
 #include "draw_requests.h"
 #include "far_shadows.h"
+#include "frame_timer.h"
 #include "frame_upscale.h"
 #include "guest_entry.h"
 #include "guest_symbols.h"
@@ -32,6 +33,7 @@
 #include "pass_jobs.h"
 #include "recorded_choices.h"
 #include "register_writer.h"
+#include "render_graph.h"
 #include "render_levels.h"
 #include "renderer_frame.h"
 #include "respawn.h"
@@ -268,6 +270,26 @@ const Replacement kPieces[]{
      .size = 0x78,
      .hash = 0x384a06d27f797a83,
      .native = reinterpret_cast<void (*)()>(&PassEnd::writeDepth)},
+    {.name = "render_graph_execute",
+     .entry = guest_symbols::render_graph_execute,
+     .size = 0xf2,
+     .hash = 0x3bca8c552483a85b,
+     .native = reinterpret_cast<void (*)()>(&RenderGraph::execute)},
+    {.name = "render_graph_node_execute",
+     .entry = guest_symbols::render_graph_node_execute,
+     .size = 0x12c,
+     .hash = 0x962092d6214cd92e,
+     .native = reinterpret_cast<void (*)()>(&RenderGraph::executeNode)},
+    {.name = "render_graph_times_read",
+     .entry = guest_symbols::render_graph_times_read,
+     .size = 0x164,
+     .hash = 0x6e0649cec761937f,
+     .native = reinterpret_cast<void (*)()>(&RenderGraph::readTimes)},
+    {.name = "frame_timer_lap",
+     .entry = guest_symbols::frame_timer_lap,
+     .size = 0xc2,
+     .hash = 0xccd6d6e05e5c75e2,
+     .native = reinterpret_cast<void (*)()>(&FrameTimer::lapOf)},
 };
 
 void put(const Replacement &piece) {
