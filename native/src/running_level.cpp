@@ -162,12 +162,10 @@ bool RunningLevel::putBack(void *manager, const CheckpointNote &note) {
 }
 
 GuestHandle *RunningLevel::object(std::uint32_t id) noexcept {
-  constexpr std::size_t kObjectsById = 0x448;
-  constexpr std::size_t kOwnHandle = 0x110;
-  using Node = MapNode<std::uint32_t, void *>;
-  void *const *const object = Node::find(field<Node *>(roomObjects(), kObjectsById), id);
-  return object != nullptr && *object != nullptr ? field<GuestHandle *>(*object, kOwnHandle)
-                                                 : nullptr;
+  constexpr std::size_t kHandlesById = 0x1f0;
+  using Node = MapNode<std::uint32_t, GuestHandle *>;
+  GuestHandle *const *const handle = Node::find(field<Node *>(roomObjects(), kHandlesById), id);
+  return handle != nullptr ? *handle : nullptr;
 }
 
 } // namespace astrobot

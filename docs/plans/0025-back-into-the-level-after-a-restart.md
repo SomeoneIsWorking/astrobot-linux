@@ -46,6 +46,8 @@ Built on 12-31 (`native/src/level_resume.*`, on with `ASTROBOT_RESUME=<file>`, w
 - **Found in the first hidden session** (12-31): `LevelResume::checkpoint` in `native/src/level_resume.cpp` took every checkpoint in the level's state of the game for one of the level, but the game also takes one in the empty room
   that stands in while the level loads. So the first note was (0, 0, 0) for four seconds, and the way back would have been tried in that room. Now a checkpoint counts only once the room's document has its name (`RunningLevel::isIn`);
   a crash before that leaves the last note, or none after the map. The level's start is taken twice, three seconds apart; the second does not replace the note on the way back.
+- **Second hidden session** (12-31): the repair holds, nothing was noted in the empty room and the level's start and the landing were. `ctl checkpoint` found no marker: `RunningLevel::object` looked in the room's map of what the level's file
+  says of its objects (+0x448) in place of the map of their handles (+0x1f0). Corrected, and the test's room is laid out as the game showed it. The resume was not reached.
 - **A note is tried once.** It is marked on the disk before the level is loaded and cleared after three seconds of play at the checkpoint, so one that led to a crash or a level that did not load gives a normal start the next time.
 - **The note goes** when the title, the map, the hub or the final stage is reached. The pause menu keeps it, so a player who is stuck leaves the level there.
 - `level_resume_test` runs it with the game's own `checkpoint_restore`: order of save and note, notes cut off anywhere, saves that do not fit, the way back in three directions.

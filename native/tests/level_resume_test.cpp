@@ -75,7 +75,11 @@ struct Game {
   GuestHandle marker_handle;
   GuestHandle mode_handle;
   void *user_place[1];
-  alignas(16) std::byte by_id[2][0x30]; // the room's objects; the first is the map's end
+  // By id: the handles of the room's objects, and what the level's file says of them. The first
+  // of each is the map's end.
+  alignas(16) std::byte handles[4][0x30];
+  alignas(16) std::byte described[4][0x30];
+  alignas(16) std::byte description[0x140];
   alignas(16) std::byte next_marker[0x140];
   GuestHandle next_marker_handle;
 };
@@ -502,16 +506,27 @@ void nextMarkerPlace(std::array<float, 16> *place, void *marker) {
 
 void checkCommand() {
   constexpr std::uint32_t kNext = 0xa11da41e;
-  auto *const end = g_game.by_id[0];
-  auto *const node = g_game.by_id[1];
-  field<void *>(g_game.objects, 0x448) = end;
-  field<bool>(end, 0x19) = true;
-  for (const std::size_t link : {0x0, 0x8, 0x10}) {
-    field<void *>(end, link) = node;
-    field<void *>(node, link) = end;
-  }
-  field<std::uint32_t>(node, 0x20) = kNext;
-  field<void *>(node, 0x28) = g_game.next_marker;
+  // As seen in the running game on 12-31: three markers of a level, the one asked for in between.
+  const auto map = [](std::size_t place, auto &nodes, void *value) {
+    auto *const end = nodes[0];
+    auto *const root = nodes[1];
+    auto *const lower = nodes[2];
+    auto *const wanted = nodes[3];
+    const auto node = [](std::byte *one, std::uint32_t id, void *held, void *left, void *right) {
+      field<void *>(one, 0x0) = left;
+      field<void *>(one, 0x10) = right;
+      field<std::uint32_t>(one, 0x20) = id;
+      field<void *>(one, 0x28) = held;
+    };
+    node(root, 0xb438144c, nullptr, lower, end);
+    node(lower, 0x7f77db8d, nullptr, end, wanted);
+    node(wanted, kNext, value, end, end);
+    field<void *>(end, 0x8) = root;
+    field<bool>(end, 0x19) = true;
+    field<void *>(g_game.objects, place) = end;
+  };
+  map(0x1f0, g_game.handles, &g_game.next_marker_handle);
+  map(0x448, g_game.described, g_game.description);
   g_game.next_marker_handle = {.count = 1, .dead = 0, .object = g_game.next_marker};
   field<void *>(g_game.next_marker, 0x110) = &g_game.next_marker_handle;
   field<std::uint32_t>(g_game.next_marker, 0x130) = kNext;
