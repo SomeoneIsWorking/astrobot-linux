@@ -1,3 +1,6 @@
+#include "checkpoint_command.h"
+#include "checkpoint_state.h"
+#include "coin_counter.h"
 #include "contact_shadows.h"
 #include "display_list_arrays.h"
 #include "display_list_build.h"
@@ -8,6 +11,8 @@
 #include "guest_entry.h"
 #include "guest_symbols.h"
 #include "half_size_effects.h"
+#include "level_choice.h"
+#include "level_resume.h"
 #include "list_recorder.h"
 #include "lucent/log.h"
 #include "option_commands.h"
@@ -17,6 +22,7 @@
 #include "register_writer.h"
 #include "render_levels.h"
 #include "renderer_frame.h"
+#include "respawn.h"
 #include "sound_categories.h"
 #include "state_flush.h"
 
@@ -170,11 +176,13 @@ void putRenderLevels() {
       value != nullptr && std::string_view(value) == "0") {
     return;
   }
-  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists`, `lighter` and `option` work through it.
+  // ASTROBOT_NATIVE_CONTROL=<folder>: `ctl record_lists`, `lighter`, `option` and `checkpoint` work
+  // through it.
   const auto *const folder = std::getenv("ASTROBOT_NATIVE_CONTROL");
   if (folder != nullptr) {
     ListRecorder::arm(folder);
     DisplayListBuild::controlledBy(folder);
+    CheckpointCommand::controlledBy(folder);
   }
   // As the renderer reads it: the folder of a command-processor capture.
   if (const auto *const capture = std::getenv("KYTY_CP_CAPTURE");
@@ -190,6 +198,17 @@ void putRenderLevels() {
     }
     for (const auto &piece : FarShadowEntries::replacements()) {
       put(piece);
+    }
+    // ASTROBOT_RESUME=<file>: the last checkpoint is kept there, and the next start goes back to
+    // it.
+    if (const auto *const file = std::getenv("ASTROBOT_RESUME"); file != nullptr) {
+      LevelResume::start(file, "_sd_mem"); // where libSceSaveData keeps it, in the run folder
+    }
+    for (const auto pieces : {LevelChoice::replacements(), Respawn::replacements(),
+                              CheckpointState::replacements(), CoinCounter::replacements()}) {
+      for (const auto &piece : pieces) {
+        put(piece);
+      }
     }
     if (folder != nullptr) { // only `ctl lighter` asks for it
       putHalfSizeEffects();

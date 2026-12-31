@@ -1,7 +1,7 @@
 ---
 id: 25
 title: Back into the level after a restart
-status: open, the executable is read; nothing built
+status: open, notes at checkpoints seen in one hidden run; the resume is built and tested offline, not yet seen in the game
 created: 2026-12-31
 ---
 
@@ -36,11 +36,26 @@ Read on 12-31 (decomp `docs/notes/level-flow.md`; from the code, not yet tried i
   The list of the bots rescued in this visit is empty again too, so an end-of-level count may miss them.
 - The title's Continue is no help: it always goes to the map.
 
+Built on 12-31 (`native/src/level_resume.*`, on with `ASTROBOT_RESUME=<file>`, which `play` sets to `checkpoint.json` beside the port's settings; not with `play --save`):
+
+- **At each checkpoint of a level** the game's own save is asked for, also without new coins. `save_request` returns when the save is in its file, and the console library writes that file through a journal, so a crash in the
+  middle leaves a whole one. A thread of the port's own then flushes save and journal to the drive and after that writes the note (level, marker, game mode, place, coins, music, changed objects) as a new file renamed over
+  the old, flushed too. No frame waits for it. A power cut costs the last checkpoint; between the library's write and the flush the save's file is not protected against one.
+- **At the next start** the game goes straight into that level, without logos, title or map, if the save names the same level and has at least the noted coins; otherwise it starts as always. A boot argument that names a part of the
+  game wins. The level comes in at its start; once its own first checkpoint is taken and the player plays, `checkpoint_restore` puts the noted one back, as after a death.
+- **Found in the first hidden session** (12-31): `LevelResume::checkpoint` in `native/src/level_resume.cpp` took every checkpoint in the level's state of the game for one of the level, but the game also takes one in the empty room
+  that stands in while the level loads. So the first note was (0, 0, 0) for four seconds, and the way back would have been tried in that room. Now a checkpoint counts only once the room's document has its name (`RunningLevel::isIn`);
+  a crash before that leaves the last note, or none after the map. The level's start is taken twice, three seconds apart; the second does not replace the note on the way back.
+- **A note is tried once.** It is marked on the disk before the level is loaded and cleared after three seconds of play at the checkpoint, so one that led to a crash or a level that did not load gives a normal start the next time.
+- **The note goes** when the title, the map, the hub or the final stage is reached. The pause menu keeps it, so a player who is stuck leaves the level there.
+- `level_resume_test` runs it with the game's own `checkpoint_restore`: order of save and note, notes cut off anywhere, saves that do not fit, the way back in three directions.
+- Why the save of 12-31 was 19 minutes old: the game saves at a checkpoint only when coins were picked up since the last one; no delay was found on the way to the disk.
+
 Steps:
 
 1. Done 12-31: `ActivateCheckPoint` with its callers, and what the save file holds of a level under way.
-2. While playing, write level, checkpoint and the object records to a file of the port's own at each checkpoint (after `checkpoint_activate`), so that it is there however the game ends. It goes when the level is left or
+2. Done 12-31, in one hidden run (save and note were both there after the game was killed at a checkpoint; the fault above was found there, and its repair has not been run): while playing, write level, checkpoint and the object records to a file of the port's own at each checkpoint (after `checkpoint_activate`), so that it is there however the game ends. It goes when the level is left or
    finished.
-3. At the next start, offer to go on in that level at that checkpoint. If the file does not fit the save, start normally.
-4. One hidden start, with a copy of the save and never the player's own.
+3. Built 12-31, not yet seen in the game, without a question, as the user's wish of 12-06 has it: at the next start, go on in that level at that checkpoint. If the file does not fit the save, start normally.
+4. Open: hidden starts with a copy of the save, never the player's own: a second checkpoint (`ctl checkpoint`), the game killed there, and the start that comes back.
 5. Then decide with the user whether it is offered as Suspend game: `suspend` and `resume` of openSU's SDK, checked with its `tools/port_check --suspend`.

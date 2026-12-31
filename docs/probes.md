@@ -29,6 +29,11 @@ unmapped and skips the swapchain present, so frames are rendered and `ctl shot` 
 with nothing on the screen and no compositor pacing. It is silent too: `SDL_AUDIODRIVER=dummy`
 consumes the game's audio at the device rate without playing it.
 
+`ctl checkpoint <marker>` (with `--native-control`) brings the player to a checkpoint of the running level and takes it, by
+the game's own `checkpoint_restore` and `checkpoint_request_at` (`native/src/checkpoint_command.*`). The marker is the `Uuid`
+of a `respawn_marker` in the level's `.lvx` files. What lies between stays as it is: coins, bots and pieces are not collected,
+enemies live, and what triggers on the way switch, sub-levels above all, does not happen; a marker in a part that is not loaded is refused.
+
 `--check-start` (our renderer) does not run the game. It loads the session's executable with its own libraries, settings and
 address space, installs the native pieces, ends before the game's first instruction and exits 1 if a piece was refused:
 about three seconds, hidden. Run it with a run's own switches before that run. The native tests cannot stand in for it: they map

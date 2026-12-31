@@ -31,6 +31,7 @@ RENDERERS = {"ours": REPO / "build" / "kyty" / "kyty_gpu.so",
 SESSION_FILE = REPO / "scratch" / "session.json"
 PLAY_LOGS = REPO / "env-assets" / "play-logs"
 PLAY_SESSION_FILE = PLAY_LOGS / "session.json"
+CHECKPOINT = "checkpoint.json"  # of the level under way, beside the settings
 HTTP_TIMEOUT_S = 3600
 GPU_TIME_FOLDER = "gpuops"
 STOP_WAIT_S = 30
@@ -167,6 +168,8 @@ def run_play(args) -> int:
     config = build_run_root(config, out / "root", SAVES / args.save if args.save else None, overlays,
                             player_save=not args.save)
     config = native_pieces.with_options(native_pieces.preload(config, args.native_file.resolve()), settings_file)
+    if not args.save:  # the note belongs to the player's own save
+        config = native_pieces.with_resume(config, settings_file.with_name(CHECKPOINT))
     game_options.apply(config.run_folder / config.variant, game_options.from_args(args, menu=True))
     # No pad control: nothing but the player's own pad and keys plays this game.
     game = GameRun(config, None, out / "game.log")
@@ -229,6 +232,9 @@ def add_ctl(sub) -> None:
                                                                    help=", ".join(native_pieces.LIGHTER))
     cmd.add_parser("renderer", help="set live switches of the renderer: KYTY_NAME=VALUE... "
                    "(with `serve --native-control`)").add_argument("switches", nargs="+")
+    cmd.add_parser("checkpoint", help="bring the player to a marker of the running level and take its checkpoint "
+                   "(with `serve --native-control`)").add_argument(
+                       "marker", help="the marker's Uuid in the level's .lvx files, or its number in a note")
     option = cmd.add_parser("option", help="set port options as the options menu does: NAME=VALUE... "
                             "(with `serve --native-control --options-menu`)")
     option.add_argument("options", nargs="+")
@@ -376,6 +382,8 @@ def ctl_step(args) -> dict:
         return {"renderer": dict(switch.split("=", 1) for switch in args.switches)}
     if name == "option":
         return {"option": dict(option.split("=", 1) for option in args.options)}
+    if name == "checkpoint":
+        return {"checkpoint": args.marker}
     if name == "wait_frames":
         return {"wait_frames": args.frames}
     if name == "wait_reads":

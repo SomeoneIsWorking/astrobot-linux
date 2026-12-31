@@ -26,6 +26,7 @@ Input is counted in the game's own pad reads (about 30 a second), presents in it
                                                  names: native_pieces.LIGHTER)
   {"renderer": {"KYTY_COARSE_TRANSPARENTS": "1"}}   the renderer's live switches (same option)
   {"option": {"render_resolution": "720p"}}   port options as the menu sets them (needs --options-menu, too)
+  {"checkpoint": "7A6E2C93-..."}                 to this marker of the level, and its checkpoint (same option)
   {"log_from_start": true}                       the next wait_log also matches lines from boot on
   {"capture_choices": {"same": ["shared-poses"], ...}}   a command-processor capture with every display list drawn
                                                  once more per named set (once a session, with `serve --cp-capture`)
@@ -143,6 +144,8 @@ class StepRunner:
             if not (self.out / "settings.json").exists():
                 raise ValueError("this session has no port options: start it with `serve --options-menu`")
             native_pieces.set_options(self.out / CONTROL, step["option"])
+        elif "checkpoint" in step:
+            native_pieces.go_to_checkpoint(self.out / CONTROL, step["checkpoint"])
         elif "capture_choices" in step:
             if self.recording is None:
                 raise ValueError("this session records nothing: start it with `serve --cp-capture NAME`")

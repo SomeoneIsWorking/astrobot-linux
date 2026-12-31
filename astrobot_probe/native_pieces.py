@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import port_settings
 from .config import GameConfig
+from .grass_density import bucket_hash
 
 REPO = Path(__file__).resolve().parent.parent
 LIBRARY = REPO / "build" / "native" / "astrobot_native.so"
@@ -62,6 +63,11 @@ def with_options(config: GameConfig, file: Path) -> GameConfig:
     return replace(config, extra_env=config.extra_env | {"ASTROBOT_OPTIONS": str(file)})
 
 
+def with_resume(config: GameConfig, file: Path) -> GameConfig:
+    """`config` with a library that notes each checkpoint in `file` and goes back to the last one at the next start."""
+    return replace(config, extra_env=config.extra_env | {"ASTROBOT_RESUME": str(file)})
+
+
 def controlled(config: GameConfig, folder: Path) -> GameConfig:
     """`config` with a library and a renderer that the functions below reach through `folder`."""
     folder.mkdir(parents=True)
@@ -100,6 +106,19 @@ def set_options(folder: Path, options: dict[str, str]) -> None:
         if value not in dict(setting.choices):
             raise ValueError(f"{name} is one of {', '.join(dict(setting.choices))}, not {value}")
     _place(folder / OPTIONS, [f"{name}={value}" for name, value in options.items()])
+
+
+def go_to_checkpoint(folder: Path, marker: str) -> None:
+    """Brings the player to a marker of the running level and takes its checkpoint: a UUID from the level's `.lvx`
+    files, or the number a note has."""
+    require_control(folder)
+    number = marker_number(marker) if "-" in marker else int(marker, 0)
+    _place(folder / "checkpoint", [f"{number:x}"])
+
+
+def marker_number(uuid: str) -> int:
+    """The game's number for an object: FNV-1a of its UUID as the level file spells it."""
+    return bucket_hash(uuid.upper())
 
 
 def _place(path: Path, lines: list[str]) -> None:

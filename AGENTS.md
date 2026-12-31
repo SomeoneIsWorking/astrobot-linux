@@ -21,6 +21,8 @@ Facts for agents; rules live in the global instructions.
 - Focused tests of the options menu (plan 0019): `uv run --frozen python -m unittest tests.test_options_menu`, and
   `options_menu_test`, `output_volumes_test` and `sound_categories_test` in the native build (the sound goes to a file).
   Build beside the player's library with `tools/native_build.py --build build/native-<task>` and start it with `serve --native-file`.
+- Focused tests of the way into a level (`native/src/level_choice.*`): `level_choice_test`; of checkpoints and deaths (`respawn.*`, `checkpoint_state.*`,
+  `coin_counter.*`): `respawn_test`; of the way back after a restart (`level_resume.*`, `checkpoint_note.*`): `level_resume_test`; all in the native build, with the installed executable.
 - Before any run with new native pieces: `serve --check-start` with that run's switches (`docs/probes.md`), three seconds, no game.
 - What a cut to the draw lists saves is weighed offline: `build/native/weigh_lists env-assets/display-lists/aerial-garden.lists`
   (`docs/probes.md`), never by game runs.

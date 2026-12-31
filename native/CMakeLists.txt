@@ -64,6 +64,27 @@ add_custom_command(
           world_stages_select main_stage_init main_stage_all_levels_test post_reduced_store render_path_init
           main_stage_create g_gfx_allocator world_frame_level_taken taa_jitter_current taa_jitter_previous
           deferred_lighting_tiled_test taa_jitter_phase_count view_jitter_call taalite_jitter_current_call taalite_jitter_previous_call
+          activity_queue_clear activity_queue_push app_config_get app_context_class boot_parse_args class_list_make
+          debug_text_draw dso_handle fnv1a_hash g_class_list g_free g_level_table g_play_session g_sequence_log_flags
+          g_sequence_settings g_users import_cxa_atexit import_cxa_guard_acquire import_cxa_guard_release
+          import_hide_splash_screen import_operator_new import_printf input_code_test job_start
+          level_activity_available level_is_final_stage level_name_of_resource level_table_find
+          level_table_find_activity level_table_get log_print object_create_child play_go_chunk_status play_go_get
+          play_session_get product_next_settings_ctor product_next_settings_dtor save_data_get save_level_find
+          save_world_flag sequence_activity_start sequence_activity_take sequence_common_level_start
+          sequence_enter_level sequence_map_name sequence_map_released sequence_map_waits_for_name
+          sequence_save_user sequence_update string_assign string_assign_characters time_frequency time_now
+          users_ctor users_dtor vtable_error_dialog_call
+          character_state_restore character_state_store checkpoint_activate checkpoint_request
+          checkpoint_apply_music checkpoint_apply_objects checkpoint_records_music checkpoint_records_objects
+          checkpoint_request_at checkpoint_restore checkpoint_restore_level checkpoint_restore_progress checkpoint_store_level
+          checkpoint_store_progress coins_clear_pending_objects coins_drop_pending coins_show debug_print
+          debug_warn g_coins_in_level g_main g_respawn_log_flags g_respawn_settings g_sound_engine game_mode_active handle_retain
+          locator_name marker_place mutex_lock mutex_unlock motion_state_restore motion_state_store music_state_restore music_state_store
+          pickup_checkpoint pickup_coins respawn_restore respawn_set_state respawn_settings_ctor
+          respawn_state_update respawn_update room_gone_store room_made_forget room_objects_restore
+          room_objects_store room_reset save_request save_set_coins sound_engine_ctor sound_engine_dtor sound_number_set
+          sound_switch_set sound_values_store statistics_checkpoint timers_store
   DEPENDS "${repo}/tools/guest_symbols.py" "${decomp_symbols}"
   VERBATIM)
 
@@ -73,7 +94,7 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -gl
 # The console's CPU has both; the game's own code uses them throughout.
 set_source_files_properties(src/display_list_arrays.cpp src/display_list_build.cpp src/far_shadows.cpp PROPERTIES COMPILE_OPTIONS "-mavx;-mfma;-ffp-contract=off")
 
-add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/list_cuts.cpp src/list_recorder.cpp src/model_detail.cpp src/model_file.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/scene_depth.cpp src/scenery.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
+add_library(astrobot_pieces STATIC src/buffer_descriptor.cpp src/checkpoint_command.cpp src/checkpoint_note.cpp src/checkpoint_state.cpp src/coin_counter.cpp src/command_memory.cpp src/contact_shadows.cpp src/display_list_arrays.cpp src/display_list_build.cpp src/display_list_walk.cpp src/draw_calls.cpp src/draw_packets.cpp src/far_shadows.cpp src/frame_upscale.cpp src/guest_code.cpp src/guest_entry.cpp src/guest_memory.cpp src/guest_property.cpp src/guest_string.cpp src/half_size_effects.cpp src/joined_pieces.cpp src/level_choice.cpp src/level_resume.cpp src/list_cuts.cpp src/list_recorder.cpp src/made_once.cpp src/model_detail.cpp src/model_file.cpp src/multisampling.cpp src/option_commands.cpp src/options_menu.cpp src/output_volumes.cpp src/player_save.cpp src/port_options.cpp src/recorded_choices.cpp src/register_writer.cpp src/render_levels.cpp src/render_targets.cpp src/renderer_depth.cpp src/renderer_frame.cpp src/renderer_options.cpp src/renderer_window.cpp src/respawn.cpp src/running_level.cpp src/scene_depth.cpp src/scenery.cpp src/sequence_globals.cpp src/shader_stages.cpp src/shared_materials.cpp src/shared_poses.cpp src/shown_levels.cpp src/small_solids.cpp src/sound_categories.cpp src/state_flush.cpp src/sun_shadow_size.cpp src/vertex_fetch.cpp src/viewports.cpp src/writable_resources.cpp "${guest_symbols}")
 target_include_directories(astrobot_pieces PUBLIC src "${CMAKE_CURRENT_BINARY_DIR}/generated"
                            "${repo}/external/KytyPS5/src")
 target_link_libraries(astrobot_pieces PUBLIC lucent::lucent)
@@ -90,7 +111,7 @@ set_target_properties(astrobot_native PROPERTIES LINK_DEPENDS "${CMAKE_CURRENT_S
 add_executable(weigh_lists tools/list_weigher.cpp tools/recorded_lists.cpp tools/weigh_lists.cpp)
 target_link_libraries(weigh_lists PRIVATE astrobot_pieces)
 
-foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows half_size_effects joined_pieces list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages scene_depth shared_materials shared_poses shown_levels sound_categories small_solids sun_shadow_size)
+foreach(piece contact_shadows display_list_arrays display_list_build display_list_walk draw_layer draw_packets far_shadows half_size_effects joined_pieces level_choice level_resume list_choices menu_pages option_commands options_menu output_volumes render_levels render_stages respawn scene_depth shared_materials shared_poses shown_levels sound_categories small_solids sun_shadow_size)
   add_executable(${piece}_test tests/${piece}_test.cpp tests/original_code.cpp)
   target_link_libraries(${piece}_test PRIVATE astrobot_pieces)
   target_link_options(${piece}_test PRIVATE -pie) # the game's own addresses stay free

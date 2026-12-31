@@ -1,7 +1,9 @@
 #include "options_menu.h"
 
 #include "guest_hook.h"
+#include "guest_handle.h"
 #include "guest_memory.h"
+#include "guest_string.h"
 #include "guest_symbols.h"
 #include "lucent/log.h"
 #include "renderer_options.h"
@@ -18,44 +20,6 @@ namespace astrobot {
 namespace {
 
 namespace symbols = guest_symbols;
-
-// The game's std::string.
-struct GuestString {
-  static constexpr std::size_t kInline = 0x10;
-
-  void *proxy = nullptr;
-  union {
-    char characters[kInline];
-    const char *pointer;
-  };
-  std::size_t size;
-  std::size_t capacity = kInline - 1;
-
-  // Reads `text`, which stays where it is.
-  explicit GuestString(const std::string &text) noexcept : characters{}, size(text.size()) {
-    if (size < kInline) {
-      std::ranges::copy(text, characters);
-    } else {
-      pointer = text.c_str();
-      capacity = size;
-    }
-  }
-  [[nodiscard]] std::string_view view() const noexcept {
-    return {capacity < kInline ? characters : pointer, size};
-  }
-};
-static_assert(sizeof(GuestString) == 0x28);
-
-// The game's counted reference to an object that may be gone.
-struct GuestHandle {
-  std::uint16_t count;
-  std::uint16_t dead;
-  void *object;
-};
-
-void *live(const GuestHandle *handle) noexcept {
-  return handle != nullptr && handle->dead == 0 ? handle->object : nullptr;
-}
 
 // The game has two kinds of lists, whose rows differ in how they show the values.
 struct ListKind {
@@ -83,30 +47,15 @@ class Row {
 public:
   Row(const ListKind &kind, void *list, const std::string &name) noexcept {
     const GuestString id(name);
-    guest::pointer<void(GuestHandle **, void *, const GuestString *)>(kind.find_row)(&m_handle,
-                                                                                     list, &id);
+    guest::pointer<void(GuestHandle **, void *, const GuestString *)>(kind.find_row)(
+        m_handle.place(), list, &id);
   }
-  ~Row() {
-    if (m_handle == nullptr) {
-      return;
-    }
-    std::uint16_t left = 0;
-    guest::pointer<void(GuestHandle *, std::uint16_t *)>(symbols::handle_release)(m_handle, &left);
-    if (left == 0) {
-      guest::pointer<void(GuestHandle *)>(symbols::handle_free)(m_handle);
-    }
-  }
-  Row(const Row &) = delete;
-  Row &operator=(const Row &) = delete;
-  Row(Row &&) = delete;
-  Row &operator=(Row &&) = delete;
-
   [[nodiscard]] void *object() const noexcept {
-    return live(m_handle);
+    return m_handle.object();
   }
 
 private:
-  GuestHandle *m_handle = nullptr;
+  KeptHandle m_handle;
 };
 
 // What a std::function of the game holds, its functions in the order of the game's vtable.
@@ -176,7 +125,7 @@ void install(void *row, const ValueChanged &changed) {
 // Calls `each(row, its kind, option)` for the port's rows on a page.
 template <typename Each> void forRows(void *page, const PortOptions &options, const Each &each) {
   for (const auto &kind : kLists) {
-    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
+    void *const list = GuestHandle::live(guest::field<GuestHandle *>(page, kind.in_page));
     if (list == nullptr) {
       continue;
     }
@@ -230,7 +179,7 @@ void OptionsMenu::offer(void *page, const Offered &offered) noexcept {
   static constexpr std::array<std::string_view, 2> kRows{"fsr_upscaling", "frame_generation"};
   constexpr std::size_t kHidden = 0x2a0;
   for (const auto &kind : kLists) {
-    void *const list = live(guest::field<GuestHandle *>(page, kind.in_page));
+    void *const list = GuestHandle::live(guest::field<GuestHandle *>(page, kind.in_page));
     if (list == nullptr) {
       continue;
     }
