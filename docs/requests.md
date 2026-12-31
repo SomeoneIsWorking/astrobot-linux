@@ -11,6 +11,7 @@ without the user's word, which was wrong).
 
 | Date | Asked for | State |
 |---|---|---|
+| 12-31 | Try to publish the port too, on RecompLauncher for example (device not noted) | **open**, nothing built: plan 0026. First the setup from the player's own dump without AstroHybrid, whose files have no licence |
 | 12-31 | Install what has been verified, not necessarily at once (device not noted) | **open**: the parts a hidden start has shown working go in once no game runs; what has not been seen stays out |
 | 12-31 | Port more of the game: the more of it is ported, the more becomes possible (device not noted) | **standing**: where a feature or fault depends on code of the game that was only read, that code is ported first instead of worked around. Next that way: the way back after a death with the level reset, then texture streaming (plans 0003 and 0025) |
 | 12-31 | A resume never gives up and puts the player at the start of the level; it has to arrive at the checkpoint (device not noted) | **standing**, for plan 0025: no time limit in the way back. The proposed fallback is dropped |
