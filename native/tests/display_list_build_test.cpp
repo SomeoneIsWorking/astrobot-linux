@@ -7,6 +7,7 @@
 #include "guest_memory.h"
 #include "guest_symbols.h"
 #include "original_code.h"
+#include "recorded_region.h"
 #include "recorder.h"
 
 #include <cmath>
@@ -14,9 +15,11 @@
 #include <cstring>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <random>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -128,6 +131,9 @@ struct Memory {
   static inline std::byte *scratch = nullptr;
   static inline std::byte *frame = nullptr;
   static inline World *world = nullptr;
+  // Seeds the installed list of a build with extra lists as one alone.
+  static inline std::optional<std::uint64_t> installed_seed;
+  static inline std::size_t extra_calls = 0;
 };
 
 enum Call : std::uint8_t {
@@ -176,6 +182,11 @@ std::uint64_t bits(float number) {
 }
 
 void *allocate(Arena *self, std::size_t size, std::size_t alignment) {
+  // The installed list begins: the extra ones before it take nothing from these arenas.
+  if (const auto seed = std::exchange(Memory::installed_seed, std::nullopt); seed) {
+    Memory::extra_calls += Recorder::take().size();
+    Recorder::begin(*seed);
+  }
   Recorder::note({Allocate, self->id, size, alignment});
   self->used = (self->used + alignment - 1) / alignment * alignment;
   auto *const result = self->memory + self->used;
@@ -353,13 +364,13 @@ void orderParts(std::int32_t first, std::int32_t last, float *depths,
   }
   Recorder::note(std::move(event));
 }
-void initList(DisplayList *list, Arena *allocator, std::int32_t count, std::int32_t buffers) {
+void initList(DisplayList *list, void *allocator, std::int32_t count, std::int32_t buffers) {
   Recorder::note({ListInit, value(list), value(allocator), static_cast<std::uint32_t>(count),
                   static_cast<std::uint32_t>(buffers)});
   std::memset(static_cast<void *>(list), 0, sizeof(*list));
   const auto items = static_cast<std::size_t>(count);
   const auto more = [&](std::size_t size) {
-    return allocate(allocator, items * size, 0x10);
+    return static_cast<void *>(astrobot::guest::allocate<std::byte>(allocator, items * size));
   };
   list->built_items = static_cast<DisplayListItem *>(more(sizeof(DisplayListItem)));
   list->sorted_items = static_cast<DisplayListItem *>(more(sizeof(DisplayListItem)));
@@ -731,6 +742,31 @@ void prepare() {
   key[0x20 / 8] = pointer<void>(kKeyDestroy);
 }
 
+// Builds with extra lists built after each: the installed one and all it left stay the game's.
+bool buildsBeside(World &world, Vtables &vtables, Build game) {
+  const astrobot::test::RecordedRegion region(
+      "same\nlighter shared-poses no-small-shadows no-tiny-models far-materials\n");
+  constexpr std::uint64_t kSeeds = 3000;
+  for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+    const auto capacity = Scene(world, vtables, seed).capacity();
+    std::vector<std::byte> start;
+    append(start, &world, sizeof(World));
+    const auto expected = run(world, start, capacity, seed, game);
+    Memory::installed_seed = seed;
+    const auto actual = run(world, start, capacity, seed, &DisplayListBuild::build);
+    Memory::installed_seed.reset();
+    if (!sameCalls(expected.calls, actual.calls, seed) ||
+        !sameBytes("world beside extra lists", expected.world, actual.world, seed) ||
+        !sameBytes("list beside extra lists", expected.result, actual.result, seed)) {
+      std::printf("seed %lu: extra lists change the installed one\n", seed);
+      return false;
+    }
+  }
+  std::printf("%lu builds the same beside extra lists, which took %zu calls\n", kSeeds,
+              Memory::extra_calls);
+  return Memory::extra_calls > 0;
+}
+
 int test(const char *executable) {
   const OriginalCode original(executable);
   prepare();
@@ -764,7 +800,7 @@ int test(const char *executable) {
     calls += expected.calls.size();
   }
   std::printf("%lu builds: the lists of %zu items and %zu calls the same\n", kSeeds, items, calls);
-  return 0;
+  return buildsBeside(*world, *vtables, build) ? 0 : 1;
 }
 
 } // namespace

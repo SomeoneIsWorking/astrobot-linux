@@ -7,6 +7,7 @@
 #include "guest_symbols.h"
 #include "joined_pieces.h"
 #include "lucent/log.h"
+#include "recorded_choices.h"
 
 #include <chrono>
 #include <cstring>
@@ -90,6 +91,7 @@ struct WalkCall {
   std::uint64_t binding_value;
   void *listener;
   void *pass_override;
+  bool joins; // rigid meshes, joined_pieces.h
 };
 
 template <bool Culled> class Walk {
@@ -102,7 +104,7 @@ public:
         m_hook_values{call.value_0 != 0 ? call.value_0 : m_list.material_hook_value,
                       call.value_1 != 0 ? call.value_1 : m_list.material_hook_value},
         m_binding_value(call.binding_value != 0 ? call.binding_value : m_list.binding_hook_value),
-        m_joins(!Culled && m_listener == nullptr && JoinedPieces::wanted()) {
+        m_joins(!Culled && m_listener == nullptr && call.joins) {
   }
 
   void run(bool drawable) noexcept {
@@ -470,7 +472,7 @@ WalkStatistics *DisplayListWalk::draw(WalkStatistics *statistics, DisplayList *l
                                       std::uint64_t value_0, std::uint64_t value_1,
                                       const GuestHook *binding_hook, std::uint64_t binding_value,
                                       void *listener, void *pass_override) noexcept {
-  return walk<false>({.statistics = statistics,
+  const WalkCall call{.statistics = statistics,
                       .list = list,
                       .context = context,
                       .instances = instances,
@@ -480,8 +482,33 @@ WalkStatistics *DisplayListWalk::draw(WalkStatistics *statistics, DisplayList *l
                       .binding_hook = binding_hook,
                       .binding_value = binding_value,
                       .listener = listener,
-                      .pass_override = pass_override},
-                     true);
+                      .pass_override = pass_override,
+                      .joins = JoinedPieces::wanted()};
+  auto *const recorded = RecordedChoices::armed();
+  if (recorded == nullptr) {
+    return walk<false>(call, true);
+  }
+  const InstanceBlock own(*list);
+  const auto fit = listener != nullptr ? recorded::Outcome::Listener
+                   : std::memcmp(instances, &own, sizeof(own)) != 0
+                       ? recorded::Outcome::Instances
+                       : recorded::Outcome::Replaceable;
+  recorded->walked(
+      *list, context, fit,
+      [&call] {
+        walk<false>(call, true);
+      },
+      [&call](DisplayList &other, bool joins) {
+        WalkStatistics unused;
+        InstanceBlock instances_of_other(other);
+        auto again = call;
+        again.statistics = &unused;
+        again.list = &other;
+        again.instances = &instances_of_other;
+        again.joins = joins && DrawPackets::rendererJoins();
+        walk<false>(again, true);
+      });
+  return statistics;
 }
 
 WalkStatistics *DisplayListWalk::drawCulled(WalkStatistics *statistics, DisplayList *list,
@@ -512,7 +539,8 @@ WalkStatistics *DisplayListWalk::drawCulled(WalkStatistics *statistics, DisplayL
                      .binding_hook = binding_hook,
                      .binding_value = binding_value,
                      .listener = listener,
-                     .pass_override = nullptr},
+                     .pass_override = nullptr,
+                     .joins = false},
                     drawable);
 }
 

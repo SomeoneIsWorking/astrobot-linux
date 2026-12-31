@@ -6,6 +6,7 @@
 #include "draw_packets.h"
 #include "graphics_state.h"
 #include "original_code.h"
+#include "recorded_region.h"
 #include "recorder.h"
 #include "register_writer.h"
 #include "shader_record.h"
@@ -20,6 +21,7 @@
 #include <random>
 #include <span>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -91,8 +93,10 @@ struct Run {
   std::mt19937_64 sizes;     // the layers fill their memory differently
   std::vector<Words> chunks; // of commands, the last one missing
   std::uint32_t *begin;
-  std::size_t used = 0; // of the pool
-  bool still = false;   // no argument changes
+  std::size_t used = 0;     // of the pool
+  bool still = false;       // no argument changes
+  std::uint64_t others = 0; // seeds of the lists beside
+  std::uint64_t frame = 0;
 
   std::uint64_t below(std::uint64_t limit) {
     return random() % limit;
@@ -608,6 +612,62 @@ public:
   void play(decltype(&DrawCalls::mesh) mesh, decltype(&DrawCalls::meshIndirect) mesh_indirect,
             bool packets) {
     for (int list = 0; list < 3; ++list) {
+      playList(mesh, mesh_indirect, packets);
+    }
+    endChunk();
+  }
+
+  // The native layer's lists, each with others walked beside it.
+  void playBeside(astrobot::RecordedChoices &recorded) {
+    const auto list = std::make_unique<astrobot::DisplayList>();
+    for (int i = 0; i < 3; ++i) {
+      const astrobot::BuildServices services{.scratch = nullptr,
+                                             .frame = &m_world.shaders[run->frame++ % 3],
+                                             .mesh_picker = nullptr,
+                                             .thread = 0};
+      recorded.built(list.get(), recorded.beside(services, 0,
+                                                 [&](const astrobot::ListChoices &,
+                                                     const astrobot::BuildServices &,
+                                                     std::span<astrobot::TinyModels, 2>) {
+                                                   return list.get();
+                                                 }));
+      recorded.walked(
+          *list, static_cast<void *>(m_world.context), astrobot::recorded::Outcome::Replaceable,
+          [this] {
+            playList(&DrawCalls::mesh, &DrawCalls::meshIndirect, true);
+          },
+          [this](astrobot::DisplayList &, bool) {
+            playOther();
+          });
+    }
+    endChunk();
+  }
+
+private:
+  // Other draws than those of the list; only what a walk leaves in the state stays.
+  void playOther() {
+    const auto random = std::exchange(run->random, std::mt19937_64(run->others++));
+    std::vector<std::byte> mesh(m_world.mesh, m_world.mesh + sizeof(m_world.mesh));
+    std::uint64_t draws[kRecords];
+    for (std::size_t i = 0; i < kRecords; ++i) {
+      draws[i] = field<std::uint64_t>(m_world.shaders[i].draw, 0x18);
+    }
+    playList(&DrawCalls::mesh, &DrawCalls::meshIndirect, true);
+    std::ranges::copy(mesh, m_world.mesh);
+    for (std::size_t i = 0; i < kRecords; ++i) {
+      field<std::uint64_t>(m_world.shaders[i].draw, 0x18) = draws[i];
+    }
+    run->random = random;
+  }
+
+  void endChunk() {
+    auto *const commands = commandsOf(m_world);
+    run->chunks.emplace_back(run->begin, field<std::uint32_t *>(commands, 0x10));
+  }
+
+  void playList(decltype(&DrawCalls::mesh) mesh, decltype(&DrawCalls::meshIndirect) mesh_indirect,
+                bool packets) {
+    {
       std::optional<DrawPackets> walk;
       if (packets) {
         walk.emplace();
@@ -634,11 +694,8 @@ public:
         }
       }
     }
-    auto *const commands = commandsOf(m_world);
-    run->chunks.emplace_back(run->begin, field<std::uint32_t *>(commands, 0x10));
   }
 
-private:
   template <typename T> T &at(std::size_t offset) {
     return field<T>(m_world.state, offset);
   }
@@ -847,6 +904,50 @@ void standIns() {
       });
 }
 
+// The native layer's commands and memory, with and without other lists walked beside each list.
+bool recordsBeside(World &world, Vtables &vtables) {
+  astrobot::test::RecordedRegion region("one\ntwo\n");
+  const auto play = [&](std::uint64_t seed, bool beside) {
+    std::memset(static_cast<void *>(&world), 0, sizeof(world));
+    Run scene_run{.world = &world,
+                  .random = std::mt19937_64(seed),
+                  .sizes = std::mt19937_64(seed),
+                  .chunks = {},
+                  .begin = nullptr,
+                  .others = seed * 100,
+                  .frame = seed * 3};
+    run = &scene_run;
+    Scene scene(world, vtables);
+    if (beside) {
+      scene.playBeside(*astrobot::RecordedChoices::armed());
+    } else {
+      scene.play(&DrawCalls::mesh, &DrawCalls::meshIndirect, true);
+    }
+    const auto *const bytes = reinterpret_cast<const std::byte *>(&world);
+    return std::vector<std::byte>(bytes, bytes + sizeof(world));
+  };
+  constexpr std::uint64_t kSeeds = 3000;
+  std::size_t replaceable = 0;
+  for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+    const auto alone = play(seed, false);
+    const auto beside = play(seed, true);
+    if (const auto [left, right] = std::ranges::mismatch(alone, beside); left != alone.end()) {
+      std::printf("seed %lu: other lists change the world at +0x%tx (state 0x0..0x8e00, pool "
+                  "0x%zx)\n",
+                  seed, left - alone.begin(), offsetof(World, pool));
+      return false;
+    }
+    for (const auto &entry : region.entries()) {
+      replaceable += entry.outcome == astrobot::recorded::Outcome::Replaceable ? 1 : 0;
+    }
+  }
+  const auto totals = astrobot::RecordedChoices::armed()->totals();
+  std::printf("%lu runs the same beside other lists: %zu replaceable, %lu not, memory put back "
+              "%lu times\n",
+              kSeeds, replaceable, totals.kept, totals.disturbed);
+  return replaceable > kSeeds;
+}
+
 int test(const char *executable) {
   const OriginalCode original(executable);
   standIns();
@@ -905,7 +1006,8 @@ int test(const char *executable) {
       kSeeds, counts.draws, counts.rows, counts.groups, counts.longest, counts.ranges);
   // Many of the draws, and packets of several.
   return counts.rows * 2 > counts.draws - counts.ranges && counts.ranges > 0 &&
-                 counts.rows * 3 > counts.groups * 4 && wanted.rows == 0
+                 counts.rows * 3 > counts.groups * 4 && wanted.rows == 0 &&
+                 recordsBeside(*world, vtables)
              ? 0
              : 1;
 }

@@ -7,6 +7,7 @@
 #include "draw_packets.h"
 #include "graphics_state.h"
 #include "original_code.h"
+#include "recorded_region.h"
 #include "recorder.h"
 
 #include <algorithm>
@@ -213,6 +214,9 @@ void fill(World &world, Vtables &vtables, std::uint64_t seed) {
     field<std::uint32_t *>(commands, bottom) = world.commands;
     field<std::uint32_t *>(commands, bottom + 8) = world.commands + kCommands;
   }
+  for (const std::size_t owner : {0x0, 0x8}) {
+    field<void *>(world.state, State::registers + owner) = commands;
+  }
 
   auto &list = world.list;
   list.items = world.items;
@@ -344,6 +348,86 @@ Outcome walk(World &world, Vtables &vtables, std::uint64_t seed, bool joins) {
   return outcome;
 }
 
+// What the caller of a walk hands it: the list's own arrays.
+struct InstanceBlock {
+  void *vtable;
+  std::uint64_t arrays[5];
+  std::int32_t *index_list;
+  std::uint16_t *index_buffer;
+};
+
+// With extra lists walked beside it, the installed list's commands and all else it leaves are the
+// same, and each extra list draws what it does by itself.
+bool recordsBeside(World &world, Vtables &vtables) {
+  field<void *>(pointer<void>(symbols::vtable_display_list_instances), 0x10) = slot(instancesBind);
+  astrobot::test::RecordedRegion region("same\njoined joined-pieces\n");
+  DisplayListBuild::choose({});
+  constexpr std::uint64_t kSeeds = 3000;
+  std::size_t draws[2]{};
+  for (std::uint64_t seed = 0; seed < kSeeds; ++seed) {
+    const auto joined = walk(world, vtables, seed, true);
+    const auto alone = walk(world, vtables, seed, false);
+    const auto *const bytes = reinterpret_cast<const std::byte *>(&world);
+    const std::vector<std::byte> expected(bytes, bytes + sizeof(world));
+
+    static_cast<void>(region.entries()); // of these walks, at the address of the list before
+    fill(world, vtables, seed);
+    const auto listed = std::make_unique<DisplayList>(world.list);
+    const astrobot::BuildServices services{
+        .scratch = nullptr,
+        .frame = &world.slots[seed % 3], // the three frames' allocators
+        .mesh_picker = nullptr,
+        .thread = 0};
+    auto &recorded = *astrobot::RecordedChoices::armed();
+    recorded.built(&world.list,
+                   recorded.beside(services, 7,
+                                   [&](const ListChoices &, const astrobot::BuildServices &,
+                                       std::span<astrobot::TinyModels, 2>) {
+                                     return listed.get();
+                                   }));
+    InstanceBlock block{.vtable = pointer<void>(symbols::vtable_display_list_instances),
+                        .arrays = {},
+                        .index_list = nullptr,
+                        .index_buffer = &world.list.index_buffer};
+    WalkStatistics statistics;
+    DisplayListWalk::draw(&statistics, &world.list, static_cast<void *>(world.context), &block,
+                          &world.no_hook, 0, 0, &world.no_hook, 0, nullptr, nullptr);
+    if (std::memcmp(expected.data(), bytes, sizeof(world)) != 0 ||
+        std::memcmp(&statistics.items, &alone.statistics.items, 6 * sizeof(std::int32_t)) != 0) {
+      std::printf("seed %lu: the installed list is another one beside extra lists\n", seed);
+      return false;
+    }
+    const auto entries = region.entries();
+    if (entries.size() != 2) {
+      std::printf("seed %lu: %zu entries\n", seed, entries.size());
+      return false;
+    }
+    const std::span installed(world.commands, cursor(static_cast<void *>(world.context)));
+    for (const auto &entry : entries) {
+      Outcome own;
+      const auto commands = astrobot::test::wordsAt(entry.commands, entry.command_words);
+      read(commands, own);
+      std::ranges::stable_partition(own.instances, [](const Instance &instance) {
+        return instance.bound[Time] == 1;
+      });
+      const auto &wanted = entry.arm == 0 ? alone : joined;
+      if (entry.outcome != astrobot::recorded::Outcome::Replaceable || entry.bucket != 7 ||
+          own.instances != wanted.instances || own.draws != wanted.draws ||
+          (entry.arm == 0 && !std::ranges::equal(commands, installed)) ||
+          !std::ranges::equal(astrobot::test::wordsAt(entry.copy, entry.installed_words),
+                              installed)) {
+        std::printf("seed %lu: arm %u is not the list it stands for\n", seed, entry.arm);
+        return false;
+      }
+      draws[entry.arm] += own.draws;
+    }
+  }
+  std::printf(
+      "recorded beside %lu installed lists: %zu draws, joined %zu; the installed the same\n",
+      kSeeds, draws[0], draws[1]);
+  return draws[1] < draws[0];
+}
+
 int test(const char *executable) {
   const OriginalCode original(executable);
   OriginalCode::relocate();
@@ -380,7 +464,8 @@ int test(const char *executable) {
   std::printf(
       "joined pieces: %lu lists, %zu instances drawn the same by %zu draws instead of %zu\n",
       kSeeds, instances, draws[1], draws[0]);
-  return draws[1] * 20 < draws[0] * 19 ? 0 : 1; // enough lists had pieces to join
+  // Enough lists had pieces to join.
+  return draws[1] * 20 < draws[0] * 19 && recordsBeside(*world, vtables) ? 0 : 1;
 }
 
 } // namespace

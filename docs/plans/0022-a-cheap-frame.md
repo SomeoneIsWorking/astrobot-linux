@@ -484,3 +484,23 @@ windows whose median clocks are within 3 %; others are given with their clock an
 | `three` or `pieces` has a shorter frame | it is proposed to the user with its picture; `all` tells whether the two add up |
 | fewer instructions, the same frame | kept as a choice, not installed |
 | `far-shadows` has a shorter frame, or less busy time at the same clock | proposed to the user; else it stays off |
+
+### The recording of every choice
+
+Live frames differ by more than most choices save, so the choices are also compared on the same recorded frames. While a capture of the command
+processor is armed (`KYTY_CP_CAPTURE`), `recorded_choices` builds and walks each list once more for every line of `<capture folder>/choices`:
+
+```
+same shared-poses no-depth-prepass no-small-shadows no-hidden-models
+joined-pieces shared-poses no-depth-prepass no-small-shadows no-hidden-models joined-pieces
+```
+
+A line is a name and its choices; another list is another line, up to 15. It runs the shipping classes with those choices, from the file's
+appearance until the capture is done. Without a capture nothing of it exists.
+
+- What the game submits does not change. Checked against the game's own code: 3,000 builds and 3,000 walks beside extra lists leave the same lists,
+  commands and memory as without them. The extra lists are built before the installed one, since building that one clears names of materials.
+- The extra lists go to 401 MiB mapped for them from the game's flexible memory, of which it uses 1.5 MiB of 1 GiB; only what is written takes real
+  memory. A frame of the garden's 9,792 items needs at most 2.4 MiB of arrays for each set, material data not counted, and 1.2 MiB of commands: seven sets take about 17 of 64 MiB
+  and 10 of 64 MiB. A set that finds no room is left out for that list, with its count in the log; the frame goes on.
+- Not tried in the game yet.

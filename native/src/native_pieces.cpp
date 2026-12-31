@@ -11,6 +11,7 @@
 #include "option_commands.h"
 #include "options_menu.h"
 #include "output_volumes.h"
+#include "recorded_choices.h"
 #include "register_writer.h"
 #include "render_levels.h"
 #include "renderer_frame.h"
@@ -161,6 +162,11 @@ void putRenderLevels() {
   if (folder != nullptr) {
     ListRecorder::arm(folder);
     DisplayListBuild::controlledBy(folder);
+  }
+  // As the renderer reads it: the folder of a command-processor capture.
+  if (const auto *const capture = std::getenv("KYTY_CP_CAPTURE");
+      capture != nullptr && *capture != '\0') {
+    RecordedChoices::arm(capture);
   }
   try {
     for (const auto &piece : kPieces) {

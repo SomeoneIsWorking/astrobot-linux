@@ -8,6 +8,7 @@
 #include "guest_symbols.h"
 #include "list_cuts.h"
 #include "list_recorder.h"
+#include "recorded_choices.h"
 #include "shared_materials.h"
 #include "shared_poses.h"
 #include "tiny_models.h"
@@ -30,8 +31,7 @@ namespace astrobot {
 namespace {
 
 // What the last list of each bucket left out.
-TinyModels s_tiny_opaque;
-TinyModels s_tiny_opaque_2;
+TinyModels s_tiny_models[2]; // of the installed Opaque and Opaque2 lists
 
 using guest::allocate;
 using guest::callSlot;
@@ -357,8 +357,8 @@ class Builder {
 public:
   Builder(PassJob &job, const BuildServices &services, BuildFilter &filter, std::int32_t capacity,
           const Storage &storage, const MainView *shadows_for, const Sight *sight,
-          const ListCuts &cuts, SharedMaterials *shared_materials,
-          TinyModels::List *tiny_models) noexcept
+          const ListCuts &cuts, SharedMaterials *shared_materials, TinyModels::List *tiny_models,
+          bool clears_names) noexcept
       : m_job(job), m_services(services), m_filter(filter), m_capacity(capacity),
         m_storage(storage), m_models(each<Matrix>()), m_records(each<MaterialReference>()),
         m_listener_values(each<std::uint64_t>()), m_places(wanted<Matrix>(Wants::matrices_2)),
@@ -366,7 +366,8 @@ public:
         m_bounds(wanted<Bounds>(Wants::culling)),
         m_bounds_indices(wanted<std::int32_t>(Wants::culling)), m_view(job),
         m_shadows_for(shadows_for), m_sight(sight), m_cuts(cuts),
-        m_shared_materials(shared_materials), m_tiny_models(tiny_models) {
+        m_shared_materials(shared_materials), m_tiny_models(tiny_models),
+        m_clears_names(clears_names) {
   }
 
   void add(const DrawRequest &request) noexcept {
@@ -706,7 +707,8 @@ private:
     record.binding =
         callSlot<MaterialSlot::prepare, void *>(material, m_services.scratch, m_services.frame);
     mark(material) = m_count + 1;
-    if (auto &pending = field<std::uint8_t>(material, MaterialMark::name_pending); pending != 0) {
+    if (auto &pending = field<std::uint8_t>(material, MaterialMark::name_pending);
+        pending != 0 && m_clears_names) {
       callSlot<MaterialSlot::set_name>(material, kEmptyName);
       pending = 0;
     }
@@ -828,6 +830,7 @@ private:
   const ListCuts &m_cuts;
   SharedMaterials *const m_shared_materials; // null: every copy has its own
   TinyModels::List *const m_tiny_models;     // null: they stay
+  const bool m_clears_names;                 // only the list the game asked for
   std::int32_t m_count = 0;
   std::int32_t m_bounds_count = 0;
 };
@@ -916,40 +919,49 @@ DisplayList *DisplayListBuild::build(PassJob *job, const BuildServices *services
       s_depth.drawnWith(job->view);
     }
   }
-  std::shared_ptr<const SceneDepth> seen;
-  if (chosen.cuts.hidden_models && !orthographic && ListCuts::takesHidden(bucket)) {
-    seen = s_depth.newest();
-  }
-  std::optional<Sight> sight;
-  if (seen != nullptr) {
-    sight.emplace(*seen, job->view, job->projection);
-  }
   const std::span all{list, static_cast<std::size_t>(request_count)};
-  std::optional<SharedMaterials> shared_materials;
-  if (const auto rules = SharedMaterials::Rules::of(chosen, bucket); rules.grass || rules.far) {
-    shared_materials.emplace(all, rules, [filter](void *material) {
-      return callSlot<FilterSlot::material, std::uint8_t>(filter, material) != 0;
-    });
-  }
-  std::optional<TinyModels::List> tiny_models;
-  if (chosen.cuts.tiny_models && bucket == bucketHash("Opaque")) {
-    tiny_models.emplace(s_tiny_opaque);
-  } else if (chosen.cuts.tiny_models && bucket == bucketHash("Opaque2")) {
-    tiny_models.emplace(s_tiny_opaque_2);
-  }
-  Builder builder(*job, *services, *filter, capacity, storage,
-                  orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, chosen.cuts,
-                  shared_materials ? &*shared_materials : nullptr,
-                  tiny_models ? &*tiny_models : nullptr);
   const bool kept = orthographic && FarShadowEntries::shadows().keeps(job->view, job->projection);
-  if (!kept && !chosen.cuts.leavesOut(bucket, orthographic)) {
-    for (std::int32_t i = 0; i < request_count; ++i) {
-      builder.add(*list[i]);
+  const auto listed = [&](const ListChoices &choices, const BuildServices &allocators,
+                          std::span<TinyModels, 2> tiny) {
+    std::shared_ptr<const SceneDepth> seen;
+    if (choices.cuts.hidden_models && !orthographic && ListCuts::takesHidden(bucket)) {
+      seen = s_depth.newest();
     }
-  }
-  auto *const result = builder.finish(*sort_key, all, chosen.shares_poses, bucket);
+    std::optional<Sight> sight;
+    if (seen != nullptr) {
+      sight.emplace(*seen, job->view, job->projection);
+    }
+    std::optional<SharedMaterials> shared_materials;
+    if (const auto rules = SharedMaterials::Rules::of(choices, bucket); rules.grass || rules.far) {
+      shared_materials.emplace(all, rules, [filter](void *material) {
+        return callSlot<FilterSlot::material, std::uint8_t>(filter, material) != 0;
+      });
+    }
+    std::optional<TinyModels::List> tiny_models;
+    if (choices.cuts.tiny_models && bucket == bucketHash("Opaque")) {
+      tiny_models.emplace(tiny[0]);
+    } else if (choices.cuts.tiny_models && bucket == bucketHash("Opaque2")) {
+      tiny_models.emplace(tiny[1]);
+    }
+    Builder builder(*job, allocators, *filter, capacity, storage,
+                    orthographic ? &s_main_view : nullptr, sight ? &*sight : nullptr, choices.cuts,
+                    shared_materials ? &*shared_materials : nullptr,
+                    tiny_models ? &*tiny_models : nullptr, &allocators == services);
+    if (!kept && !choices.cuts.leavesOut(bucket, orthographic)) {
+      for (const auto *const request : all) {
+        builder.add(*request);
+      }
+    }
+    return builder.finish(*sort_key, all, choices.shares_poses, bucket);
+  };
+  auto *const recorded = RecordedChoices::armed();
+  const auto beside = recorded != nullptr ? recorded->beside(*services, bucket, listed) : nullptr;
+  auto *const result = listed(chosen, *services, s_tiny_models);
   job->ended = microseconds();
   job->took = job->ended - job->started;
+  if (beside != nullptr) {
+    recorded->built(result, beside);
+  }
   return result;
 }
 
