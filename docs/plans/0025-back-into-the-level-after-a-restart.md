@@ -10,6 +10,10 @@ created: 2026-12-31
 The user, 12-31 (device not noted): if nothing closer can be had, resuming from the checkpoint will do. So the last checkpoint is the accepted result, for a restart and as the game's suspend in openSU alike;
 the start of the level is only the step before it.
 
+The user, 12-31: the game's own save may be written at checkpoints too. By the reading, coins are saved at each checkpoint and rescued bots and pieces at once. Against that, the save file of 12-31 was last
+written at 10:27 while `sky_aztec` was played until 10:46. To be settled: whether no checkpoint was reached in that time, or the save stays in memory and reaches the disk later. If the disk is behind, the port has the
+game save at every checkpoint, by the game's own save call.
+
 The user's wish of 12-06 (plan 0001): a restart goes straight back into the level, at its last checkpoint, without menus. It was never built.
 
 openSU offers Suspend game only for games that can do it themselves (the user's decision of 12-31, passed on by the openSU session; contract in its `sdk/port/README.md`, item 8). Astro Bot cannot yet, so it
