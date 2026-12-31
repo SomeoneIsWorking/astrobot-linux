@@ -533,6 +533,11 @@ windows whose median clocks are within 3 %; others are given with their clock an
   below show them to be worth more than 0.5 ms together.
 - The chip was busy 12.9 to 14.8 ms with all cuts at 2,376 to 2,415 MHz. In its passes the sun shadows fall from 0.8 to 0.2 ms with `kept-far-shadows`.
 
+**Expected, not measured:** `joined-pieces`, `no-tiny-models`, coarser meshes and `kept-far-shadows` without the two material cuts take 23.2 to 23.7 ms
+(42 to 43 frames a second), 0.8 to 1.3 ms more than all of them. From below: all cuts plus the 137 draws that `joined-grass` takes from joined lists and about 40 of
+`far-materials`, at 5 us each. From above: `joined-pieces` less what the shadows and small models save alone. So the two material cuts may be worth
+more than 0.5 ms together although neither gains alone; the replays decide.
+
 ### The recording of every choice
 
 Live frames differ by more than most choices save, so the choices are also compared on the same recorded frames. While a capture of the command
