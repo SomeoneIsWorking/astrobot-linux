@@ -216,10 +216,24 @@ objects, 119 of the depth prepass, 672 of the sun shadows, 231 others. Milliseco
 | C. models lower than 8, 12, 16, 24, 32 px left out | 65, 193, 281, 459, 580 | 0.6, 1.8, 2.6, 4.3, 5.4 | small things missing |
 | D. skinned models below 108 px stand still | 139 | 0.6 | far plants and animals frozen |
 | E. far shadow maps kept (part 4) | about 302 in the mean, 168 after A | 0.9, 0.5 | far shadows move every second or fourth frame |
-| A and B2 | 1,175 | 8.1 | |
-| A, B2 and C at 12 px, at 24 px | 1,298, 1,449 | 9.1, 10.4 | |
 
-- The command processor needs about 10 ms less for 16: A and B2 alone do not get there.
+What the command processor spends on the draw lists a frame, all passes, by that price (draws / material changes, ms). Estimates:
+
+| lists | solid objects | others | depth prepass | sun shadows | sum |
+|---|---|---|---|---|---|
+| installed today | 1,575 / 1,005, 13.3 | 231 / 97, 1.6 | 119, 0.6 | 672, 1.9 | 17.5 |
+| installed, A by indices only | 1,246 / 1,005, 12.0 | 106 / 97, 1.1 | 119, 0.6 | 468, 1.4 | 15.1 |
+| installed, A with instance numbers | 1,191 / 1,005, 11.8 | 105 / 97, 1.1 | 86, 0.4 | 396, 1.1 | 14.5 |
+| `joined-grass`, `far-materials` (64), `no-tiny-models` | 1,190 / 656, 9.4 | 231 / 97, 1.6 | 119, 0.6 | 672, 1.9 | 13.5 |
+| the three, A by indices only | 862 / 656, 8.0 | 106 / 97, 1.1 | 119, 0.6 | 468, 1.4 | 11.1 |
+| the three, A with instance numbers | 812 / 656, 7.8 | 105 / 97, 1.1 | 86, 0.4 | 396, 1.1 | 10.5 |
+
+- The rows with A are upper limits. In `aerial-4`, 54 % of the solid pieces join by indices only and 84 % with instance numbers; if the other
+  passes are alike, the last two rows are about 12.2 and 11.0.
+- The lists do not hold about 8.8 ms of the 26.3 ms a frame at 38 fps: compute, barriers, draws of the full screen, and any waiting. That is a
+  difference between a measured frame and an estimate, not a measurement of its own.
+- So the three choices bring the frame to about 22 ms, and A with instance numbers to 19 to 20. For 16 ms at least 3 more have to go, from the lists
+  or from the 8.8.
 - `aerial_garden_area_4v` is one instance of 234 meshes in 13 materials. In the capture `aerial-4` its pieces share a vertex and an index
   buffer, but pieces of one material do not follow each other there, so a joined draw needs indices of its own.
 - Copies of a grass mesh each have a material of their own. In the capture the 41 draws of one such mesh have the same textures and
