@@ -592,6 +592,31 @@ Where the thread's time goes in `same` (profile, 25.5 ms a frame in its own code
 
 The parts overlap where one calls another.
 
+### The BDA pass, and what a replay's time holds that the game's does not
+
+Counted 12-31 in the profile of `joined-pieces` (20 frames after warm-up, 23.3 ms a frame in the thread's own code) and in the game's logs:
+
+- The 3.2 ms of `SynchronizeBdaBuffers` belong to the replay, not to the game. By the calls' return addresses about 3.0 ms are full scans of every
+  mapped buffer and 0.07 ms passes over logged ranges. They walk buffers and ask whether they are dirty; almost nothing is copied under them.
+- A full scan ran whenever a buffer had been made since the last pass. A replay starts with an empty cache and keeps making buffers through its 30 frames;
+  the garden live makes none (its log has 0 `structure-stale` ranges, the replays 9,000 to 15,000). A live frame there has 1.1 passes over hot pages, 4.3
+  over logged ranges (15 MB copied) and 0.02 full scans; other play 0.00 to 0.17.
+- Fixed in the fork: a new buffer or mapping joins the logged ranges, and each range is asked for dirty pages under its region's lock before any buffer
+  is visited. That lock also closes a gap: a write logs its range before it sets the dirty bit, and the look without the lock could fall between the
+  two and lose the page. `CheckBdaSyncEpoch` counts the buffers visited and reads back a new buffer whose last pages only the pass can upload; without
+  the new ranges it fails. In the garden this saves next to nothing a frame; it takes the scans out of frames that load, and out of replays.
+- `Kyty BDA passes:` in the log now has the ranges asked, buffers visited and copies made a frame. What the logged passes cost live is not known yet.
+- `KYTY_BDA_SYNC_PER_SUBMISSION` stays off: a write the game makes while a submission runs, behind a label the submission waits for, would reach
+  shaders one submission late (issue 0005).
+- `ExecDrawAuto` (3.1 ms) is 193 draws a frame: about 150 particle and effect draws whose vertices the shader reads by address (some 63 in full size and 72 in
+  half size from the six largest shader pairs), the rest full-screen passes and 1x1 results. 1.63 ms of it is the pass above, which runs at the first draw
+  that reads by address. The remaining 1.5 ms are 7.7 us a draw, for bindings, targets and state; 27 of the 193 follow a draw of another kind,
+  and 7 keep the state of the draw before.
+- Not idle 37.1 ms against 23.3 in own code: 8.2 ms of the 13.8 lie inside draws, 5.6 outside. Of what the ledger names, a live frame has far less:
+  image uploads in draws 0.06 ms (replay 1.50), page protection 1.0 (2.5), faults 0.04 (0.3). So about 1.1 ms of the gap is protection and
+  faults that the game has too. The 8.5 ms outside draws live are mostly not that: waiting for prepared draws 1.4, service commands 1.2, protection
+  0.9, dispatch buffers 0.7. The rest of the replay's gap has no name: the kernel's share cannot be sampled on this PC (`perf_event_paranoid` 2).
+
 What the lists of a frame of `aerial-5` hold, the same frames for every set (draws a frame, of 2,257 installed):
 
 | set | draws | words of commands |
