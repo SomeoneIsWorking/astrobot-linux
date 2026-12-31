@@ -481,9 +481,9 @@ uv run --frozen python -m astrobot_probe serve --hidden --save level-20261205 --
 uv run --frozen python -m astrobot_probe ctl route routes/lighter-lists.json
 ```
 
-Six choices, three windows of 370 frames each (about 30 s a choice at 37 fps), the second round in reverse order, and a fourth window of today's
-choices at the end. Hidden models are left out in every one. All are at 1080p without upscaling or generated frames, but for `720p`. Pictures of
-each choice are for the user to judge.
+Every cut is measured alone, then all of them together (`all`), beside `installed` and `720p`: two windows of 240 frames each (about 13 s a choice at
+37 fps), the second round in reverse order, and a third window of `all` and of `installed` at the end. Hidden models are left out in every one. All are
+at 1080p without upscaling or generated frames, but for `720p`. Pictures of each choice are for the user to judge.
 
 - Before each window the route reads the camera from the game (`spot`): the first waits until it has stood still for 3 s, the others stop the route
   when it is more than 0.25 m or 1 degree from there. So no window falls on the flight in.
@@ -491,7 +491,7 @@ each choice are for the user to judge.
   `-gpu.json` holds each pass and shader of each captured frame.
 - The session's folder is marked `.scratch-keep`. The mark goes when the results are in this plan.
 
-A difference counts when all three windows of a choice lie outside the range of the four of `installed`. Chip times are compared only between
+A difference counts when all windows of a choice lie outside the range of the three of `installed`. Chip times are compared only between
 windows whose median clocks are within 3 %; others are given with their clock and called not comparable.
 
 | result | what follows |
@@ -500,7 +500,7 @@ windows whose median clocks are within 3 %; others are given with their clock an
 | the same, 3 ms or more | it waits: what for comes first, and fewer draws are not built further |
 | `720p` has more frames than `installed` | the chip limits, too: its cuts go first |
 | `720p` has the same frames | the chip's cuts wait until the thread is faster |
-| `three` or `pieces` has a shorter frame | it is proposed to the user with its picture; `all` tells whether the two add up |
+| a cut has a shorter frame | it is proposed to the user with its picture; `all` tells what the cuts give together |
 | fewer instructions, the same frame | kept as a choice, not installed |
 | `far-shadows` has a shorter frame, or less busy time at the same clock | proposed to the user; else it stays off |
 
